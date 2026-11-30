@@ -106,7 +106,6 @@ jobs:
           post-on-pr: 'false'
           baseline-report: ${{ github.event_name == 'pull_request' && '.parity-baseline/report.json' || '' }}
           suite-coverage: .parity/coverage.xml
-          fail-on-findings: 'false'
 
       - name: Stage TestParity reports
         id: stage-parity
