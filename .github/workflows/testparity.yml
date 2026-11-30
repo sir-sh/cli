@@ -42,7 +42,7 @@ jobs:
 
       - name: Run TestParity
         id: parity-baseline
-        uses: testparity/actions@30a4e2de4295df73868d1d184ff704f0dad3de2e # baseline regression gate
+        uses: testparity/actions@6e04af13516ab4d699ef4f6c2a77649db3780ad7 # line coverage regression gate
         with:
           post-on-pr: 'false'
           suite-coverage: .parity/coverage.xml
@@ -101,12 +101,11 @@ jobs:
 
       - name: Run TestParity
         id: parity-report
-        uses: testparity/actions@30a4e2de4295df73868d1d184ff704f0dad3de2e # baseline regression gate
+        uses: testparity/actions@6e04af13516ab4d699ef4f6c2a77649db3780ad7 # line coverage regression gate
         with:
           post-on-pr: 'false'
           baseline-report: ${{ github.event_name == 'pull_request' && '.parity-baseline/report.json' || '' }}
           suite-coverage: .parity/coverage.xml
-          fail-on-findings: 'false'
 
       - name: Stage TestParity reports
         id: stage-parity
@@ -138,7 +137,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    uses: testparity/actions/.github/workflows/parity-comment.yml@10454fb309cc104296ec001fade186d9330abe65 # v1.1.0
+    uses: testparity/actions/.github/workflows/parity-comment.yml@6e04af13516ab4d699ef4f6c2a77649db3780ad7 # line coverage regression gate
     with:
       artifact-name: testparity-sir-cli
       report-path: comment.md
