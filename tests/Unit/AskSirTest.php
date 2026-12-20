@@ -2,6 +2,7 @@
 
 use App\Services\Approvals\PendingRuns;
 use App\Services\Dashboard\AskSir;
+use App\Services\Dashboard\Catalog;
 use App\Services\Dashboard\VoiceSession;
 use App\Services\Workflows\WorkflowInspection;
 
@@ -64,4 +65,26 @@ it('rejects invalid input and missing receipts without leaking cross-project det
         ->and($ask->reply('status '.$id))->toContain('unavailable for this project')->not->toContain('private project detail')
         ->and($ask->reply('history'))->toContain('href="runs"')
         ->and($ask->render('csrf'))->toContain('ask-voice.js', 'OpenAI')->not->toContain('local-voice.js');
+});
+
+it('uses on-device conversation controls when the local voice service is ready', function () {
+    $voice = Mockery::mock(VoiceSession::class);
+    $voice->shouldNotReceive('available');
+    $ask = new AskSir(Mockery::mock(WorkflowInspection::class), Mockery::mock(PendingRuns::class), $voice);
+
+    expect($ask->form('guard', true, 1000))->toContain('Talk to Sir', 'talk.js', 'maxlength="1000"')
+        ->not->toContain('ask-voice.js')
+        ->not->toContain('local-voice.js')
+        ->not->toContain('OpenAI');
+});
+
+it('matches installed names and distinguishes the bundled index from unknown requests', function () {
+    $inspection = Mockery::mock(WorkflowInspection::class);
+    $inspection->shouldReceive('listing')->andReturn(['workflows' => [['name' => 'Nightly QA', 'type' => 'yaml']]]);
+    $catalog = new Catalog($inspection);
+
+    expect($catalog->summary())->toContain('1 installed workflows')
+        ->and($catalog->hasMatch('nightly qa'))->toBeTrue()
+        ->and($catalog->hasMatch('release-notes'))->toBeTrue()
+        ->and($catalog->hasMatch('definitely-missing-workflow'))->toBeFalse();
 });

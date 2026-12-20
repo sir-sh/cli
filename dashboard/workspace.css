@@ -63,9 +63,26 @@ html body.adaptive {
 #entry form:focus-within { border-color:#589aff; box-shadow:0 0 18px #2c70ec44 }
 .aura { background: radial-gradient(ellipse closest-side,#09225380,transparent),#020716; isolation:isolate; width: 100%; height: min(57vh,50vw); position: relative; flex-shrink: 1; min-height: 78px }
 .aura img { position:relative; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: screen; mask-image: linear-gradient(black 80%,transparent); display: block }
-.aura canvas {
-  width: 100%; height: 55%; position: absolute; top: 20%; left: 0; z-index: 0;
-  mask-image: linear-gradient(90deg,transparent,#000 15%,#000 29%, transparent 42%,transparent 58%,#000 71%,#000 85%,transparent);
+.aura canvas:not(.butler) {
+  width: 100%; height: 100%; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  mask-image: linear-gradient(90deg,transparent,#000 11%,#000 89%,transparent);
+  mix-blend-mode: screen;
+}
+.aura.in-person img { visibility:hidden }
+.aura .butler {
+  position:absolute; inset:0; margin:auto; z-index:2; height:100%; width:auto;
+  max-width:100%; object-fit:contain; pointer-events:none;
+  mask-image:linear-gradient(black 78%,transparent 99%);
+}
+#workspace[data-presence=listening] h1 { color: #a4efff }
+#workspace[data-presence=thinking] h1 { color: #c8c0ff }
+#workspace[data-presence=speaking] h1 { color: #9fffea }
+#workspace[data-presence=listening] .aura img { filter: brightness(1.13) saturate(1.22) }
+#workspace[data-presence=thinking] .aura img { filter: hue-rotate(26deg) }
+#workspace[data-presence=speaking] .aura img { filter: hue-rotate(-19deg) brightness(1.14) }
+@media (prefers-reduced-motion:no-preference) {
+  .aura img { transition:filter .32s ease-out }
+  #assistant h1 { transition:color .25s ease-out }
 }
 #assistant h1 { font: 500 clamp(29px,3vw,48px)/1.14 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; letter-spacing:-.032em; margin: -2vh 0 0; z-index: 1; max-width: 95% }
 #subtitle { font-size: clamp(16px,1.5vw,24px); color: #d8e2fa; margin: 14px 0 0; max-width: 90%; overflow: auto; max-height: 3em }
@@ -236,10 +253,16 @@ html body.adaptive {
 @media (prefers-reduced-motion:no-preference) {
   #assistant { transition: left .65s cubic-bezier(.2,.8,.2,1), top .65s, width .65s cubic-bezier(.2,.8,.2,1), height .6s }
   .aura { transition:height .6s, width .6s }
-  .listening #talk { animation:listen 1.15s ease-in-out infinite alternate }
+  [data-presence=listening] #talk { animation:listen 1.15s ease-in-out infinite alternate }
   .trace { stroke-dasharray:1; animation:draw .95s ease-out }
   #options[open] { animation:appear .18s ease-out }
   .adaptive button { transition:background-color .2s,box-shadow .3s }
 }
 @keyframes listen { to { box-shadow:0 0 18px #3cf,0 0 52px #1266ff,inset 0 0 28px #5ef } }
 @keyframes draw { from {stroke-dashoffset:1} to {stroke-dashoffset:0} }
+
+.adaptive #thread .handoff { border-left: 2px solid #6cafff; padding: 4px 0 4px 16px }
+.adaptive #thread .handoff blockquote { margin: 12px 0; white-space: pre-wrap; color: #dceaff }
+.adaptive #thread .handoff button { margin: 6px 6px 0 0 }
+.adaptive #thread .handoff [data-mode=review] { background: #144887 }
+.adaptive #thread pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 45vh; overflow-y: auto; padding: 14px; border-radius: 12px; color: #daedff; background: #081125 }

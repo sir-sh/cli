@@ -2,7 +2,9 @@
 
 use App\Services\Dashboard\Dashboard;
 use App\Services\Dashboard\DashboardWidgets;
+use App\Services\Dashboard\LocalAssistant;
 use App\Services\Dashboard\VoiceSession;
+use App\Services\Pieces\LocalAgents;
 use Illuminate\Contracts\Console\Kernel;
 
 $address = getenv('SIR_DASHBOARD_ADDRESS');
@@ -30,7 +32,14 @@ $cookie = 'sir_dashboard_'.substr(hash('sha256', $address), 0, 12);
 
 if ($method === 'GET' && $path === '/' && is_string($_GET['key'] ?? null) && hash_equals($key, $_GET['key'])) {
     setcookie($cookie, $session, ['path' => $prefix.'/', 'httponly' => true, 'samesite' => 'Strict']);
-    header('Location: '.$prefix.'/', true, 303);
+    if (($_GET['launch'] ?? null) !== '1') {
+        header('Location: '.$prefix.'/', true, 303);
+
+        return;
+    }
+    // A same-origin navigation allows the Strict cookie after opening an external launcher.
+    header('Content-Type: text/html; charset=utf-8');
+    echo '<!doctype html><meta http-equiv="refresh" content="0;url='.$prefix.'/"><a href="'.$prefix.'/">Open Sir</a>';
 
     return;
 }
@@ -43,8 +52,15 @@ if (! is_string($path) || ! str_starts_with($path, $prefix.'/')
     return;
 }
 
+$audio = $path === $prefix.'/transcribe';
+if ($method === 'POST' && ! $audio && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 65536) {
+    http_response_code(413);
+
+    return;
+}
+$token = $audio ? ($_SERVER['HTTP_X_SIR_CSRF'] ?? null) : ($_POST['_csrf'] ?? null);
 if ($method === 'POST' && (($_SERVER['HTTP_ORIGIN'] ?? '') !== 'http://'.$address
-    || ! is_string($_POST['_csrf'] ?? null) || ! hash_equals($csrf, $_POST['_csrf']))) {
+    || ! is_string($token) || ! hash_equals($csrf, $token))) {
     http_response_code(403);
 
     return;
@@ -85,7 +101,34 @@ if ($method === 'GET' && $route === '/widgets') {
     return;
 }
 
-$assets = ['/widgets.js' => 'application/javascript', '/workspace.js' => 'application/javascript', '/layout.js' => 'application/javascript', '/workspace.css' => 'text/css', '/portrait.webp' => 'image/webp', '/team.js' => 'application/javascript; charset=utf-8', '/local-voice.js' => 'application/javascript; charset=utf-8', '/home.js' => 'application/javascript; charset=utf-8', '/home.css' => 'text/css; charset=utf-8', '/sir.webp' => 'image/webp'];
+if ($method === 'POST' && $route === '/delegate') {
+    header('Content-Type: application/json; charset=utf-8');
+    try {
+        $agent = app(LocalAgents::class);
+        $response = $agent->delegate($_POST['ticket'] ?? null, $_POST['mode'] ?? null);
+    } catch (RuntimeException $error) {
+        http_response_code(400);
+        $response = ['error' => $error->getMessage()];
+    }
+    echo json_encode($response, JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
+
+    return;
+}
+
+if ($method === 'POST' && $audio) {
+    header('Content-Type: application/json; charset=utf-8');
+    if (($_SERVER['CONTENT_TYPE'] ?? '') !== 'application/octet-stream' || (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 640000) {
+        http_response_code(400);
+
+        return;
+    }
+    $text = app(LocalAssistant::class)->transcribe((string) file_get_contents('php://input', false, null, 0, 640001));
+    echo json_encode(['text' => $text], JSON_THROW_ON_ERROR);
+
+    return;
+}
+
+$assets = ['/talk.js' => 'application/javascript', '/pcm.js' => 'application/javascript', '/butler.js' => 'application/javascript', '/widgets.js' => 'application/javascript', '/presence.js' => 'application/javascript', '/workspace.js' => 'application/javascript', '/layout.js' => 'application/javascript', '/workspace.css' => 'text/css', '/portrait.webp' => 'image/webp', '/team.js' => 'application/javascript; charset=utf-8', '/local-voice.js' => 'application/javascript; charset=utf-8', '/home.js' => 'application/javascript; charset=utf-8', '/home.css' => 'text/css; charset=utf-8', '/sir.webp' => 'image/webp'];
 if ($method === 'GET' && isset($assets[$route])) {
     header('Content-Type: '.$assets[$route]);
     readfile(__DIR__.$route);

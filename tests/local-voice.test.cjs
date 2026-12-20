@@ -35,12 +35,16 @@ test('dictation requires local mode and returns only a reviewable final transcri
   await p.button.click();
   assert.equal(p.started().processLocally, true);
   assert.equal(p.button.dataset.capturing, 'true');
+  assert.equal(p.button.dataset.phase, undefined);
+  p.started().onstart();
+  assert.equal(p.button.dataset.phase, 'listening');
   const result = {0: { transcript: 'status' }, isFinal: false};
   p.started().onresult({results: [result], resultIndex: 0});
   assert.equal(p.input.value, '');
   result.isFinal = true;
   p.started().onresult({results: [result], resultIndex: 0});
   assert.equal(p.input.value, 'status');
+  assert.equal(p.button.dataset.phase, undefined);
   assert.equal(p.button.dataset.capturing, undefined);
 });
 
@@ -48,6 +52,8 @@ test('cancel ignores late transcripts', async () => {
   const p = page('available');
   await p.button.click();
   await p.button.click();
+  p.started().onstart();
+  assert.equal(p.button.dataset.phase, undefined);
   p.started().onresult({results: [{isFinal:true, 0:{transcript:'run hello'}}], resultIndex:0});
   assert.equal(p.input.value, '');
 });

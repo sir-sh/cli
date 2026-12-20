@@ -26,7 +26,7 @@ class StartCommand extends Command
         $key = bin2hex(random_bytes(32));
         $router = base_path('dashboard/router.php');
         $server = new Process(
-            [PHP_BINARY, '-d', 'display_errors=0', '-d', 'post_max_size=64K', '-S', $address, '-t', dirname($router), $router],
+            [PHP_BINARY, '-d', 'display_errors=0', '-d', 'post_max_size=640K', '-S', $address, '-t', dirname($router), $router],
             $project,
             [
                 'SIR_DASHBOARD_ADDRESS' => $address,

@@ -11,6 +11,7 @@ structure:
       source: app/Commands
       test: tests
     file_map:
+      PieceCommand.php: Feature/PiecesTest.php
       RoutineCommand.php: Feature/RoutineTest.php
       AgentCommand.php: Unit/Commands/AgentCommandTest.php
       InspireCommand.php: Feature/InspireCommandTest.php
@@ -36,7 +37,12 @@ structure:
       Context.php: Unit/ContextTest.php
       Dashboard/Catalog.php: Unit/AskSirTest.php
       Dashboard/Operations.php: Feature/RoutineTest.php
-      Dashboard/Home.php: Feature/RoutineTest.php
+      Dashboard/Home.php: Feature/DialogueTest.php
+      Dashboard/Connections.php: Feature/DialogueTest.php
+      Dashboard/LocalAssistant.php: Feature/DialogueTest.php
+      Pieces/LocalAgents.php: Feature/PiecesTest.php
+      Pieces/Piece.php: Feature/PiecesTest.php
+      Pieces/Publisher.php: Feature/PiecesTest.php
       Dashboard/DashboardWidgets.php: Feature/DashboardWidgetsTest.php
       Home/Briefing.php: Feature/RoutineTest.php
       Home/RegistryIndex.php: Unit/RegistryIndexTest.php

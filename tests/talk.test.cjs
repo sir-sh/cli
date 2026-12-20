@@ -1,0 +1,68 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+const source = fs.readFileSync(__dirname + '/../dashboard/talk.js','utf8');
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+function microphone() {
+  const events = [];
+  const port = {};
+  const button = Object.assign(new EventTarget(), {dataset:{}});
+  const status = {textContent:'Ready'};
+  const form = Object.assign(new EventTarget(), {
+    dataset:{}, elements:{_csrf:{value:'guard'}}, querySelector:()=>({disabled:false}),
+    requestSubmit:()=>events.push([input.value,form.dataset.spoken])
+  });
+  const input = Object.assign(new EventTarget(), {value:'',form});
+  const elements = {'#sir-message':input, '#sir-voice':button, '#sir-voice-status':status};
+  const document = Object.assign(new EventTarget(), {querySelector:id=>elements[id]});
+  class AudioContext {
+    audioWorklet = {addModule:async()=>{}};
+    resume() {}
+    async close() {}
+    createMediaStreamSource() { return {connect:node=>node}; }
+  }
+  class AudioWorkletNode {
+    port = port;
+    connect() {}
+    disconnect() {}
+  }
+  const window = Object.assign(new EventTarget(), {AudioContext,AudioWorkletNode});
+  const navigator = {mediaDevices:{getUserMedia:async()=>({getTracks:()=>[{stop:()=>events.push('released')}]})}};
+  const fetch = async (path,options)=>{
+    events.push([path,options.headers['X-Sir-CSRF'],options.body.byteLength]);
+    return {ok:true, json:async()=>({text:'Hello Sir'})};
+  };
+  vm.runInNewContext(source,{window,document,navigator,AudioContext,AudioWorkletNode,Event,AbortController,fetch,setTimeout,clearTimeout});
+  return {input,button,status,events,port,document,click:()=>button.dispatchEvent(new Event('click'))};
+}
+
+test('releases the microphone before submitting one spoken turn after a pause',async()=>{
+  const m = microphone();
+  m.click();
+  await settle();
+  assert.equal(m.button.dataset.phase,'listening');
+  for(let i=0;i<35;i++) m.port.onmessage({data:new Int16Array(512).fill(i<5?900:0)});
+  await settle();
+  assert.deepEqual(m.events,['released',['transcribe','guard',35840],['Hello Sir','true']]);
+  assert.equal(m.button.dataset.capturing,undefined);
+});
+
+test('cancellation, visibility and drafts prevent submission',async()=>{
+  const m = microphone();
+  m.input.value='Draft';
+  m.click();
+  assert.equal(m.input.value,'Draft');
+  assert.equal(m.button.dataset.capturing,undefined);
+  m.input.value='';
+  m.click();
+  await settle();
+  m.click();
+  m.click();
+  await settle();
+  m.document.hidden=true;
+  m.document.dispatchEvent(new Event('visibilitychange'));
+  assert.deepEqual(m.events,['released','released']);
+  assert.equal(m.port.onmessage,null);
+});

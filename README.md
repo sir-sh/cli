@@ -123,6 +123,87 @@ forward and keeping the figures current. Use a dedicated totals file, never a
 credential file. The same local session can read these figures even if the
 widget is hidden. Missing or invalid exports appear as unavailable.
 
+#### Registry pieces and local coding agents
+
+The project registry supports declarative JSON pieces alongside workflow YAML.
+Run these commands at the root of a trusted Git project.
+
+```sh
+sir piece browse
+sir piece install integration/codex
+sir piece install integration/claude
+sir piece install integration/opencode
+sir piece install widget/project-pulse
+sir piece list
+sir start
+```
+
+Open Home or reload it after installation. Try `@codex explain the test suite`,
+“Ask Claude Code to add a test for this component” or “Ask OpenCode to review
+the release checklist”. Use an installed agent shortcut in chat.
+For custom profiles type `@test-writer check coverage` or say “Ask agent
+test writer to check coverage”. Use the exact @name for ambiguous names.
+**Add widget** lists installed presets as new dashboards. Choose a preset,
+review the tile list and name it. A preset shares only built-in tile IDs.
+
+Each coding request previews its task, agent profile, provider and Git HEAD.
+Choose **Ask for review**, **Allow edits in worktree**, or **Cancel**.
+The preview expires after ten minutes and can be used once. Any change to
+HEAD, installed profile or resolved CLI path requires a fresh request.
+Sir delegates to one signed-in local CLI at a time. Wait on this page while
+it runs. The dashboard server waits synchronously for up to 120 seconds of
+agent execution. Navigation does not cancel a confirmed request.
+
+- Only the current task and the profile focus are passed as instructions.
+  Replies are displayed as text, excluded from model context and never read
+  aloud automatically. The CLI may access committed code and send it to a
+  remote provider, incur charges or store its own session data. Do not send secrets.
+- Sir creates a separate detached Git worktree from the reviewed commit.
+  Uncommitted files are excluded. Review uses Codex read-only, Claude file
+  readers or OpenCode Plan. Edit uses Codex workspace-write, Claude file
+  editing or OpenCode Build. A worktree shares Git metadata and is **not a
+  security sandbox**. Only use trusted projects, CLI settings and providers.
+  Keep provider approvals enabled. Sir does not auto-approve external actions.
+- Clean worktrees are removed. A retained tree's path appears with the reply.
+  Use `git -C PATH status`, `git -C PATH diff` and inspect new files. Keep
+  changes on a branch there before integrating them yourself. Use
+  `git worktree list` to locate interrupted jobs and `git worktree remove PATH`
+  for a clean tree. Small private run directories prevent repeat submission.
+- Requires Git and a POSIX host. Sign in separately using each CLI. Sir checks
+  standard Homebrew and system directories plus the bundled macOS Codex CLI.
+  For other locations set `SIR_CODEX_BIN`, `SIR_CLAUDE_BIN`, or
+  `SIR_OPENCODE_BIN` to trusted absolute executable paths before starting Sir.
+  Use recent versions supporting the flags in `LocalAgents.php`. OpenCode
+  requires v2. Sir does not install CLIs, copy credentials, or pass shell API
+  keys to them.
+
+To build and share a profile or preset:
+
+```sh
+sir piece build integration/test-writer --provider=codex --focus=tests --title="Test writer" > test-writer.json
+sir piece build widget/my-day --items=clock,attention,requests --title="My day" > my-day.json
+sir piece install integration/test-writer --file=test-writer.json
+sir piece submit integration/test-writer
+sir piece remove integration/test-writer
+```
+
+`submit` requires interactive review. Check public IDs and titles for private
+data. It uploads only validated JSON to a new GitHub branch and opens a PR to
+[sir-sh/workflows](https://github.com/sir-sh/workflows). Use GitHub CLI with
+write access or specify an existing fork via `--fork=YOUR-GITHUB-LOGIN`.
+Use `--file=my-day.json` to submit a local file instead of the installed copy.
+Increment `--version-number` when publishing a replacement. Removal and
+installation require separate confirmation to upgrade a project.
+
+Project pieces live in `.sir/pieces`. Install will not overwrite a file.
+The dashboard and CLI recheck the catalog digest and download the exact
+reviewed bytes from the pinned registry commit. To try a pending PR before
+the catalog refresh, use `sir piece install integration/codex --revision=FULL_SHA`
+and review the JSON interactively. Schema 1 supports fixed provider adapters,
+focus presets (general, docs, tests) and built-in widgets. A package cannot add
+a shell command, executable, permission, custom script or arbitrary endpoint.
+
+
 #### Chat and dictation
 
 Home opens a local conversation. Try `Morning briefing`, `@operations attention`,
@@ -140,12 +221,69 @@ terminal approval and registry review as the rest of the dashboard. Use
 `create WORKFLOW` to open an editable YAML draft, review it, and explicitly
 save it to the current project.
 
+#### Talk to Sir on a Mac
+
+For conversational replies, compile the Apple Foundation Models helper from
+this checkout on an Apple silicon Mac with Apple Intelligence available and
+the macOS 27 SDK. The helper targets macOS 26+. Set only the options you need
+in the terminal that launches Sir. Use absolute paths to trusted executables.
+For voice, install whisper.cpp with a compatible English model. Use a version
+that supports text on stdout for `-nt -np -otxt -f -`.
+
+```sh
+mkdir -p "$HOME/.local/bin"
+swiftc -parse-as-library -target arm64-apple-macos26.0 tools/dialogue/Sir.swift -o "$HOME/.local/bin/sir-model"
+export SIR_CHAT_MODEL="$HOME/.local/bin/sir-model"
+export SIR_WHISPER_BIN="$(command -v whisper-cli)"
+export SIR_WHISPER_MODEL="$HOME/.cache/whisper/ggml-small.en.bin"
+# Optional read-only connections
+export SIR_GITHUB_BIN="$(command -v gh)"
+export SIR_GITHUB_REPO=sir-sh/cli
+export SIR_APPLE_MAIL=1 SIR_APPLE_CALENDAR=1
+# Change to the project you want Sir to review before starting.
+sir start
+```
+
+With Whisper configured, the microphone button uses **Talk to Sir** in
+preference to other dictation modes. Allow microphone access, speak in English
+and pause for about a second to send. Tap again during recording or transcription
+to cancel. Each tap starts one turn of up to 20 seconds. Audio goes to the local
+server and Whisper via memory. An installed local English browser voice reads
+the answer. Type for silent replies. The last five exchanges in this page
+supply bounded context to the configured helper. Reload to clear them.
+The helper can suggest a project review, workflows, routines or earnings.
+Its generated text is never executed. Workflow runs still require approval.
+
+Try “Check GitHub pull requests and issues”, “Check my calendar tomorrow”,
+“Check my inbox” or “Ask the team to review my project”. GitHub uses the
+signed-in GitHub CLI for one configured repository. Apple Mail and Calendar
+use accounts configured on this Mac and may ask for Automation access on
+first use. Only enable connections you want available to this dashboard.
+Sir shows up to five results per lookup. Mail includes unread inbox senders
+and subjects only. Calendar checks entries starting today or tomorrow as
+reported by Calendar scripting, which can omit recurring occurrences.
+Open details to read titles on screen. Only counts and labels go into
+follow-up context and spoken replies. No write actions are available.
+
+#### Other dictation modes
+
 Without a provider key, or with `SIR_LOCAL_VOICE_ONLY=1` set before startup,
 **Dictate on device** uses the browser's
 [on-device speech support](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/processLocally)
 when US English is already available. If unsupported or permission is
 denied, type instead. Dictation never submits a message automatically.
-Run the simulated microphone tests with `node --test tests/local-voice.test.cjs`.
+Sir leans in during dictation, checks his pocket watch on longer requests,
+and gestures toward new widgets and replies. The Three.js character is
+bundled locally. Read aloud animates the mouth using speech boundary events
+and an approximate cadence, without sampling audio. Dictation or sending
+a message interrupts playback. Reduced motion keeps a still pose and status
+labels. A portrait replaces the 3D figure when WebGL 2 is unavailable.
+
+Run the simulated voice and gesture tests with
+`node --test tests/local-voice.test.cjs tests/presence.test.cjs`. To edit the
+character, change the sources in `tools/butler`, run `npm ci && npm run build`
+there and commit the regenerated `dashboard/butler.js`. No Node installation
+or asset download is needed at runtime.
 
 For optional OpenAI Realtime voice input, set `SIR_OPENAI_API_KEY` only in the
 environment that launches `sir start`. Start voice input from Ask Sir, grant

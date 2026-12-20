@@ -6,7 +6,7 @@ use App\Services\Dashboard\DashboardWidgets;
 use App\Services\Dashboard\Home;
 
 it('loads the adaptive workspace alongside the existing accessible conversation', function () {
-    expect(app(Home::class)->render('guard'))->toContain('workspace.js', 'id="thread"', 'id="sir-message"', 'value="guard"', 'data-workspace');
+    expect(app(Home::class)->render('guard'))->toContain('presence.js', 'workspace.js', 'id="thread"', 'id="sir-message"', 'value="guard"', 'data-workspace');
 });
 
 it('limits earnings input to two seven day series, independent of other file contents', function () {

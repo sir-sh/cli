@@ -14,6 +14,7 @@ function stop(message) {
     active.peer.close();
     active.stream?.getTracks().forEach((track) => track.stop());
   }
+  delete button.dataset.phase;
   delete button.dataset.capturing;
   button.dispatchEvent(new Event('capturechange'));
   button.disabled = false;
@@ -29,6 +30,7 @@ function finish(active) {
 
   active.stream.getTracks().forEach((track) => { track.enabled = false; });
   button.disabled = true;
+  button.dataset.phase = 'transcribing';
   status.textContent = 'Transcribing…';
   // The data channel and audio track are independent, so let audio in flight arrive.
   setTimeout(() => {
@@ -71,6 +73,7 @@ async function start() {
     channel.addEventListener('open', () => {
       if (session !== active) return;
       track.enabled = true;
+      button.dataset.phase = 'listening';
       button.textContent = 'Finish voice input';
       button.disabled = false;
       status.textContent = 'Speak a short message, then choose Finish.';
