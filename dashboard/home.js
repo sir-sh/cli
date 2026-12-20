@@ -121,6 +121,10 @@
   document.querySelectorAll('[data-prompt]').forEach(button => {
     button.addEventListener('click', () => {
       if (busy) return;
+      if (window.sirAttachments?.count) {
+        window.sirAttachments.confirm();
+        return;
+      }
       message.value = button.dataset.prompt;
       form.requestSubmit();
     });
@@ -185,21 +189,43 @@
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (busy || !message.value.trim()) return;
+    const uploads = window.sirAttachments;
+    const attached = !!uploads?.count;
+    if (busy || (!attached && !message.value.trim())) return;
+    if (attached && form.dataset.spoken === 'true') {
+      uploads.confirm();
+      return;
+    }
     stopPlayback();
     busy = submit.disabled = true;
     const spoken = form.dataset.spoken === 'true';
-    const params = new URLSearchParams(new FormData(form));
-    params.set('history', JSON.stringify(history));
+    const params = attached ? null : new URLSearchParams(new FormData(form));
+    params?.set('history', JSON.stringify(history));
     const question = document.createElement('p');
     question.className = 'question';
-    question.textContent = message.value;
+    const draft = message.value;
+    question.textContent = draft || 'Inspect attachments';
+    const upload = attached ? uploads.send() : null;
     message.value = '';
     const reply = document.createElement('article');
     reply.textContent = 'Checking…';
     thread.append(question, reply);
     thread.setAttribute('aria-busy','true');
     try {
+      if (upload) {
+        window.sirWorkspace?.conversation();
+        showWork(['Files'], 'connection');
+        reply.className = 'file-reply';
+        try {
+          reply.textContent = await upload;
+        } catch (error) {
+          reply.textContent = error instanceof SyntaxError ? 'Upload failed. Please try again.' : error.message;
+          if (!message.value) message.value = draft;
+        } finally {
+          showWork();
+        }
+        return;
+      }
       if (window.sirWorkspace?.handle(question.textContent, reply)) return;
       if (window.sirTeam?.recall(question.textContent, reply)) return;
       const page = new DOMParser().parseFromString(await ask(params), 'text/html');
@@ -216,7 +242,7 @@
     } finally {
       const financial = reply.matches('[data-finance]') || reply.querySelector('[data-finance]');
       const context = financial ? 'Displayed local earnings.' : summary(reply).slice(0, 600);
-      if (!reply.querySelector('.handoff')) history.push({user:question.textContent.slice(0, 500), sir:context});
+      if (!attached && !reply.querySelector('.handoff')) history.push({user:question.textContent.slice(0, 500), sir:context});
       if (history.length > 5) history.shift();
       thread.setAttribute('aria-busy','false');
       addSpeaker(reply, spoken);

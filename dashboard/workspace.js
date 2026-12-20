@@ -416,7 +416,7 @@
     // Discard a pending or active gesture aimed at the previous layout.
     presence?.present('focus');
   });
-  window.sirWorkspace = {handle, playback(active) {
+  window.sirWorkspace = {handle, conversation, reviewDraft: type, playback(active) {
     speaking = active;
     displayVoice();
   }, word:() => presence?.word(), reveal:() => {
