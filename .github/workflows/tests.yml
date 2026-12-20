@@ -40,6 +40,9 @@ jobs:
       with:
         node-version: '22'
 
+    - name: Test local voice and worker dispatch
+      run: node --test tests/local-voice.test.cjs tests/team.test.cjs
+
     - name: Setup Problem Matches
       run: |
         echo "::add-matcher::${{ runner.tool_cache }}/php.json"

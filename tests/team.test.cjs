@@ -1,0 +1,143 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+const team = fs.readFileSync(__dirname + '/../dashboard/team.js', 'utf8');
+const specialist = fs.readFileSync(__dirname + '/../dashboard/specialist.js', 'utf8');
+
+function fixture(block = false) {
+  const dispatched = [], workers = [];
+  class Worker {
+    constructor(url) {
+      if (block) throw Error('Disabled');
+      assert.equal(url, 'specialist.js');
+      workers.push(this);
+    }
+    postMessage(data) {
+      dispatched.push(data);
+      const self = { postMessage: result => { this.result = result; } };
+      vm.runInNewContext(specialist, {self});
+      self.onmessage({data: structuredClone(data)});
+    }
+    finish() { this.onmessage({data: this.result}); }
+    terminate() { this.stopped = true; }
+  }
+  const window = {addEventListener(name, fn) { this[name] = fn; }};
+  const document = {createElement: () => ({append() {}})};
+  const view = {append() {}, replaceChildren() {}, dataset:{review:JSON.stringify({
+    issues:[{tag:'project.lockfiles',count:3}],
+    schedules:[{paused:true,running:false,due:true}],
+  })}};
+  const timers = [];
+  vm.runInNewContext(team, {Worker, window, document, setTimeout: fn => timers.push(fn), clearTimeout() {}});
+  view.timeout = () => timers.at(-1)();
+  return {team:window.sirTeam, view, workers, dispatched, hide:window.pagehide};
+}
+
+test('independent dispatch, bounded input and a dependent reviewer', async () => {
+  const {team, view, workers, dispatched} = fixture();
+  const task = team.assign(view);
+  assert.deepEqual(dispatched.map(x => x.owner), ['triage','schedule']);
+  assert.deepEqual(Object.keys(dispatched[0].input[0]), ['tag','count']);
+  assert.deepEqual(Object.keys(dispatched[1].input[0]), ['paused','running','due']);
+  workers[1].finish();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(workers.length, 2);
+  workers[0].finish();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(dispatched[2].owner, 'review');
+  assert.equal(dispatched[2].input.issues.detail, undefined);
+  assert.equal(dispatched[2].input.timers.due, 0);
+  workers[2].finish();
+  await task;
+  assert.ok(workers.every(worker => worker.stopped));
+  assert.equal(team.recall('@triage details',view),true);
+  assert.match(view.textContent,/3 occurrences/);
+  assert.equal(team.recall('@review status',view),true);
+  assert.match(view.textContent,/matching lockfile/);
+  assert.equal(team.recall('@review run',view),false);
+});
+
+test('missing worker support blocks dispatch without a substitute', async () => {
+  const {team, view, dispatched} = fixture(true);
+  await team.assign(view);
+  assert.equal(dispatched.length, 0);
+  assert.match(view.textContent,/unavailable/);
+  team.recall('@review details',view);
+  assert.match(view.textContent,/Cancelled/);
+});
+
+test('a failed dependency stops the other worker and prevents review', async () => {
+  const {team, view, workers} = fixture();
+  const task = team.assign(view);
+  workers[0].onerror();
+  await task;
+  assert.equal(workers.length, 2);
+  assert.ok(workers.every(worker => worker.stopped));
+  assert.match(view.textContent,/unavailable/);
+});
+
+test('earlier failures are historical and absence of failures is scoped', () => {
+  function run(owner, input) {
+    let output;
+    const self = {postMessage: value => { output = value; }};
+    vm.runInNewContext(specialist, {self});
+    self.onmessage({data: {owner, input}});
+    return output;
+  }
+  const timers = run('schedule', []);
+  const history = run('triage', [{tag:'history',count:1}]);
+  assert.match(run('review', {issues:history, timers}).detail, /may already be resolved/);
+  assert.match(run('review', {issues:run('triage',[]), timers}).detail, /No failure or scheduling action/);
+});
+
+test('spoken aliases distinguish unavailable storage from an empty schedule', async () => {
+  const {team, workers, view} = fixture();
+  view.dataset.review = JSON.stringify({issues:[{tag:'storage_unavailable',count:1}],schedules:[]});
+  const task = team.assign(view);
+  workers[1].finish();
+  workers[0].finish();
+  await new Promise(resolve => setImmediate(resolve));
+  workers[2].finish();
+  await task;
+  for (const phrase of ['@schedule details','Sir, schedule details.', 'please at schedule report']) {
+    assert.ok(team.recall(phrase, view));
+    assert.match(view.textContent, /unavailable/);
+  }
+  assert.ok(team.recall('at triage details', view));
+  assert.match(view.textContent, /SQLite/);
+});
+
+test('review timeout preserves completed individual reports', async () => {
+  const {team, workers, view} = fixture();
+  const task = team.assign(view);
+  workers[0].finish();
+  workers[1].finish();
+  await new Promise(resolve => setImmediate(resolve));
+  view.timeout();
+  await task;
+  assert.match(view.textContent, /incomplete.*review unavailable/);
+  assert.ok(team.recall('@triage details', view));
+  assert.match(view.textContent, /matching lockfile/);
+  assert.ok(team.recall('@schedule details', view));
+  assert.match(view.textContent, /1 paused/);
+});
+
+test('cached navigation cancels ongoing work and preserves completed snapshots', async () => {
+  const {team, view, workers, hide} = fixture();
+  const task = team.assign(view);
+  hide({persisted:true});
+  await task;
+  assert.ok(workers.every(w => w.stopped));
+  assert.match(view.textContent, /cancelled on navigation/);
+  const completed = fixture();
+  const review = completed.team.assign(completed.view);
+  completed.workers[0].finish();
+  completed.workers[1].finish();
+  await new Promise(resolve => setImmediate(resolve));
+  completed.workers[2].finish();
+  await review;
+  completed.hide({persisted:true});
+  completed.team.recall('@triage details',completed.view);
+  assert.match(completed.view.textContent,/3 occurrences/);
+});

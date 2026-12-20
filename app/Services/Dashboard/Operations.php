@@ -19,12 +19,32 @@ final class Operations
     {
         $data = $this->briefing->snapshot();
         $html = match ($view) {
+            'review' => $this->assignment($data),
             'briefing' => $this->summary($data).$this->attention($data).$this->routines($data),
             'attention' => $this->attention($data),
             'routines' => $this->routines($data),
         };
 
         return [$html, count($data['attention'])];
+    }
+
+    /** Workers only need categories and timings. Keep names and receipt IDs in the parent view. */
+    private function assignment(array $data): string
+    {
+        $facts = [
+            'issues' => array_map(static fn ($row) => [
+                'tag' => $row['kind'] === 'request' ? 'history' : (isset(ProjectCheck::CHECKS[$row['tag']]) || in_array($row['tag'], ['review_revision', 'interrupted', 'storage_unavailable'], true) ? $row['tag'] : 'execution'),
+                'count' => (int) $row['count'],
+            ], $data['attention']),
+            'schedules' => array_map(static fn ($row) => [
+                'paused' => (bool) $row['paused'],
+                'running' => $row['state'] === 'running',
+                'due' => (int) $row['due'] <= time(),
+            ], $data['routines']),
+        ];
+
+        return '<div data-review="'.self::escape(json_encode($facts, JSON_THROW_ON_ERROR)).'">'
+            .'<p>Local workers are required to review this project. <a href="attention">View issues directly</a></p></div>';
     }
 
     private function summary(array $data): string

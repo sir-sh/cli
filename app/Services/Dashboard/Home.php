@@ -19,13 +19,14 @@ final class Home
             .'<section class="composer">'.$this->ask->form($csrf)
             .'<div class="shortcuts"><button data-prompt="Morning briefing">Morning briefing</button>'
             .'<button id="attention-status" data-prompt="What needs attention?">Needs attention'.$badge.'</button>'
+            .'<button data-prompt="Review my project">Review my project</button>'
             .'<button data-prompt="List workflows">Find a workflow</button>'
             .'<button data-prompt="Show routines">Routines</button></div>'
             .'<p class="note">Messages stay on this page until you leave. Never enter secrets.</p></section>'
             .'<details><summary>Local specialists</summary><p>These are deterministic handlers. Ask one directly with its @name.</p>'
             .'<ul><li><code>@catalog find release</code> · installed workflows and registry review</li>'
             .'<li><code>@operations attention</code> · recent requests and recurring checks</li></ul></details>'
-            .'<script defer src="home.js"></script>';
+            .'<script defer src="team.js"></script><script defer src="home.js"></script>';
     }
 
     private function route(mixed $message, ?int &$count): string
@@ -47,6 +48,7 @@ final class Home
             $choice = substr($choice, 12);
         }
         $intent = match ($choice) {
+            'review my project', 'project review', 'review this project' => 'review',
             'morning briefing','briefing','how are my projects doing','give me a briefing','status','summary' => 'briefing',
             'attention','needs attention','what needs attention','what failed','failures' => 'attention',
             'routines','show routines','list routines','schedule' => 'routines',
@@ -54,6 +56,9 @@ final class Home
             default => null,
         };
 
+        if ($intent === 'review' && $operations) {
+            return '<p>Ask Sir for a project review to involve the other specialists.</p>';
+        }
         if ($intent === 'catalog') {
             return $operations ? '<p>Ask @catalog for workflows.</p>' : $this->catalog->find('');
         }
