@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Services\Dashboard\Connections;
 use App\Services\Dashboard\Home;
 use App\Services\Dashboard\LocalAssistant;
+use App\Services\Workflows\WorkflowInspection;
 
 beforeEach(function () {
     $this->savedEnv = [];
@@ -173,9 +174,9 @@ it('keeps multiword searches and separates GitHub project issues from team revie
 });
 
 it('keeps project discussion in chat and searches installed names with spoken punctuation', function () {
-    $inspection = Mockery::mock(\App\Services\Workflows\WorkflowInspection::class);
+    $inspection = Mockery::mock(WorkflowInspection::class);
     $inspection->shouldReceive('listing')->andReturn(['workflows' => [['type' => 'yaml', 'name' => 'nightly QA'], ['type' => 'yaml', 'name' => 'hello']]]);
-    app()->instance(\App\Services\Workflows\WorkflowInspection::class, $inspection);
+    app()->instance(WorkflowInspection::class, $inspection);
     $this->local->shouldReceive('answer')->times(4)->andReturn(['route' => 'chat', 'text' => 'Dear team']);
     $home = app(Home::class);
     expect($home->render('guard', 'Draft an email about the project review.'))->toContain('Dear team')->not->toContain('data-review=')

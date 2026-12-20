@@ -140,7 +140,9 @@ sir start
 
 Open Home or reload it after installation. Try `@codex explain the test suite`,
 “Ask Claude Code to add a test for this component” or “Ask OpenCode to review
-the release checklist”. You can also use an installed agent shortcut in chat.
+the release checklist”. Use an installed agent shortcut in chat.
+For custom profiles type `@test-writer check coverage` or say “Ask agent
+test-writer to check coverage”. Ordinary words never select custom profiles.
 **Add widget** lists installed presets as new dashboards. Choose a preset,
 review the tile list and name it. A preset shares only built-in tile IDs.
 

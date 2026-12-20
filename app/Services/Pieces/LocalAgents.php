@@ -66,18 +66,19 @@ class LocalAgents
     public function proposal(string $text, array $pieces): ?string
     {
         $text = preg_replace('/^(?:(?:can|could|would|will) you )?(?:please )?/i', '', $text);
-        if (! preg_match('/^(?:@|at |ask |have |tell |delegate to |use )(open code|[a-z][a-z0-9-]{0,39})(?:[,:]?\s+(?:to )?(.+))?$/is', $text, $match)) {
+        if (preg_match('/^(?:@|at |ask agent )([a-z][a-z0-9-]{0,39})(?:[,:]?\s+(.+))?$/is', $text, $match)) {
+            $id = strtolower($match[1]);
+        } elseif (preg_match('/^(?:ask |have |tell |delegate to |use )(open ?code|claude(?: code)?|codex)(?:[,:]?\s+(?:to )?(.+))?$/is', $text, $match)) {
+            $id = str_replace(' ', '', strtolower($match[1]));
+            $id = $id === 'claudecode' ? 'claude' : $id;
+        } else {
             return null;
         }
-        $id = str_replace(' ', '', strtolower($match[1]));
         $piece = $pieces['integration/'.$id] ?? null;
         if (! $piece) {
             return isset(self::LABELS[$id]) ? '<p>Install integration/'.$id.' from the <a href="registry">registry</a> to ask '.self::LABELS[$id].'.</p>' : null;
         }
         $task = trim($match[2] ?? '');
-        if ($id === 'claude') {
-            $task = preg_replace('/^code (?:to )?/i', '', $task);
-        }
         if ($task === '') {
             return '<p>Try @'.$id.' explain the test suite.</p>';
         }

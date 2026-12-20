@@ -6,6 +6,7 @@ use App\Services\Dashboard\Home;
 use App\Services\Pieces\LocalAgents;
 use App\Services\Pieces\Piece;
 use App\Services\Pieces\Publisher;
+use Illuminate\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
 
 beforeEach(function () {
@@ -29,7 +30,7 @@ afterEach(function () {
     foreach ($this->env as $key => $value) {
         putenv($value === false ? $key : $key.'='.$value);
     }
-    (new Illuminate\Filesystem\Filesystem)->deleteDirectory($this->root);
+    (new Filesystem)->deleteDirectory($this->root);
 });
 
 it('round trips local pieces and prevents overwrites, symlinks, commands and unknown keys', function () {
@@ -142,4 +143,18 @@ it('requires a terminal before loading a submission or pinned download', functio
         expect($command->run())->toBe(1)
             ->and($command->getOutput())->toContain('require an interactive terminal');
     }
+});
+
+it('keeps literal handles distinct from spoken aliases and everyday requests', function () {
+    $agents = new LocalAgents;
+    $pieces = [];
+    foreach (['me', 'the', 'open'] as $id) {
+        $pieces['integration/'.$id] = [...$this->codex, 'id' => $id, 'provider' => 'claude'];
+    }
+    putenv('SIR_CLAUDE_BIN=/missing/sir-test');
+    expect($agents->proposal('Tell me my earnings', $pieces))->toBeNull()
+        ->and($agents->proposal('Ask the team to review my project', $pieces))->toBeNull()
+        ->and($agents->proposal('@open code a sample', $pieces))->toContain('SIR_CLAUDE_BIN')
+        ->and($agents->proposal('Ask agent open to code a sample', $pieces))->toContain('SIR_CLAUDE_BIN')
+        ->and($agents->proposal('Ask Open Code to review', $pieces))->toContain('integration/opencode');
 });
