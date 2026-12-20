@@ -154,3 +154,12 @@ it('does not drop conditions or silently widen private lookups', function () {
         ->and($connections->lookup('Check my calendar tomorrow'))->toContain('SIR_APPLE_CALENDAR')
         ->and($connections->lookup('Check my unread mail'))->toContain('SIR_APPLE_MAIL');
 });
+
+it('keeps multiword searches and separates GitHub project issues from team reviews', function () {
+    $this->local->shouldNotReceive('run', 'answer');
+    $home = app(Home::class);
+    expect($home->render('guard', 'find docker disk'))->toContain('docker-disk-usage')
+        ->and($home->render('guard', 'What are my meetings tomorrow?'))->toContain('SIR_APPLE_CALENDAR')
+        ->and($home->render('guard', 'What pull requests are open on GitHub?'))->toContain('SIR_GITHUB_REPO')
+        ->and($home->render('guard', 'Check GitHub issues for this project'))->toContain('SIR_GITHUB_REPO')->not->toContain('data-review=');
+});

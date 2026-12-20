@@ -83,12 +83,12 @@ final class Home
         if (preg_match('/^(?:(?:can|could|would) you (?:please )?)?(?:ask (?:the|your) team to )?run (?:the )?([\w.-]+?)(?: workflow)?[.!?]*$/i', $text, $match)) {
             return $this->ask->reply('run '.$match[1]);
         }
-        if (preg_match('/^(run|status|history|install|download)\b|^(create|draft)\s+[\w.-]+$|^find(?:\s+[\w.-]+)?$/i', $text)) {
+        if (preg_match('/^(run|status|history|install|download)\b|^(create|draft)\s+[\w.-]+$|^find\b(?! (?:my |installed )?workflows?\b)/i', $text)) {
             return $this->ask->reply($text);
         }
 
         $external = $this->connections->lookup($text);
-        $review = preg_match('/\b(?:review|check|look over|inspect|assess|audit)\b.*\bproject\b|\bproject (?:health|review)\b/i', $text)
+        $review = preg_match('/\b(?:review|check|look over|inspect|assess|audit) (?:my |our |the |this )?project\b|\bproject (?:health|review)\b/i', $text)
             && ! preg_match('/\b(?:don.t|do not|without|avoid|never)\b/i', $text);
         if ($external !== '' || $review) {
             return $external.($review ? $this->operations->report('review')[0] : '');

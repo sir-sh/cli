@@ -22,7 +22,7 @@ final class Connections
 
         // Match the object of each request, never a keyword inside a search or a discussion.
         $request = preg_replace('/^(?:(?:can|could|would|will) you )?(?:please )?/', '', $request);
-        $verb = '/^(?:check|list|show(?: me)?|read|look (?:at|up)|give me|summari[sz]e|review|what(?:\'s| is| are) (?:on|in)|what|when(?:\'s| is)|do i have|are there|how many) +/';
+        $verb = '/^(?:check|list|show(?: me)?|read|look (?:at|up)|give me|summari[sz]e|review|what(?:\'s| is| are) (?:on|in)|what are|what|when(?:\'s| is)|do i have|are there|how many) +/';
         $targets = [];
         $lookup = false;
         $clarify = '';
@@ -48,6 +48,10 @@ final class Connections
             $dated = preg_match('/\b(?:today|tomorrow|this morning|new|upcoming|next)\b/', $part);
             $subject = preg_replace('/^(?:any |my |our |the )?(?:open |new |upcoming |next )?/', '', $subject);
             $subject = preg_replace('/(?: do i have| are there)?(?: for)?(?: today| tomorrow| this morning)?(?: please)?$/', '', $subject);
+            if (preg_match('/^(?:github|git hub|pull requests?|prs?|issues?)\b/', $subject)) {
+                $subject = preg_replace('/ for (?:this|the|my) project$/', '', $subject);
+                $subject = preg_replace('/ (?:are|is) open( on github)?$/', '$1', $subject);
+            }
             if (preg_match('/^@?(?:github|git hub)(?: (?:open )?issues?)?$/', $subject)) {
                 $targets[str_contains($subject, 'issue') ? 'issue' : 'pr'] = true;
             } elseif (preg_match('/^(?:@?(?:github|git hub) )?(?:open )?(?:pull requests?|prs?)(?: on github)?$/', $subject)) {
