@@ -91,7 +91,7 @@ final class Home
         }
 
         $external = $this->connections->lookup($text, $recognized);
-        $review = preg_match('/^(?:give me |show me |do |perform |ask (?:your|the) team for )?(?:a )?project (?:health check|review)$/', $choice);
+        $review = false;
         $parts = preg_split('/\s*(?:,|\band\b)\s*/', $choice);
         foreach ($parts as $part) {
             $review = $review || Connections::projectClause($part);
@@ -124,8 +124,8 @@ final class Home
         // Generated text cannot invoke commands, integrations or arbitrary workflows.
         $reply = $this->local->answer($text, $history);
         $projectMention = preg_match('/\bproject\b/i', $text) && preg_match('/\b(?:review|inspect|check|assess|audit|look over)\b/i', $text);
-        $holdReview = $combined || preg_match('/\b(?:don.t|not|without|avoid|never|draft|write|explain|remind|later|if|unless|schedule|wait|stop|cancel|before|after|until|instead|next|tomorrow)\b/i', str_replace('’', "'", $text));
-        if (($holdReview && ($reply['route'] ?? null) === 'review') || ($reply === null && $projectMention && $holdReview)) {
+        $holdReview = $combined || $projectMention || preg_match('/\b(?:don.t|not|without|avoid|never|draft|write|explain|remind|later|if|unless|schedule|wait|stop|cancel|before|after|until|instead|next|tomorrow)\b/i', str_replace('’', "'", $text));
+        if (($holdReview && ($reply['route'] ?? null) === 'review') || ($reply === null && $projectMention)) {
             return '<p>Project reviews run immediately. Ask “Review my project” when you’re ready.</p>';
         }
         if ($reply === null) {
