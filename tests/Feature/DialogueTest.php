@@ -176,9 +176,13 @@ it('keeps project discussion in chat and searches installed names with spoken pu
     $inspection = Mockery::mock(\App\Services\Workflows\WorkflowInspection::class);
     $inspection->shouldReceive('listing')->andReturn(['workflows' => [['type' => 'yaml', 'name' => 'nightly QA'], ['type' => 'yaml', 'name' => 'hello']]]);
     app()->instance(\App\Services\Workflows\WorkflowInspection::class, $inspection);
-    $this->local->shouldReceive('answer')->once()->andReturn(['route' => 'chat', 'text' => 'Dear team']);
+    $this->local->shouldReceive('answer')->times(3)->andReturn(['route' => 'chat', 'text' => 'Dear team']);
     $home = app(Home::class);
     expect($home->render('guard', 'Draft an email about the project review.'))->toContain('Dear team')->not->toContain('data-review=')
+        ->and($home->render('guard', 'How can I review my project?'))->not->toContain('data-review=')
+        ->and($home->render('guard', 'Remind me to check my project tomorrow.'))->not->toContain('data-review=')
+        ->and($home->render('guard', 'Find my workflows.'))->toContain('preview?name=hello')
+        ->and($home->render('guard', 'List installed workflows.'))->toContain('preview?name=hello')
         ->and($home->render('guard', 'Find workflows for hello.'))->toContain('preview?name=hello')
         ->and($home->render('guard', 'List nightly QA.'))->toContain('preview?name=nightly%20QA');
 });

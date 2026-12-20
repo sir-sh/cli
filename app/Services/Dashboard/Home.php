@@ -91,12 +91,12 @@ final class Home
         }
 
         $external = $this->connections->lookup($text);
-        $review = preg_match('/\b(?:review|check|look over|inspect|assess|audit) (?:my |our |the |this )?project\b|^(?:give me |show me |do |perform )?(?:a )?project (?:health check|review)[.!?]*$/i', $text)
-            && ! preg_match('/\b(?:don.t|do not|without|avoid|never|draft|write|explain)\b/i', $text);
+        $review = preg_match('/(?:^|, *| and )(?:(?:can|could|would) you (?:please )?)?(?:(?:get|ask) (?:your|the) team to )?(?:review|check|look over|inspect|assess|audit) (?:my |our |the |this )?project(?:$|,| and )|^(?:give me |show me |do |perform )?(?:a )?project (?:health check|review)$/i', $choice)
+            && ! preg_match('/\b(?:don.t|do not|without|avoid|never|draft|write|explain|remind|tomorrow|later|if)\b/i', $text);
         if ($external !== '' || $review) {
             return $external.($review ? $this->operations->report('review')[0] : '');
         }
-        if (preg_match('/^(?:find|list) (?:my |installed )?workflows?(?: (?:for |matching )?(.+))?$/i', $text, $match)) {
+        if (preg_match('/^(?:find|list) (?:my |installed )?workflows?(?: (?:for |matching )?(.+))?$/i', $choice, $match)) {
             return $this->catalog->find(rtrim($match[1] ?? '', '.?!'));
         }
         if (preg_match('/^list(?:\s+[\w.-]+)?$/i', $choice)
@@ -114,7 +114,7 @@ final class Home
 
         // Generated text cannot invoke commands, integrations or arbitrary workflows.
         $reply = $this->local->answer($text, $history);
-        if (preg_match('/^(?:(?:can|could|would) you )?(?:draft|write|explain)\b/i', $text) && ($reply['route'] ?? null) !== 'chat') {
+        if (preg_match('/^(?:(?:can|could|would) you )?(?:draft|write|explain|remind|how can i|how do i)\b/i', $text) && ($reply['route'] ?? null) !== 'chat') {
             return '<p>Could you rephrase that with the details you want me to include?</p>';
         }
 

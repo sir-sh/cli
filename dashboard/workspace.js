@@ -344,7 +344,8 @@
     if (cmd.finance && policy.asksForAmounts(text)) {
       reply.dataset.finance = 'true';
       const income = facts?.earnings;
-      if (!income) reply.textContent = 'Connect an earnings export to see the figures.';
+      if (!facts) reply.textContent = 'The dashboard hasn’t loaded the figures. Please try again in a moment.';
+      else if (!income) reply.textContent = 'Connect an earnings export to see the figures.';
       else {
         const usd = cents => (cents / 100).toLocaleString('en-US', {style:'currency', currency:'USD'});
         const sum = week => usd(week.reduce((a,b) => a+b, 0));
