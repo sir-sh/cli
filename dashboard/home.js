@@ -63,6 +63,13 @@
   }
 
   let busy = false;
+  function refreshSend() {
+    submit.toggleAttribute('data-ready', !capturing() && !!(message.value.trim() || window.sirAttachments?.count));
+  }
+  form.addEventListener('input', refreshSend);
+  form.addEventListener('attachmentschange', refreshSend);
+  window.addEventListener('pageshow', refreshSend);
+  refreshSend();
   let activeLine;
 
   function stopPlayback() {
@@ -117,6 +124,7 @@
   window.addEventListener('pagehide', stopPlayback);
   document.addEventListener('visibilitychange', () => { if (document.hidden) stopPlayback(); });
   microphone?.addEventListener('capturechange', () => {
+    refreshSend();
     if (capturing()) stopPlayback();
     for (const play of thread.querySelectorAll('[data-playback]')) {
       play.disabled = capturing();
@@ -142,6 +150,7 @@
     button.addEventListener('click', () => {
       if (busy || capturing()) return;
       message.value = '@' + button.dataset.agent + ' ' + message.value.replace(/^@[a-z0-9-]+ /i, '');
+      refreshSend();
       message.focus();
     });
   });
@@ -219,6 +228,7 @@
     question.textContent = draft || 'Inspect attachments';
     const upload = attached ? uploads.send() : null;
     message.value = '';
+    refreshSend();
     const reply = document.createElement('article');
     reply.textContent = 'Checking…';
     thread.append(question, reply);
@@ -263,6 +273,7 @@
       thread.setAttribute('aria-busy','false');
       addSpeaker(reply, spoken);
       busy = submit.disabled = false;
+      refreshSend();
       if (window.sirWorkspace) {
         window.sirWorkspace.reveal();
       } else {

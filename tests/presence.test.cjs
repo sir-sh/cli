@@ -10,8 +10,9 @@ function player() {
   const microphone = Object.assign(new EventTarget(), {dataset:{}});
   const play = Object.assign(new EventTarget(), {dataset:{}, classList:{add(){}, remove(){}}});
   const answer = {innerText:'Ready', textContent:'Ready', append(){}, cloneNode(){return this}, querySelectorAll:() => []};
-  const form = Object.assign(new EventTarget(), {after(){}, querySelector:() => ({})});
-  const elements = {'#sir-message':{form}, '#answer':answer, '#sir-voice':microphone,
+  const send = { toggleAttribute(name, state) { this[name] = state; } };
+  const form = Object.assign(new EventTarget(), {after(){}, querySelector:() => send});
+  const elements = {'#sir-message':{form, value:''}, '#answer':answer, '#sir-voice':microphone,
     '#thread':{querySelectorAll:() => [play]}};
   const window = Object.assign(new EventTarget(), {
     speechSynthesis:{getVoices:() => [{localService:true, lang:'en'}],
@@ -20,8 +21,29 @@ function player() {
   });
   const document = Object.assign(new EventTarget(), {querySelector:id => elements[id], querySelectorAll:() => [], createElement:tag => tag === 'div' ? {setAttribute(){}, replaceChildren(){}} : play});
   vm.runInNewContext(source('home'), {window, document, SpeechSynthesisUtterance:class {}});
-  return {events, lines, microphone, play, window, click:() => play.dispatchEvent(new Event('click'))};
+  return {events, lines, microphone, play, window, send, message:elements['#sir-message'], click:() => play.dispatchEvent(new Event('click'))};
 }
+
+test('Send highlights only for text or attachments outside voice capture', () => {
+  const {message, microphone, window, send} = player();
+  for (const [value, expected] of [['  ', false], ['Hello', true], ['', false]]) {
+    message.value = value;
+    message.form.dispatchEvent(new Event('input'));
+    assert.equal(send['data-ready'], expected);
+  }
+  window.sirAttachments = {count:1};
+  message.form.dispatchEvent(new Event('attachmentschange'));
+  assert.equal(send['data-ready'], true);
+  microphone.dataset.capturing = 'true';
+  microphone.dispatchEvent(new Event('capturechange'));
+  assert.equal(send['data-ready'], false);
+  delete microphone.dataset.capturing;
+  microphone.dispatchEvent(new Event('capturechange'));
+  assert.equal(send['data-ready'], true);
+  window.sirAttachments.count = 0;
+  message.form.dispatchEvent(new Event('attachmentschange'));
+  assert.equal(send['data-ready'], false);
+});
 
 test('speech starts on playback and ignores callbacks from the cancelled utterance', () => {
   const p = player();
@@ -239,7 +261,7 @@ test('turning motion back on does not replay a handoff from the previous layout'
 async function askFixture(chunks, streaming = true, checkPending) {
   const stages = [];
   let send, reply, status, controller;
-  const button = {scrollIntoView() {}};
+  const button = {scrollIntoView() {}, toggleAttribute(name, state) { this[name] = state; }};
   const form = {
     dataset:{}, after(node){ status = node; }, querySelector:() => button,
     addEventListener(type, fn) { if (type === 'submit') send = fn; },
@@ -277,7 +299,9 @@ async function askFixture(chunks, streaming = true, checkPending) {
   }
   vm.runInNewContext(source('home'), {window:new EventTarget(), document, fetch, TextDecoderStream,
     DOMParser, URLSearchParams, FormData:class {}});
+  assert.equal(button['data-ready'], true);
   const done = send({preventDefault() {}});
+  assert.equal(button['data-ready'], false);
   for (const chunk of chunks) {
     if (chunk === null) {
       await new Promise(resolve => setImmediate(resolve));

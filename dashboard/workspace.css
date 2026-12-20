@@ -115,6 +115,34 @@ body:not(.adaptive) .composer .ask-field { flex:1; margin:0; }
 body:not(.adaptive) .ask-field input { margin:0; width:100%; }
 #entry form input { flex: 1; width: 0; min-width: 0; padding: 8px 3px; border: none; background: transparent }
 #entry form button { width: 42px; height: 42px; padding: 7px; box-shadow: 0 0 15px #1555ee77; border-width: 1px }
+/* Liquid chrome signals a sendable draft. Keep the arrow and click target still. */
+@media (forced-colors:none) {
+  #entry button[type=submit]:enabled:not([data-ready]) {
+    background:#153059; border-color:#47648e; color:#b5cbe6; box-shadow:none;
+  }
+  #entry button[type=submit][data-ready]:enabled {
+    position:relative; border-color:transparent;
+    background:radial-gradient(ellipse at 50% 12%,#2184f9,#0f52c9 59%,#062970);
+    box-shadow:inset 0 0 0 1px #a9d8ff,inset 0 3px 8px #bdefff99,0 0 16px #227dff80;
+  }
+  #entry button[type=submit][data-ready]:enabled:is(:hover,:focus-visible) { filter:brightness(1.15); }
+  @supports (mask-composite:exclude) {
+    #entry button[type=submit][data-ready]:enabled::before {
+      content:""; position:absolute; inset:-1px; border-radius:50%; pointer-events:none; padding:3px;
+      background:conic-gradient(from 25deg,#f9ffff,#7295dc 8%,#244284 12%,#9ef4ff 18%,#fff 23%,
+        #6f9cec 28%,#4a358e 36%,#ffe4fb 41%,#fff 44%,#487fde 56%,#1b377a 63%,#89eaff 68%,
+        white 73%,#819ce3 82%,#494080 89%,#e8caff 95%,#f9ffff);
+      mask:linear-gradient(white 0 0) content-box,linear-gradient(white 0 0);
+      mask-composite:exclude;
+    }
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #entry button[type=submit][data-ready]:enabled::before { animation:send-polish 3.8s ease-in-out; }
+  #entry button[type=submit][data-ready]:enabled:hover::before { animation:send-glint 850ms ease-out; }
+}
+@keyframes send-polish { 52% { transform:rotate(155deg); } 100% { transform:rotate(360deg); } }
+@keyframes send-glint { from { transform:rotate(-145deg); } }
 #workspace.typing #entry { display: block }
 .typing .dock { margin-top: 16px; height: 46px; width: 214px; background: none; border: 0; box-shadow:none }
 .typing .dock button,.typing #talk { padding: 6px; height: 41px; width: 41px; border-width: 1px }

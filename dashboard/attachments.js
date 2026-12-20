@@ -62,6 +62,7 @@
   function render(error = '') {
     tray.replaceChildren();
     message.required = !files.length;
+    form.dispatchEvent(new Event('attachmentschange'));
     toggle.disabled = locked;
     for (const file of files) {
       const remove = document.createElement('button');
