@@ -36,6 +36,24 @@ final class QuotaTests: XCTestCase {
         }
     }
 
+    func testRedirectDelegateRejectsProposedDestination() throws {
+        let delegate = FixedDestination()
+        let session = URLSession(configuration: .ephemeral, delegate: delegate, delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        let source = try XCTUnwrap(URL(string: "https://source.invalid/quota"))
+        let target = try XCTUnwrap(URL(string: "https://other.invalid/quota"))
+        let response = try XCTUnwrap(HTTPURLResponse(url: source, statusCode: 302, httpVersion: nil,
+                                                     headerFields: ["Location": target.absoluteString]))
+        let task = session.dataTask(with: source) // Left suspended. No network request.
+        let decision = expectation(description: "Redirect explicitly refused")
+        delegate.urlSession(session, task: task, willPerformHTTPRedirection: response,
+                            newRequest: URLRequest(url: target)) { request in
+            XCTAssertNil(request)
+            decision.fulfill()
+        }
+        wait(for: [decision], timeout: 1)
+    }
+
     func testInvalidAndRedirectedRepliesFailClosed() async {
         let invalid = Data(#"{"rate":{"remaining":6,"limit":5}}"#.utf8)
         for (data, status) in [(invalid, 200), (Data("private".utf8), 401), (Data(), 302)] {
