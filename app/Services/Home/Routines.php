@@ -86,7 +86,7 @@ final class Routines
             if (! $step['success'] || WorkflowRunner::outputFailed($output)) {
                 return false;
             }
-            if (isset($definitions[$index]['forEach']) && is_array($output['loopResults'] ?? null) && ($output['successCount'] ?? 0) === 0) {
+            if (isset($definitions[$step['index'] ?? $index]['forEach']) && is_array($output['loopResults'] ?? null) && ($output['successCount'] ?? 0) === 0) {
                 continue;
             }
             $executed = true;

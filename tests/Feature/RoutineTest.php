@@ -172,6 +172,7 @@ it('does not resolve failed incidents from empty or skipped loops', function () 
     $skipped = ['success' => true, 'output' => ['loopResults' => [['skipped' => true]], 'successCount' => 0, 'failureCount' => 0]];
     expect(Routines::outcome([]))->toBeNull()
         ->and(Routines::outcome([$empty, $skipped, ['skipped' => true]], [['forEach' => []], ['forEach' => [1]]]))->toBeNull()
+        ->and(Routines::outcome([['index' => 1] + $empty], [1 => ['forEach' => []]]))->toBeNull()
         ->and(Routines::outcome([$empty], [['method' => 'ordinary']]))->toBeTrue()
         ->and(Routines::outcome([$empty, ['success' => true, 'output' => null]]))->toBeTrue()
         ->and(Routines::outcome([['success' => true, 'output' => ['failureCount' => 1]]]))->toBeFalse();
