@@ -472,14 +472,14 @@
   window.sirWorkspace = {handle, conversation, reviewDraft: type, playback(active) {
     speaking = active;
     displayVoice();
-  }, word:() => presence?.word(), reveal:() => {
+  }, word:() => presence?.word(), reveal:(target = thread.lastElementChild) => {
     displayVoice();
     // A reply may finish after the user has left the conversation.
     if (reading || openedWidgets) presence?.present(lastLayout);
     openedWidgets = false;
     if (reading) {
-      $('#surface').scrollTop = Math.max(0, thread.lastElementChild.offsetTop - 95);
-      if (lastLayout === 'stack') thread.lastElementChild.scrollIntoView({block:'nearest'});
+      $('#surface').scrollTop = Math.max(0, target.offsetTop - 95);
+      if (lastLayout === 'stack') target.scrollIntoView({block:'nearest'});
     }
   }};
   show();

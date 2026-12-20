@@ -51,3 +51,7 @@ export function createButler(aura) {
         },
     };
 }
+
+// Share the existing Three.js bundle. Use Image FX's imperative API so the
+// local dashboard needs neither a React root nor a remote image URL.
+export { createImageEffect } from './image-effect.mjs';

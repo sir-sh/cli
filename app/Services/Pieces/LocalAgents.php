@@ -116,11 +116,15 @@ class LocalAgents
         $payload = base64_encode(json_encode($ticket, JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR));
         $signature = hash_hmac('sha256', 'agent:'.$payload, (string) getenv('SIR_DASHBOARD_KEY'));
 
-        return '<section class="handoff" data-specialist="'.$id.'" data-provider="'.$label.'" data-handoff="'.$payload.'.'.$signature.'"><p>Shall I ask '.$label.'?</p>'
+        $image = ImagePreview::requested($task);
+        $preview = $image ? '<p>Allowing edits also asks for a PNG preview of the new image in this worktree (up to 5 MiB).</p>' : '';
+
+        return '<section class="handoff"'.($image ? ' data-image' : '').' data-specialist="'.$id.'" data-provider="'.$label.'" data-handoff="'.$payload.'.'.$signature.'"><p>Shall I ask '.$label.'?</p>'
             .'<div data-private><strong>@'.$id.' · '.self::FOCUS[$piece['focus']].'</strong>'
             .'<blockquote>'.htmlspecialchars($task, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'</blockquote>'
             .'<p>Separate Git worktree at <code>'.substr($head, 0, 10).'</code>. Uncommitted files are excluded.</p>'
             .'<p class="note">Only delegate trusted projects. The local CLI may send this task and committed code to its provider, use paid credits and run tools under its own permissions. Sir will not merge changes.</p>'
+            .$preview
             .'<button type="button" data-mode="review">Ask for review</button> <button type="button" data-mode="edit">Allow edits in worktree</button> <button type="button" data-mode="cancel">Cancel</button></div></section>';
     }
 
@@ -158,14 +162,21 @@ class LocalAgents
         if ($this->git(['worktree', 'add', '--detach', $tree, $ticket['head']]) === null) {
             throw new RuntimeException('Could not prepare a Git worktree. Check local Git access.');
         }
-        $result = $this->invoke($bin, $piece, $mode, $tree, $ticket['task']);
+        $task = $ticket['task'];
+        $preview = null;
+        if ($mode === 'edit' && ImagePreview::requested($task)) {
+            $preview = 'sir-preview-'.bin2hex(random_bytes(8)).'.png';
+            $task .= "\nIf you create an image, save a PNG preview of that new image as ".$preview.' in the worktree root. Limit the preview to 5 MiB and 2048 pixels per side. Do not copy unrelated files.';
+        }
+        $result = $this->invoke($bin, $piece, $mode, $tree, $task);
+        $image = $preview ? ImagePreview::read($tree, $preview) : null;
         // Never force removal, even on failure. Preserve edits and unexpected commits.
         $clean = $this->git(['-C', $tree, 'rev-parse', 'HEAD']) === $ticket['head']
             && $this->git(['-C', $tree, 'status', '--porcelain', '--ignored', '--untracked-files=all', '--ignore-submodules=none']) === '';
         $kept = ! $clean || $this->git(['worktree', 'remove', $tree]) === null;
 
         return ['label' => self::LABELS[$piece['provider']], 'text' => $result,
-            'worktree' => $kept ? $tree : null];
+            'worktree' => $kept ? $tree : null, 'image' => $image];
     }
 
     protected function invoke(string $bin, array $piece, string $mode, string $tree, string $task): ?string

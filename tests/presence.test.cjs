@@ -332,3 +332,21 @@ test('a truncated reply clears activity and reports the interruption', async () 
 test('a plain HTML response still reaches the reply without an orb', async () => {
   assert.deepEqual(await askFixture(['Ready'], false), {stages:[], text:'Ready'});
 });
+
+test('a reduced-motion image handoff keeps the preview private and clears a missing output', async () => {
+  const window = {};
+  const elements = [];
+  const document = { createElement(tag) {
+    const node = {tag, dataset:{}, append(){}, setAttribute(){}, remove(){ this.removed = true; }};
+    elements.push(node);
+    return node;
+  }};
+  vm.runInNewContext(source('image-preview'), {
+    window, document, matchMedia:() => ({matches:true, removeEventListener(){}}), clearTimeout,
+  });
+  const result = window.sirImagePreview({append(){}}, 'Studio', 'Draw a bird');
+  assert.equal(result.box.dataset.private, 'true');
+  await result.revealImage(null);
+  assert.equal(elements.find(n => n.tag === 'div').removed, true);
+  assert.match(elements.find(n => n.tag === 'figcaption').textContent, /no supported PNG/);
+});

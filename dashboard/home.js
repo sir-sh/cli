@@ -174,11 +174,19 @@
       thread.setAttribute('aria-busy','true');
       showWork([card.dataset.provider || 'Local agent'], 'agent', specialist);
       reply.textContent = 'Waiting for the local agent. Keep this page open for up to two minutes.';
+      let preview;
+      if (mode === 'edit' && card.hasAttribute('data-image')) {
+        try {
+          preview = window.sirImagePreview?.(reply, card.dataset.provider, card.querySelector('blockquote').textContent);
+          window.sirWorkspace?.reveal(reply);
+        } catch { /* Optional decoration must not interrupt a confirmed handoff. */ }
+      }
       try {
         const body = new URLSearchParams({_csrf:form.elements._csrf.value, ticket, mode});
         const response = await fetch('delegate',{method:'POST', body, redirect:'error'});
         const data = await response.json();
         if (!response.ok) {
+          preview?.dispose();
           reply.textContent = data.error || 'Could not confirm the handoff.';
           return;
         }
@@ -187,6 +195,10 @@
         addFace(reply, specialist);
         const result = document.createElement('div');
         result.dataset.private = 'true';
+        if (preview) {
+          result.append(preview.box);
+          void preview.revealImage(data.image);
+        }
         if (data.text) {
           const report = document.createElement('pre');
           report.textContent = data.text;
@@ -197,13 +209,14 @@
         result.append(changes);
         reply.append(result);
       } catch {
+        preview?.dispose();
         reply.textContent = 'Connection lost. Check your Sir agent worktrees before retrying.';
       } finally {
         showWork();
         busy = submit.disabled = false;
         thread.setAttribute('aria-busy','false');
         addSpeaker(reply, spoken);
-        window.sirWorkspace?.reveal();
+        window.sirWorkspace?.reveal(reply);
       }
     });
   }

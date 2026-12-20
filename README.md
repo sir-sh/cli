@@ -154,7 +154,13 @@ Sir delegates to one signed-in local CLI at a time. Wait on this page while
 it runs. The dashboard server waits synchronously for up to 120 seconds of
 agent execution. Navigation does not cancel a confirmed request.
 
-- Only the current task and the profile focus are passed as instructions.
+- For example, ask `@codex create a poster of a sunrise`. For image creation
+  requests, the edit confirmation includes a PNG preview. Sir asks the agent
+  to write one new preview in the worktree root (up to 5 MiB, 2048 px per
+  side). Whether it can create images depends on that CLI. Review mode
+  never requests a preview. The dashboard displays returned previews locally
+  and keeps them out of chat history sent to models.
+- Sir sends the task, profile focus and applicable worktree instructions.
   Replies are displayed as text, excluded from model context and never read
   aloud automatically. The CLI may access committed code and send it to a
   remote provider, incur charges or store its own session data. Do not send secrets.

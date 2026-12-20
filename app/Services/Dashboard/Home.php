@@ -45,7 +45,7 @@ final class Home
             .'<ul><li data-specialist="catalog"><code>@catalog find release</code> · installed workflows and registry review</li>'
             .'<li data-specialist="operations"><code>@operations attention</code> · recent requests and recurring checks</li>'
             .'<li>Read-only connections · @github issues, @calendar tomorrow, @mail</li></ul></details>'
-            .'<script defer src="team.js"></script><script defer src="layout.js"></script><script defer src="widgets.js"></script><script defer src="presence.js"></script><script defer src="workspace.js"></script><script defer src="attachments.js"></script><script defer src="home.js"></script>';
+            .'<script defer src="team.js"></script><script defer src="layout.js"></script><script defer src="widgets.js"></script><script defer src="presence.js"></script><script defer src="workspace.js"></script><script defer src="attachments.js"></script><script defer src="image-preview.js"></script><script defer src="home.js"></script>';
     }
 
     private function route(mixed $message, ?int &$count, mixed $history, array $pieces): string
