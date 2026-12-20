@@ -35,7 +35,7 @@ class Dashboard
             ['GET', '/draft'] => app(WorkflowDraft::class)->editor($csrf, $query['name'] ?? null),
             ['POST', '/draft/review'] => app(WorkflowDraft::class)->review($csrf, $form),
             ['POST', '/draft/save'] => app(WorkflowDraft::class)->save($form),
-            ['POST', '/ask'] => app(Home::class)->render($csrf, $form['message'] ?? ''),
+            ['POST', '/ask'] => app(Home::class)->render($csrf, $form['message'] ?? '', $form['history'] ?? null),
             default => '',
         };
         if ($body === '') {

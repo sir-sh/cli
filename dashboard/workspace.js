@@ -149,7 +149,7 @@
       visible().length ? 'What would you like to see?' : 'Ask about your project or open a dashboard.');
     talk.setAttribute('aria-label', voice.hidden ? 'Switch to text' : voice.textContent);
     talk.title = talk.getAttribute('aria-label');
-    talk.disabled = voice.disabled;
+    talk.disabled = voice.disabled || phase === 'thinking';
     talk.innerHTML = icon(voice.hidden ? 'chat' : capturing ? 'close' : 'mic');
     $('#keyboard').setAttribute('aria-pressed', typed);
     $('#history').setAttribute('aria-pressed', reading);
@@ -341,6 +341,18 @@
     caption = text;
     displayVoice();
     reply.textContent = cmd.focus ? 'Widgets hidden.' : cmd.items ? 'Here are your widgets.' : 'Opened ' + current().name + '.';
+    if (cmd.finance && policy.asksForAmounts(text)) {
+      reply.dataset.finance = 'true';
+      const income = facts?.earnings;
+      if (!income) reply.textContent = 'Connect an earnings export to see the figures.';
+      else {
+        const usd = cents => (cents / 100).toLocaleString('en-US', {style:'currency', currency:'USD'});
+        const sum = week => usd(week.reduce((a,b) => a+b, 0));
+        reply.textContent = (income.sample ? 'Sample data. ' : '') + (cmd.day ?
+          'Today’s earnings are ' + usd(income.week[6]) + '.' :
+          'The last seven days total ' + sum(income.week) + ', compared with ' + sum(income.previous) + ' in the prior seven days.');
+      }
+    }
     const id = cmd.finance ? 'earnings' : cmd.items?.length === 1 ? cmd.items[0] : null;
     if (id && (!['earnings','today','comparison'].includes(id) || facts?.earnings) && !screens[0].items.includes(id)) {
       counts.set(id, (counts.get(id) || 0) + 1);

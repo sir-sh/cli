@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {choose, restore, defaults, command} = require('../dashboard/layout.js');
+const {choose, restore, defaults, command, asksForAmounts} = require('../dashboard/layout.js');
 
 test('auto prioritizes content and falls back to one column for constrained windows', () => {
   const view = (items, width = 1280, height = 800) => choose(items, 'auto', width, height);
@@ -34,6 +34,8 @@ test('saved layouts are bounded, deduplicated and restricted to supported widget
 test('typed and dictated commands can switch dashboards, preview a screen and focus', () => {
   const route = s => command(s, defaults());
   assert.deepEqual(route('Sir, show my Stripe earnings.'), {index:2,finance:true});
+  assert.equal(asksForAmounts('Compare this week to last week.'), false);
+  assert.equal(asksForAmounts('Compare my earnings'), true);
   assert.deepEqual(route('Compare this week to last week.'), {index:2,finance:true});
   assert.deepEqual(route('Open overview'), {index:1});
   assert.deepEqual(route('Hide widgets'), {focus:true});

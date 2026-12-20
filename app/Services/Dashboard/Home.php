@@ -4,12 +4,12 @@ namespace App\Services\Dashboard;
 
 final class Home
 {
-    public function __construct(private Operations $operations, private Catalog $catalog, private AskSir $ask) {}
+    public function __construct(private Operations $operations, private Catalog $catalog, private AskSir $ask, private LocalAssistant $local, private Connections $connections) {}
 
-    public function render(string $csrf, mixed $message = null): string
+    public function render(string $csrf, mixed $message = null, mixed $history = null): string
     {
         $count = $message === null ? $this->operations->count() : null;
-        $reply = $message === null ? '' : $this->route($message, $count);
+        $reply = $message === null ? '' : $this->route($message, $count, $history);
         $badge = $count === null ? '' : ' · '.$count;
 
         $project = hash('sha256', getcwd() ?: '');
@@ -18,23 +18,27 @@ final class Home
             .'<small>PERSONAL ASSISTANT &nbsp; / &nbsp; LOCAL</small><h1>How can I help?</h1>'
             .'<p>Ask for a briefing, find a workflow or check a run.</p></div></section>'
             .'<div id="thread" role="log" aria-label="Conversation"><article id="answer">'.$reply.'</article></div>'
-            .'<section class="composer">'.$this->ask->form($csrf)
+            .'<section class="composer">'.$this->ask->form($csrf, $this->local->canTalk(), 1000)
             .'<div class="shortcuts"><button data-prompt="Morning briefing">Morning briefing</button>'
             .'<button id="attention-status" data-prompt="What needs attention?">Needs attention'.$badge.'</button>'
             .'<button data-prompt="Review my project">Review my project</button>'
             .'<button data-prompt="List workflows">Find a workflow</button>'
-            .'<button data-prompt="Show routines">Routines</button></div>'
+            .'<button data-prompt="Show routines">Routines</button>'
+            .'<button data-prompt="Check GitHub pull requests">Pull requests</button>'
+            .'<button data-prompt="Check my calendar today">Calendar</button>'
+            .'<button data-prompt="Check my inbox">Unread mail</button></div>'
             .'<p class="note">Messages stay on this page until you leave. Never enter secrets.</p></section>'
             .'<details><summary>Local specialists</summary><p>These are deterministic handlers. Ask one directly with its @name.</p>'
             .'<ul><li><code>@catalog find release</code> · installed workflows and registry review</li>'
-            .'<li><code>@operations attention</code> · recent requests and recurring checks</li></ul></details>'
+            .'<li><code>@operations attention</code> · recent requests and recurring checks</li>'
+            .'<li>Read-only connections · @github issues, @calendar tomorrow, @mail</li></ul></details>'
             .'<script defer src="team.js"></script><script defer src="layout.js"></script><script defer src="widgets.js"></script><script defer src="presence.js"></script><script defer src="workspace.js"></script><script defer src="home.js"></script>';
     }
 
-    private function route(mixed $message, ?int &$count): string
+    private function route(mixed $message, ?int &$count, mixed $history): string
     {
-        if (! is_string($message) || strlen($message) > 240) {
-            return '<p>Enter a message of up to 240 bytes.</p>';
+        if (! is_string($message) || strlen($message) > 1000) {
+            return '<p>Enter a message of up to 1000 bytes.</p>';
         }
 
         $text = trim(preg_replace('/^(?:sir[, ]+)?(?:please +)?/i', '', trim($message)));
@@ -73,6 +77,72 @@ final class Home
             return $report;
         }
 
-        return $operations ? '<p>Try @operations attention or @operations routines.</p>' : $this->ask->reply($text);
+        if ($operations) {
+            return '<p>Try @operations attention or @operations routines.</p>';
+        }
+        if (preg_match('/^(?:(?:can|could|would) you (?:please )?)?(?:ask (?:the|your) team to )?run (?:the )?([\w.-]+?)(?: workflow)?[.!?]*$/i', $text, $match)) {
+            return $this->ask->reply('run '.$match[1]);
+        }
+        if (preg_match('/^(run|status|history|install|download)\b|^(create|draft)\s+[\w.-]+$|^find(?:\s+[\w.-]+)?$/i', $text)) {
+            return $this->ask->reply($text);
+        }
+
+        $external = $this->connections->lookup($text);
+        $review = preg_match('/\b(?:review|check|look over|inspect|assess|audit)\b.*\bproject\b|\bproject (?:health|review)\b/i', $text)
+            && ! preg_match('/\b(?:don.t|do not|without|avoid|never)\b/i', $text);
+        if ($external !== '' || $review) {
+            return $external.($review ? $this->operations->report('review')[0] : '');
+        }
+        if (preg_match('/^(?:find|list) (?:my |installed )?workflows?(?: (?:for |matching )?(.+))?$/i', $text, $match)) {
+            return $this->catalog->find($match[1] ?? '');
+        }
+        if (preg_match('/^list(?:\s+[\w.-]+)?$/i', $text)) {
+            return $this->ask->reply($text);
+        }
+        // Financial amounts can be spoken aloud. Only a direct request may disclose them.
+        $finance = str_replace('’', "'", $choice);
+        $finance = preg_replace('/^(?:(?:can|could|would) you )?(?:please )?/', '', $finance);
+        $finance = preg_replace('/ (?:today|yesterday|this week|in the last seven days|for the last seven days)$/', '', $finance);
+        if (preg_match('/^(?:check|show(?: me)?|read|compare|give me|tell me|what (?:is|was|are|were)|what\'s) (?:my |our |the )?(?:(?:today|yesterday|this week)\'s |daily |weekly )?(?:stripe )?(?:earnings|revenue)$/', $finance)
+            || preg_match('/^how much (?:did (?:i|we) (?:earn|make)|(?:have i|have we) (?:earned|made))$/', $finance)) {
+            return $this->earnings($choice);
+        }
+
+        // Generated text cannot invoke commands, integrations or arbitrary workflows.
+        $reply = $this->local->answer($text, $history);
+
+        // The small model may echo a specialist label from the transcript.
+        // Only a dispatched handler should appear to be reporting a result.
+        $answer = preg_replace('/^@[\w-]+\s*·\s*/u', '', trim($reply['text'] ?? ''));
+
+        return match ($reply['route'] ?? null) {
+            'review', 'routines' => $this->operations->report($reply['route'])[0],
+            'catalog' => $this->catalog->find(''),
+            'earnings' => '<p>To check the local export, ask “What are my earnings today?”</p>',
+            'chat' => $answer !== '' ? '<p>'.nl2br(htmlspecialchars($answer, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')).'</p>' : $this->offline(),
+            default => $this->offline(),
+        };
+    }
+
+    private function offline(): string
+    {
+        return '<p>I couldn’t get a reply from the local model. Check SIR_CHAT_MODEL or try “Review my project”.</p>';
+    }
+
+    private function earnings(string $choice): string
+    {
+        $data = DashboardWidgets::earnings(getenv('SIR_DASHBOARD_EARNINGS_FILE'));
+        if (! $data) {
+            return '<p>@finance · Connect an earnings export to see recent results.</p>';
+        }
+        $usd = static fn ($value) => '$'.number_format($value / 100, 2);
+
+        $intro = '<p data-finance>@finance · '.($data['sample'] ? 'Sample data. ' : '');
+        if (str_contains($choice, 'yesterday')) {
+            return $intro.'Yesterday’s earnings were '.$usd($data['week'][5]).'.</p>';
+        }
+
+        return $intro.'Today’s earnings are '.$usd($data['week'][6])
+            .'. The last seven days total '.$usd(array_sum($data['week'])).', compared with '.$usd(array_sum($data['previous'])).' in the prior seven days.</p>';
     }
 }

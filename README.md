@@ -140,6 +140,52 @@ terminal approval and registry review as the rest of the dashboard. Use
 `create WORKFLOW` to open an editable YAML draft, review it, and explicitly
 save it to the current project.
 
+#### Talk to Sir on a Mac
+
+For conversational replies, compile the Apple Foundation Models helper from
+this checkout on an Apple silicon Mac with Apple Intelligence available and
+the macOS 27 SDK. The helper targets macOS 26+. Set only the options you need
+in the terminal that launches Sir. Use absolute paths to trusted executables.
+For voice, install whisper.cpp with a compatible English model. Use a version
+that supports text on stdout for `-nt -np -otxt -f -`.
+
+```sh
+mkdir -p "$HOME/.local/bin"
+swiftc -parse-as-library -target arm64-apple-macos26.0 tools/dialogue/Sir.swift -o "$HOME/.local/bin/sir-model"
+export SIR_CHAT_MODEL="$HOME/.local/bin/sir-model"
+export SIR_WHISPER_BIN="$(command -v whisper-cli)"
+export SIR_WHISPER_MODEL="$HOME/.cache/whisper/ggml-small.en.bin"
+# Optional read-only connections
+export SIR_GITHUB_BIN="$(command -v gh)"
+export SIR_GITHUB_REPO=sir-sh/cli
+export SIR_APPLE_MAIL=1 SIR_APPLE_CALENDAR=1
+# Change to the project you want Sir to review before starting.
+sir start
+```
+
+With Whisper configured, the microphone button uses **Talk to Sir** in
+preference to other dictation modes. Allow microphone access, speak in English
+and pause for about a second to send. Tap again during recording or transcription
+to cancel. Each tap starts one turn of up to 20 seconds. Audio goes to the local
+server and Whisper via memory. An installed local English browser voice reads
+the answer. Type for silent replies. The last five exchanges in this page
+supply bounded context to the configured helper. Reload to clear them.
+The helper can suggest a project review, workflows, routines or earnings.
+Its generated text is never executed. Workflow runs still require approval.
+
+Try “Check GitHub pull requests and issues”, “Check my calendar tomorrow”,
+“Check my inbox” or “Ask the team to review my project”. GitHub uses the
+signed-in GitHub CLI for one configured repository. Apple Mail and Calendar
+use accounts configured on this Mac and may ask for Automation access on
+first use. Only enable connections you want available to this dashboard.
+Sir shows up to five results per lookup. Mail includes unread inbox senders
+and subjects only. Calendar checks entries starting today or tomorrow as
+reported by Calendar scripting, which can omit recurring occurrences.
+Open details to read titles on screen. Only counts and labels go into
+follow-up context and spoken replies. No write actions are available.
+
+#### Other dictation modes
+
 Without a provider key, or with `SIR_LOCAL_VOICE_ONLY=1` set before startup,
 **Dictate on device** uses the browser's
 [on-device speech support](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/processLocally)

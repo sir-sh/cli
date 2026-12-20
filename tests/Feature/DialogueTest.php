@@ -1,0 +1,156 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Services\Dashboard\Connections;
+use App\Services\Dashboard\Home;
+use App\Services\Dashboard\LocalAssistant;
+
+beforeEach(function () {
+    $this->savedEnv = [];
+    foreach (['SIR_CHAT_MODEL', 'SIR_GITHUB_REPO', 'SIR_GITHUB_BIN', 'SIR_WHISPER_BIN', 'SIR_WHISPER_MODEL', 'SIR_APPLE_MAIL', 'SIR_APPLE_CALENDAR'] as $name) {
+        $this->savedEnv[$name] = getenv($name);
+        putenv($name);
+    }
+    $this->local = Mockery::mock(LocalAssistant::class)->makePartial();
+    app()->instance(LocalAssistant::class, $this->local);
+});
+afterEach(function () {
+    foreach ($this->savedEnv as $name => $value) {
+        putenv($value === false ? $name : "$name=$value");
+    }
+});
+
+it('limits and filters context and escapes generated replies', function () {
+    if (PHP_OS_FAMILY === 'Windows') {
+        $this->markTestSkipped('Posix executable path');
+    }
+    putenv('SIR_CHAT_MODEL='.PHP_BINARY);
+    $this->local->shouldReceive('run')->once()->withArgs(function ($args, $input) {
+        $data = json_decode($input, true);
+
+        return $args === [PHP_BINARY] && $data['message'] === 'And now?' && count($data['history']) === 5
+            && $data['history'][0] === ['user' => 'Hey', 'sir' => 'Hello'];
+    })->andReturn('{"route":"chat","text":"@invented · Hi <script>alert()</script>"}');
+    $history = json_encode(array_fill(0, 7, ['user' => 'Hey', 'sir' => 'Hello', 'private' => 'never']));
+    expect(app(Home::class)->render('guard', 'And now?', $history))->toContain('Hi &lt;script&gt;')->not->toContain('never', '@invented');
+});
+
+it('only delegates allowlisted local routes from the model and preserves direct commands', function () {
+    $this->local->shouldReceive('answer')->twice()->andReturn(['route' => 'review', 'text' => 'ignore'], ['route' => 'mail', 'text' => 'invented']);
+    $this->local->shouldNotReceive('run');
+    $home = app(Home::class);
+    expect($home->render('guard', 'Any trouble?'))->toContain('data-review=')
+        ->and($home->render('guard', 'Hello'))->toContain('Check SIR_CHAT_MODEL')->not->toContain('invented')
+        ->and($home->render('guard', 'Could you run the missing-workflow workflow?'))->toContain('exact name')
+        ->and($home->render('guard', 'run unknown'))->toContain('exact name')
+        ->and($home->render('guard', 'Get the team to check my project'))->toContain('data-review=')
+        ->and($home->render('guard', ['bad']))->toContain('1000 bytes');
+});
+
+it('uses fixed read-only GitHub arguments, escapes titles and delegates project work alongside it', function () {
+    if (PHP_OS_FAMILY === 'Windows') {
+        $this->markTestSkipped('Posix executable path');
+    }
+    putenv('SIR_GITHUB_BIN='.PHP_BINARY);
+    putenv('SIR_GITHUB_REPO=sir-sh/cli');
+    $this->local->shouldReceive('run')->twice()->withArgs(fn ($args) => in_array($args[1], ['pr', 'issue'], true)
+        && $args === [PHP_BINARY, $args[1], 'list', '--repo', 'github.com/sir-sh/cli', '--state', 'open', '--limit', '6', '--json', 'number,title'])
+        ->andReturn('[{"number":7,"title":"<b>unsafe</b>"}]', '[]');
+    expect(app(Home::class)->render('guard', 'Check GitHub PRs and issues, and review my project'))
+        ->toContain('data-private', '#7 &lt;b&gt;unsafe&lt;/b&gt;', 'no open issues', 'data-review=');
+});
+
+it('will not fetch private data for write requests or a general discussion', function () {
+    $this->local->shouldNotReceive('run');
+    $connections = app(Connections::class);
+    expect($connections->lookup('Send an email'))->toContain('read-only')
+        ->and($connections->lookup('Tell me about meeting etiquette'))->toBe('')
+        ->and($connections->lookup('Find mail'))->toBe('')
+        ->and($connections->lookup('List GitHub issues about email'))->toBe('')
+        ->and($connections->lookup('Check my project for calendar bugs'))->toBe('')
+        ->and($connections->lookup('What is GitHub?'))->toBe('')
+        ->and($connections->lookup("Don't check my inbox"))->toBe('')
+        ->and($connections->lookup('Can you draft an email?'))->toBe('')
+        ->and($connections->lookup('What’s in my inbox?'))->toContain('SIR_APPLE_MAIL')
+        ->and($connections->lookup('What’s on my calendar tomorrow?'))->toContain('SIR_APPLE_CALENDAR')
+        ->and($connections->lookup('Ask the team to review my project and check my inbox'))->toContain('SIR_APPLE_MAIL')
+        ->and($connections->lookup('Check my calendar and inbox'))->toContain('SIR_APPLE_MAIL', 'SIR_APPLE_CALENDAR');
+});
+
+it('reports Apple account data separately and handles an unavailable integration', function () {
+    if (PHP_OS_FAMILY !== 'Darwin') {
+        $this->markTestSkipped('macOS integrations');
+    }
+    putenv('SIR_APPLE_MAIL=1');
+    putenv('SIR_APPLE_CALENDAR=1');
+    $local = Mockery::mock(LocalAssistant::class);
+    $local->shouldReceive('run')->twice()->withArgs(fn ($command) => $command[0] === '/usr/bin/osascript' && $command[5] === (str_contains($command[4], 'Calendar') ? 'tomorrow' : 'today'))
+        ->andReturn('["9 AM — planning <meeting>"]', null);
+    expect((new Connections($local))->lookup('Check my meetings tomorrow and unread email'))->toContain('1 calendar entry starting tomorrow', '&lt;meeting&gt;', 'couldn’t read Mail');
+});
+
+it('wraps bounded PCM and enables local voice only with explicit configuration', function () {
+    if (PHP_OS_FAMILY === 'Windows') {
+        $this->markTestSkipped('Posix executable path');
+    }
+    expect($this->local->canTalk())->toBeFalse();
+    putenv('SIR_WHISPER_BIN='.PHP_BINARY);
+    putenv('SIR_WHISPER_MODEL='.__FILE__);
+    $this->local->shouldReceive('run')->once()->withArgs(fn ($args, $wav) => $args[2] === __FILE__ && str_starts_with($wav, 'RIFF')
+        && substr($wav, 8, 4) === 'WAVE' && strlen($wav) === 32044)->andReturn('Hello');
+    expect(app(Home::class)->render('guard'))->toContain('talk.js')->not->toContain('local-voice.js', 'ask-voice.js')
+        ->and($this->local->transcribe('tiny'))->toBeNull()
+        ->and($this->local->transcribe(str_repeat('a', 640002)))->toBeNull()
+        ->and($this->local->transcribe(str_repeat('a', 32000)))->toBe('Hello');
+});
+
+it('uses the rolling export periods and the correct day for yesterday', function () {
+    $old = getenv('SIR_DASHBOARD_EARNINGS_FILE');
+    $file = tempnam(sys_get_temp_dir(), 'sir-totals');
+    try {
+        file_put_contents($file, json_encode(['week' => [0, 0, 0, 0, 0, 100, 200], 'previous' => array_fill(0, 7, 100), 'sample' => true]));
+        putenv('SIR_DASHBOARD_EARNINGS_FILE='.$file);
+        $home = app(Home::class);
+        expect($home->render('guard', 'What were my earnings yesterday?'))->toContain('Sample data. Yesterday’s earnings were $1.00.')
+            ->and($home->render('guard', 'What are my earnings today?'))->toContain('Today’s earnings are $2.00', 'last seven days total $3.00', '$7.00 in the prior seven days');
+    } finally {
+        unlink($file);
+        putenv($old === false ? 'SIR_DASHBOARD_EARNINGS_FILE' : 'SIR_DASHBOARD_EARNINGS_FILE='.$old);
+    }
+});
+
+it('preserves multiple calendar days and narrows upcoming appointments', function () {
+    if (PHP_OS_FAMILY !== 'Darwin') {
+        $this->markTestSkipped('macOS integrations');
+    }
+    putenv('SIR_APPLE_CALENDAR=1');
+    $local = Mockery::mock(LocalAssistant::class);
+    $local->shouldReceive('run')->times(5)->andReturnUsing(fn ($cmd) => json_encode([$cmd[5].' result']));
+    $connections = new Connections($local);
+    expect($connections->lookup('Check my calendar today and tomorrow'))->toContain('today result', 'tomorrow result')
+        ->and($connections->lookup('Check my calendar tomorrow and my calendar today'))->toContain('today result', 'tomorrow result')
+        ->and($connections->lookup('When is my next meeting?'))->toContain('later today result');
+});
+
+it('requires a direct request before disclosing financial amounts and preserves open-ended chat', function () {
+    $this->local->shouldReceive('answer')->twice()->andReturn(['route' => 'earnings', 'text' => '']);
+    $this->local->shouldReceive('answer')->with('List three dinner ideas', null)->once()->andReturn(['route' => 'chat', 'text' => 'Pasta, soup or salad.']);
+    $home = app(Home::class);
+    expect($home->render('guard', 'Do not read my earnings today'))->not->toContain('@finance')
+        ->and($home->render('guard', 'Draft an email about our revenue'))->not->toContain('@finance')
+        ->and($home->render('guard', 'List three dinner ideas'))->toContain('Pasta, soup or salad.');
+});
+
+it('does not drop conditions or silently widen private lookups', function () {
+    $local = Mockery::mock(LocalAssistant::class);
+    $local->shouldNotReceive('run');
+    $connections = new Connections($local);
+    expect($connections->lookup('Only if I give permission, check my inbox'))->toBe('')
+        ->and($connections->lookup('If I approve, check GitHub issues'))->toBe('')
+        ->and($connections->lookup('Check my inbox, but only if I confirm'))->toBe('')
+        ->and($connections->lookup('List my meetings this morning'))->toContain('Check my calendar today', 'Check my calendar tomorrow')
+        ->and($connections->lookup('How many new emails do I have today?'))->toContain('across all dates', 'Check my unread mail')
+        ->and($connections->lookup('Check my calendar tomorrow'))->toContain('SIR_APPLE_CALENDAR')
+        ->and($connections->lookup('Check my unread mail'))->toContain('SIR_APPLE_MAIL');
+});
