@@ -81,6 +81,62 @@
       form.requestSubmit();
     });
   });
+  document.querySelectorAll('[data-agent]').forEach(button => {
+    button.addEventListener('click', () => {
+      if (busy || capturing()) return;
+      message.value = '@' + button.dataset.agent + ' ' + message.value.replace(/^@[a-z0-9-]+ /i, '');
+      message.focus();
+    });
+  });
+  function bindHandoff(reply, spoken) {
+    const card = reply.querySelector('[data-handoff]');
+    if (!card) return;
+    const ticket = card.dataset.handoff;
+    delete card.dataset.handoff;
+    card.addEventListener('click', async event => {
+      const mode = event.target.dataset.mode;
+      if (!mode || busy || capturing()) return;
+      stopPlayback();
+      reply.replaceChildren();
+      if (mode === 'cancel') {
+        reply.textContent = 'Cancelled. Nothing was sent.';
+        return;
+      }
+      busy = submit.disabled = true;
+      thread.setAttribute('aria-busy','true');
+      reply.textContent = 'Waiting for the local agent. Keep this page open for up to two minutes.';
+      try {
+        const body = new URLSearchParams({_csrf:form.elements._csrf.value, ticket, mode});
+        const response = await fetch('delegate',{method:'POST', body, redirect:'error'});
+        const data = await response.json();
+        if (!response.ok) {
+          reply.textContent = data.error || 'Could not confirm the handoff.';
+          return;
+        }
+        reply.textContent = data.text ? data.label + ' reported back.' :
+          data.label + ' returned no report. Check CLI login, permissions and version, or try a shorter task.';
+        const result = document.createElement('div');
+        result.dataset.private = 'true';
+        if (data.text) {
+          const report = document.createElement('pre');
+          report.textContent = data.text;
+          result.append(report);
+        }
+        const changes = document.createElement('p');
+        changes.textContent = data.worktree ? 'Inspect the separate worktree at ' + data.worktree : 'No worktree changes retained.';
+        result.append(changes);
+        reply.append(result);
+      } catch {
+        reply.textContent = 'Connection lost. Check your Sir agent worktrees before retrying.';
+      } finally {
+        busy = submit.disabled = false;
+        thread.setAttribute('aria-busy','false');
+        addSpeaker(reply, spoken);
+        window.sirWorkspace?.reveal();
+      }
+    });
+  }
+
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (busy || !message.value.trim()) return;
@@ -108,6 +164,7 @@
       const status = page.querySelector('#attention-status');
       if (status?.textContent.includes('·')) document.querySelector('#attention-status').textContent = status.textContent;
       reply.replaceChildren(...answer.childNodes);
+      bindHandoff(reply, spoken);
       const review = reply.querySelector('[data-review]');
       if (review && window.sirTeam) await window.sirTeam.assign(review);
     } catch {
@@ -115,7 +172,7 @@
     } finally {
       const financial = reply.matches('[data-finance]') || reply.querySelector('[data-finance]');
       const context = financial ? 'Displayed local earnings.' : summary(reply).slice(0, 600);
-      history.push({user:question.textContent.slice(0, 500), sir:context});
+      if (!reply.querySelector('.handoff')) history.push({user:question.textContent.slice(0, 500), sir:context});
       if (history.length > 5) history.shift();
       thread.setAttribute('aria-busy','false');
       addSpeaker(reply, spoken);

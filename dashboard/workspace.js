@@ -256,6 +256,9 @@
       button.disabled = present;
       return button;
     });
+    for (const preset of JSON.parse(intro.dataset.presets || '[]')) {
+      entries.push(action('New dashboard · ' + preset.title, () => create({create:preset.title, items:[...preset.items]})));
+    }
     open('Add to ' + current().name, ...entries);
   }
 
