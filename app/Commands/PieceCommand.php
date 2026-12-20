@@ -76,6 +76,10 @@ class PieceCommand extends Command
 
             $file = $this->option('file');
             $revision = $this->option('revision');
+            if (($action === 'submit' || $revision !== null)
+                && (! $this->input->isInteractive() || ! stream_isatty(STDIN) || ! stream_isatty(STDOUT))) {
+                throw new RuntimeException('Publication and pinned downloads require an interactive terminal.');
+            }
             if ($revision !== null) {
                 if ($action !== 'install' || $file !== null || $this->option('yes')) {
                     throw new RuntimeException('A pinned install requires interactive review without --file or --yes.');
@@ -92,7 +96,7 @@ class PieceCommand extends Command
             $data = Piece::parse($key, $json);
             $this->line(Piece::encode($data));
             if ($action === 'submit') {
-                if (! $this->input->isInteractive() || ! $this->confirm('Publish this exact manifest publicly to GitHub for review? Check the ID and title for private information.')) {
+                if (! $this->confirm('Publish this exact manifest publicly to GitHub for review? Check the ID and title for private information.')) {
                     return self::FAILURE;
                 }
                 $this->line($publisher->submit($key, $json, $this->option('fork')));

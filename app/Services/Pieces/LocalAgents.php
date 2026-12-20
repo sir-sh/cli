@@ -142,7 +142,7 @@ class LocalAgents
         $result = $this->invoke($bin, $piece, $mode, $tree, $ticket['task']);
         // Never force removal, even on failure. Preserve edits and unexpected commits.
         $clean = $this->git(['-C', $tree, 'rev-parse', 'HEAD']) === $ticket['head']
-            && $this->git(['-C', $tree, 'status', '--porcelain', '--ignored']) === '';
+            && $this->git(['-C', $tree, 'status', '--porcelain', '--ignored', '--untracked-files=all', '--ignore-submodules=none']) === '';
         $kept = ! $clean || $this->git(['worktree', 'remove', $tree]) === null;
 
         return ['label' => self::LABELS[$piece['provider']], 'text' => $result,
@@ -198,6 +198,6 @@ class LocalAgents
         }
         $response = trim($response);
 
-        return $response === '' ? null : mb_strcut($response, 0, 16000, 'UTF-8');
+        return $response === '' ? null : mb_substr($response, 0, 16000, 'UTF-8');
     }
 }

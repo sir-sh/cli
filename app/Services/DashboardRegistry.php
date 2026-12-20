@@ -136,20 +136,29 @@ class DashboardRegistry
 
         $pieces = [];
         $entries = $catalog['pieces'] ?? [];
-        if (! is_array($entries) || ! array_is_list($entries)) {
-            throw new RuntimeException('Invalid registry pieces.');
-        }
-        foreach ($entries as $entry) {
-            if (! $this->matches('~\Apieces/(integration|widget)/[a-z0-9-]+\.json\z~', $entry['path'] ?? null)
-                || ! is_string($entry['manifest'] ?? null)) {
-                throw new RuntimeException('Invalid registry piece.');
+        // Optional additions must never make the existing workflow catalog unusable.
+        $seen = [];
+        foreach (is_array($entries) && array_is_list($entries) ? $entries : [] as $entry) {
+            if (! is_array($entry) || ! $this->matches('~\Apieces/(integration|widget)/[a-z0-9-]+\.json\z~', $entry['path'] ?? null)) {
+                continue;
             }
             $key = substr($entry['path'], 7, -5);
-            if (isset($pieces[$key])) {
-                throw new RuntimeException('Duplicate registry piece.');
+            if (isset($seen[$key])) {
+                unset($pieces[$key]);
+
+                continue;
             }
-            Piece::parse($key, $entry['manifest']);
-            $pieces[$key] = $entry['manifest'];
+            $seen[$key] = true;
+            if (! is_string($entry['manifest'] ?? null)) {
+                continue;
+            }
+            try {
+                Piece::parse($key, $entry['manifest']);
+                $pieces[$key] = $entry['manifest'];
+            } catch (RuntimeException) {
+                // Older clients must skip unknown schemas and providers.
+                continue;
+            }
         }
 
         return ['revision' => $catalog['revision'], 'workflows' => $items, 'pieces' => $pieces];

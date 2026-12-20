@@ -93,6 +93,7 @@ it('uses only signed, one-use previews and passes tasks through stdin in separat
     }
     $git = static fn (...$args) => (new Process(['git', ...$args]))->mustRun();
     $git('init', '-q');
+    $git('config', 'status.showUntrackedFiles', 'no');
     $git('-c', 'user.name=Tester', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-m', 'Initial');
     $bin = $this->root.'/'.$provider;
     file_put_contents($bin, <<<'SH'
@@ -134,3 +135,11 @@ SH);
     unlink(Piece::path($key));
     expect(fn () => $agent->delegate($matches[1], 'review'))->toThrow(RuntimeException::class);
 })->with([['codex', '@codex'], ['claude', 'Could you ask Claude Code to'], ['opencode', 'Ask Open Code to']]);
+
+it('requires a terminal before loading a submission or pinned download', function () {
+    foreach ([['submit', 'integration/codex', '--file=missing.json'], ['install', 'integration/codex', '--revision=invalid']] as $args) {
+        $command = new Process([PHP_BINARY, $this->old.'/application', 'piece', ...$args], getcwd(), null, "yes\n");
+        expect($command->run())->toBe(1)
+            ->and($command->getOutput())->toContain('require an interactive terminal');
+    }
+});
