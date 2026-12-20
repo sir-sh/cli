@@ -35,7 +35,7 @@ class Dashboard
             ['GET', '/draft'] => app(WorkflowDraft::class)->editor($csrf, $query['name'] ?? null),
             ['POST', '/draft/review'] => app(WorkflowDraft::class)->review($csrf, $form),
             ['POST', '/draft/save'] => app(WorkflowDraft::class)->save($form),
-            ['POST', '/ask'] => app(Home::class)->render($csrf, $form['message'] ?? ''),
+            ['POST', '/ask'] => app(Home::class)->render($csrf, $form['message'] ?? '', $form['history'] ?? null),
             default => '',
         };
         if ($body === '') {
@@ -288,7 +288,7 @@ CSS;
 
         header('Location: '.$prefix.'/registry', true, 303);
 
-        return '<p>Workflow installed.</p>';
+        return isset($form['piece']) ? '<p>Piece installed.</p>' : '<p>Workflow installed.</p>';
     }
 
     private function resolve(mixed $name): array

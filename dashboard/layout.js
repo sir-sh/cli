@@ -74,7 +74,9 @@
     return null;
   }
 
-  const policy = {screenName, names, presets, defaults, restore, choose, command};
+  // A dashboard navigation shortcut alone is not consent to speak amounts.
+  const asksForAmounts = text => /\b(?:earnings|stripe)\b/i.test(text);
+  const policy = {asksForAmounts, screenName, names, presets, defaults, restore, choose, command};
   if (typeof module !== 'undefined') module.exports = policy;
   else window.sirLayout = policy;
 })();

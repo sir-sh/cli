@@ -133,3 +133,36 @@ it('rejects pinned YAML with unsupported workflow steps or input definitions', f
     "steps:\n  - run: invalid\n",
     "steps:\n  - shell: echo test\ninputs:\n  name: invalid\n",
 ]);
+
+it('rechecks the reviewed piece against the pinned raw manifest before installation', function () {
+    $json = '{"schema":1,"kind":"widget","id":"pulse","title":"Pulse","version":1,"items":["clock"]}';
+    $path = 'pieces/widget/pulse.json';
+    $this->catalog['pieces'] = [['path' => $path, 'manifest' => $json]];
+    $form = ['revision' => $this->revision, 'digest' => hash('sha256', $json), 'piece' => 'widget/pulse'];
+    $registry = registryFixture($this->catalog, $json);
+    expect($registry->render('guard'))->toContain('Install widget/pulse', 'Preview manifest', $form['digest'])
+        ->and(fn () => registryFixture($this->catalog, $json.' ')->install($form))->toThrow(RuntimeException::class);
+    $registry->install($form);
+    expect(file_get_contents('.sir/pieces/widget.pulse.json'))->toBe($json)
+        ->and(end($registry->requests))->toBe('https://raw.githubusercontent.com/sir-sh/workflows/'.$this->revision.'/'.$path);
+});
+
+it('keeps workflows and supported pieces available in a mixed catalog', function () {
+    $json = '{"schema":1,"kind":"widget","id":"pulse","title":"Pulse","version":1,"items":["clock"]}';
+    $future = str_replace(['pulse', '"schema":1'], ['future', '"schema":2'], $json);
+    $duplicate = ['path' => 'pieces/widget/day.json', 'manifest' => str_replace('pulse', 'day', $json)];
+    $this->catalog['pieces'] = [
+        null, $duplicate,
+        ['path' => 'pieces/widget/future.json', 'manifest' => $future],
+        ['path' => 'pieces/widget/pulse.json', 'manifest' => $json],
+        $duplicate,
+    ];
+    $registry = registryFixture($this->catalog, $this->yaml);
+    expect($registry->catalog()['pieces'])->toBe(['widget/pulse' => $json]);
+    foreach (['widget/day', 'widget/future'] as $piece) {
+        expect(fn () => $registry->install(['piece' => $piece, 'revision' => $this->revision, 'digest' => hash('sha256', $future)]))
+            ->toThrow(RuntimeException::class, 'Piece changed');
+    }
+    $registry->install($this->approval);
+    expect(file_get_contents('.sir/workflows/example.yml'))->toBe($this->yaml);
+});

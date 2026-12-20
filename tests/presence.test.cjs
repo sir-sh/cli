@@ -9,7 +9,7 @@ function player() {
   const lines = [];
   const microphone = Object.assign(new EventTarget(), {dataset:{}});
   const play = Object.assign(new EventTarget(), {dataset:{}, classList:{add(){}, remove(){}}});
-  const answer = {innerText:'Ready', textContent:'Ready', append(){}};
+  const answer = {innerText:'Ready', textContent:'Ready', append(){}, cloneNode(){return this}, querySelectorAll:() => []};
   const form = Object.assign(new EventTarget(), {querySelector:() => ({})});
   const elements = {'#sir-message':{form}, '#answer':answer, '#sir-voice':microphone,
     '#thread':{querySelectorAll:() => [play]}};
@@ -18,7 +18,7 @@ function player() {
       speak:line => lines.push(line), cancel(){}},
     sirWorkspace:{playback:value => events.push(value), word:() => events.push('pulse')}
   });
-  const document = {querySelector:id => elements[id], querySelectorAll:() => [], createElement:() => play};
+  const document = Object.assign(new EventTarget(), {querySelector:id => elements[id], querySelectorAll:() => [], createElement:() => play});
   vm.runInNewContext(source('home'), {window, document, SpeechSynthesisUtterance:class {}});
   return {events, lines, microphone, play, window, click:() => play.dispatchEvent(new Event('click'))};
 }

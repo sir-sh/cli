@@ -6,6 +6,13 @@
   const speech = window.speechSynthesis;
   const microphone = document.querySelector('#sir-voice');
   const capturing = () => microphone?.dataset.capturing === 'true';
+  const history = [];
+  function summary(answer) {
+    const copy = answer.cloneNode(true);
+    copy.querySelectorAll('[data-private],button').forEach(element => element.remove());
+    copy.querySelectorAll('p,li,h2').forEach(element => element.append(' '));
+    return copy.textContent.trim().slice(0, 900);
+  }
   let busy = false;
   let activeLine;
 
@@ -15,7 +22,7 @@
     speech.cancel();
   }
 
-  function addSpeaker(answer) {
+  function addSpeaker(answer, auto = false) {
     if (!speech || !answer.textContent.trim()) return;
     const play = document.createElement('button');
     play.type = 'button';
@@ -24,7 +31,8 @@
     play.textContent = 'Read aloud';
     play.addEventListener('click', () => {
       if (capturing()) return;
-      const voice = speech.getVoices().find(v => v.localService && v.lang.startsWith('en'));
+      const installed = speech.getVoices().filter(v => v.localService && v.lang.startsWith('en'));
+      const voice = installed.find(v => v.lang === 'en-GB' && /Daniel|Oliver|Arthur/.test(v.name)) || installed[0];
       if (!voice) {
         play.textContent = 'No local English voice available';
         return;
@@ -32,9 +40,7 @@
       const stop = play.textContent === 'Stop speaking';
       stopPlayback();
       if (stop) return;
-      play.hidden = true;
-      const text = answer.innerText;
-      play.hidden = false;
+      const text = summary(answer);
       const line = new SpeechSynthesisUtterance(text);
       line.voice = voice;
       activeLine = line;
@@ -56,9 +62,11 @@
       try { speech.speak(line); } catch { line.onerror(); }
     });
     answer.append(play);
+    if (auto && !document.hidden) play.click();
   }
 
   window.addEventListener('pagehide', stopPlayback);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopPlayback(); });
   microphone?.addEventListener('capturechange', () => {
     if (capturing()) stopPlayback();
     for (const play of thread.querySelectorAll('[data-playback]')) {
@@ -73,12 +81,70 @@
       form.requestSubmit();
     });
   });
+  document.querySelectorAll('[data-agent]').forEach(button => {
+    button.addEventListener('click', () => {
+      if (busy || capturing()) return;
+      message.value = '@' + button.dataset.agent + ' ' + message.value.replace(/^@[a-z0-9-]+ /i, '');
+      message.focus();
+    });
+  });
+  function bindHandoff(reply, spoken) {
+    const card = reply.querySelector('[data-handoff]');
+    if (!card) return;
+    const ticket = card.dataset.handoff;
+    delete card.dataset.handoff;
+    card.addEventListener('click', async event => {
+      const mode = event.target.dataset.mode;
+      if (!mode || busy || capturing()) return;
+      stopPlayback();
+      reply.replaceChildren();
+      if (mode === 'cancel') {
+        reply.textContent = 'Cancelled. Nothing was sent.';
+        return;
+      }
+      busy = submit.disabled = true;
+      thread.setAttribute('aria-busy','true');
+      reply.textContent = 'Waiting for the local agent. Keep this page open for up to two minutes.';
+      try {
+        const body = new URLSearchParams({_csrf:form.elements._csrf.value, ticket, mode});
+        const response = await fetch('delegate',{method:'POST', body, redirect:'error'});
+        const data = await response.json();
+        if (!response.ok) {
+          reply.textContent = data.error || 'Could not confirm the handoff.';
+          return;
+        }
+        reply.textContent = data.text ? data.label + ' reported back.' :
+          data.label + ' returned no report. Check CLI login, permissions and version, or try a shorter task.';
+        const result = document.createElement('div');
+        result.dataset.private = 'true';
+        if (data.text) {
+          const report = document.createElement('pre');
+          report.textContent = data.text;
+          result.append(report);
+        }
+        const changes = document.createElement('p');
+        changes.textContent = data.worktree ? 'Inspect the separate worktree at ' + data.worktree : 'No worktree changes retained.';
+        result.append(changes);
+        reply.append(result);
+      } catch {
+        reply.textContent = 'Connection lost. Check your Sir agent worktrees before retrying.';
+      } finally {
+        busy = submit.disabled = false;
+        thread.setAttribute('aria-busy','false');
+        addSpeaker(reply, spoken);
+        window.sirWorkspace?.reveal();
+      }
+    });
+  }
+
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (busy || !message.value.trim()) return;
     stopPlayback();
     busy = submit.disabled = true;
+    const spoken = form.dataset.spoken === 'true';
     const params = new URLSearchParams(new FormData(form));
+    params.set('history', JSON.stringify(history));
     const question = document.createElement('p');
     question.className = 'question';
     question.textContent = message.value;
@@ -89,10 +155,7 @@
     thread.setAttribute('aria-busy','true');
     try {
       if (window.sirWorkspace?.handle(question.textContent, reply)) return;
-      if (window.sirTeam?.recall(question.textContent, reply)) {
-        addSpeaker(reply);
-        return;
-      }
+      if (window.sirTeam?.recall(question.textContent, reply)) return;
       const result = await fetch(form.action, {method:'POST', body:params, redirect:'error'});
       if (!result.ok) throw new Error();
       const page = new DOMParser().parseFromString(await result.text(), 'text/html');
@@ -101,13 +164,18 @@
       const status = page.querySelector('#attention-status');
       if (status?.textContent.includes('·')) document.querySelector('#attention-status').textContent = status.textContent;
       reply.replaceChildren(...answer.childNodes);
+      bindHandoff(reply, spoken);
       const review = reply.querySelector('[data-review]');
       if (review && window.sirTeam) await window.sirTeam.assign(review);
-      addSpeaker(reply);
     } catch {
       reply.textContent = 'Unable to reach Sir. Reopen the local dashboard from your terminal.';
     } finally {
+      const financial = reply.matches('[data-finance]') || reply.querySelector('[data-finance]');
+      const context = financial ? 'Displayed local earnings.' : summary(reply).slice(0, 600);
+      if (!reply.querySelector('.handoff')) history.push({user:question.textContent.slice(0, 500), sir:context});
+      if (history.length > 5) history.shift();
       thread.setAttribute('aria-busy','false');
+      addSpeaker(reply, spoken);
       busy = submit.disabled = false;
       if (window.sirWorkspace) {
         window.sirWorkspace.reveal();
