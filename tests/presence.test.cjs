@@ -94,3 +94,120 @@ test('reduced motion redraws static states, hidden tabs suspend, resume has one 
   media.dispatchEvent(new Event('change'));
   assert.equal(frames.size, 0);
 });
+
+test('a short wait skips the watch and a longer wait leads into a silent handoff', async () => {
+  const {acting} = await import('../tools/butler/acting.mjs');
+  const actor = acting();
+  const idle = actor.pose(0);
+  actor.set('thinking', 1);
+  assert.equal(actor.pose(1.2).watch, 0);
+  const check = actor.pose(2);
+  assert.equal(check.watch, 1);
+  assert.ok(check.dy < 0 && check.nod > 0);
+  actor.set('idle', 2);
+  actor.present('split', 2);
+  assert.equal(actor.pose(2).y, check.y);
+  const offer = actor.pose(2.7);
+  assert.equal(offer.watch, 0);
+  assert.ok(offer.x < -3 && offer.y > -2 && offer.dx < 0);
+  assert.equal(offer.jaw, 0);
+  assert.equal(actor.pose(4).x, idle.x);
+  for (const layout of ['shelf','stack','board']) {
+    actor.present(layout, 5);
+    const glance = actor.pose(5.7);
+    assert.equal(glance.dy > 0, layout === 'board');
+    assert.equal(glance.jaw, 0);
+    actor.pose(7);
+  }
+});
+
+test('dictation interrupts the speaking gesture and word events do not reopen the mouth', async () => {
+  const {acting} = await import('../tools/butler/acting.mjs');
+  const actor = acting();
+  actor.set('speaking', 0);
+  const cadence = actor.pose(2);
+  actor.word(2);
+  const word = actor.pose(2);
+  assert.ok(word.jaw > cadence.jaw && cadence.jaw > 0);
+  assert.equal(word.point, 1);
+  actor.set('listening', 2);
+  actor.word(2.05);
+  const stop = actor.pose(2.1);
+  assert.equal(stop.jaw, 0);
+  assert.equal(stop.y, word.y);
+  assert.ok(actor.pose(2.55).point < .1);
+  assert.ok(actor.pose(3.3).lean > 0);
+  const still = actor.pose(4, true);
+  actor.set('speaking', 4);
+  actor.word(4.5);
+  assert.deepEqual(actor.pose(5, true), still);
+});
+
+test('changing dashboards during playback leaves the current gesture intact', async () => {
+  const {acting} = await import('../tools/butler/acting.mjs');
+  const actor = acting();
+  actor.set('speaking', 0);
+  const mid = actor.pose(2);
+  actor.present('split', 2);
+  assert.deepEqual(actor.pose(2), mid);
+});
+
+test('a late renderer receives only the latest active handoff at its original time', async () => {
+  for (const event of ['ready','expired','interrupted','focus','reduce']) {
+    let now = 30, resolve;
+    const pending = new Promise(done => { resolve = done; });
+    const window = {WebGL2RenderingContext:class {}};
+    const document = new EventTarget();
+    const media = Object.assign(new EventTarget(), {matches:false});
+    const ctx = {setTransform(){}, clearRect(){}, translate(){}, fillRect(){},
+      createRadialGradient:() => ({addColorStop(){}})};
+    const canvas = {clientWidth:320, clientHeight:225, parentElement:{}, getContext:()=>ctx};
+    vm.runInNewContext(source('presence'), {
+      window, document, matchMedia:()=>media, performance:{now:()=>now}, devicePixelRatio:1,
+      ResizeObserver:class {observe(){}}, requestAnimationFrame(){}, cancelAnimationFrame(){}
+    });
+    const field = window.sirPresence(canvas, {getAnimations:()=>[]}, ()=>pending);
+    field.present('board');
+    now = 55;
+    field.present('split');
+    now = event === 'expired' ? 2500 : 80;
+    if (event === 'interrupted') { field.set('listening'); field.set('idle'); }
+    if (event === 'focus') field.present('focus');
+    if (event === 'reduce') { media.matches = true; media.dispatchEvent(new Event('change')); }
+    const calls = [];
+    resolve({createButler:()=>({set(){}, draw(){}, present:(...args)=>calls.push(args)})});
+    await new Promise(done=>setImmediate(done));
+    assert.deepEqual(calls, event === 'ready' ? [['split',.055]] : [], event);
+  }
+});
+
+test('cancelling a split handoff settles the arm before its original hold ends', async () => {
+  const {acting} = await import('../tools/butler/acting.mjs');
+  const actor = acting();
+  const idle = actor.pose(0);
+  actor.present('split', 1);
+  const extended = actor.pose(1.59);
+  actor.present('focus', 1.59);
+  assert.equal(actor.pose(1.59).y, extended.y);
+  assert.equal(actor.pose(2.04).y, idle.y);
+});
+
+test('opening history cancels the previous shelf glance', async () => {
+  const {acting} = await import('../tools/butler/acting.mjs');
+  const actor = acting();
+  const idle = actor.pose(0);
+  actor.present('shelf', 1);
+  assert.ok(actor.pose(1.6).dy < 0);
+  actor.present('focus', 1.6);
+  assert.ok(Math.abs(actor.pose(2.05).dy - idle.dy) < 1e-8);
+});
+
+test('turning motion back on does not replay a handoff from the previous layout', async () => {
+  const {acting} = await import('../tools/butler/acting.mjs');
+  const actor = acting();
+  const idle = actor.pose(0);
+  actor.present('split', 1);
+  assert.ok(actor.pose(1.6).x < -3);
+  actor.pose(1.61, true);
+  assert.equal(actor.pose(1.68).x, idle.x);
+});

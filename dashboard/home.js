@@ -76,6 +76,7 @@
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (busy || !message.value.trim()) return;
+    stopPlayback();
     busy = submit.disabled = true;
     const params = new URLSearchParams(new FormData(form));
     const question = document.createElement('p');

@@ -85,7 +85,7 @@ if ($method === 'GET' && $route === '/widgets') {
     return;
 }
 
-$assets = ['/widgets.js' => 'application/javascript', '/presence.js' => 'application/javascript', '/workspace.js' => 'application/javascript', '/layout.js' => 'application/javascript', '/workspace.css' => 'text/css', '/portrait.webp' => 'image/webp', '/team.js' => 'application/javascript; charset=utf-8', '/local-voice.js' => 'application/javascript; charset=utf-8', '/home.js' => 'application/javascript; charset=utf-8', '/home.css' => 'text/css; charset=utf-8', '/sir.webp' => 'image/webp'];
+$assets = ['/butler.js' => 'application/javascript', '/widgets.js' => 'application/javascript', '/presence.js' => 'application/javascript', '/workspace.js' => 'application/javascript', '/layout.js' => 'application/javascript', '/workspace.css' => 'text/css', '/portrait.webp' => 'image/webp', '/team.js' => 'application/javascript; charset=utf-8', '/local-voice.js' => 'application/javascript; charset=utf-8', '/home.js' => 'application/javascript; charset=utf-8', '/home.css' => 'text/css; charset=utf-8', '/sir.webp' => 'image/webp'];
 if ($method === 'GET' && isset($assets[$route])) {
     header('Content-Type: '.$assets[$route]);
     readfile(__DIR__.$route);

@@ -1,5 +1,5 @@
 // Coordinates are relative to the square, object-fit:contain portrait.
-window.sirPresence = (canvas, root) => {
+window.sirPresence = (canvas, root, load = () => import('./butler.js')) => {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -8,6 +8,7 @@ window.sirPresence = (canvas, root) => {
     idle:['#327aff','#7dcaff'], listening:['#248fff','#8cfbff'],
     thinking:['#835bff','#e1baff'], speaking:['#00cacf','#adffeb']
   };
+  let actor, pending, offerAt = -Infinity;
   let mode = 'idle', frame, last = -Infinity, wordAt = -Infinity;
 
   function light(x, y, radius, color, alpha) {
@@ -112,6 +113,22 @@ window.sirPresence = (canvas, root) => {
     if (mode === 'thinking') orbits(s,t,colors[mode]);
     else waves(w,s,t,pulse,colors[mode]);
     particles(s,t,pulse,colors[mode]);
+    const hand = actor?.draw(now/1000, reduced.matches, s, ratio);
+    const age = (now-offerAt)/1000;
+    if (hand && !reduced.matches && mode === 'idle' && age > .28 && age < 1.26) {
+      // Keep the stream anchored to the projected palm during the layout transition.
+      const palm = Math.min(s, w/1.2);
+      const x = hand.x*palm/9, y = s*.5-hand.y*palm/9;
+      const strength = Math.sin(Math.PI*(age-.28)/.98);
+      for (let i=0; i<124; i++) {
+        const u = (age*1.6+i*.618034)%1;
+        const px = x+(-w/2-x)*u;
+        const py = y-s*(.042+.27*u+.07*Math.sin(u*Math.PI))+.033*s*Math.sin(13*i+age*6)*u;
+        ctx.globalAlpha = strength*Math.sin(Math.PI*u);
+        ctx.fillStyle = i%3 === 0 ? '#99faff' : '#2c99ff';
+        ctx.fillRect(px,py,1+i%3,1+i%3);
+      }
+    }
   }
 
   function restart() {
@@ -121,6 +138,8 @@ window.sirPresence = (canvas, root) => {
   }
   reduced.addEventListener('change', () => {
     if (reduced.matches) {
+      pending = undefined;
+      offerAt = -Infinity;
       for (const animation of root.getAnimations({subtree:true})) animation.cancel();
     }
     restart();
@@ -128,16 +147,39 @@ window.sirPresence = (canvas, root) => {
   document.addEventListener('visibilitychange', restart);
   new ResizeObserver(restart).observe(canvas);
   restart();
+  // Load entirely from the local CLI. Keep the portrait if WebGL or the module fails.
+  if (canvas.parentElement && window.WebGL2RenderingContext) {
+    load().then(({createButler}) => {
+      actor = createButler(canvas.parentElement);
+      const now = performance.now();
+      actor?.set(mode, now/1000);
+      if (pending && now - pending.at < 1660) actor?.present(pending.layout, pending.at/1000);
+      pending = undefined;
+      restart();
+    }).catch(() => { actor = undefined; });
+  }
   return {
     set(phase) {
-      const next = phase === 'transcribing' ? 'thinking' : phase === 'connecting' ? 'idle' : phase;
+      const next = phase === 'transcribing' ? 'thinking' : phase === 'connecting' ? 'listening' : phase;
       if (next === mode) return;
       mode = next;
+      pending = undefined;
+      offerAt = -Infinity;
+      actor?.set(mode, performance.now()/1000);
       wordAt = -Infinity;
       restart();
     },
+    present(layout) {
+      if (reduced.matches || mode !== 'idle') return;
+      const now = performance.now();
+      offerAt = layout === 'split' ? now : -Infinity;
+      if (actor) actor.present(layout, now/1000);
+      else pending = layout === 'focus' ? undefined : {layout, at:now};
+    },
     word() {
-      if (mode === 'speaking' && !reduced.matches) wordAt = performance.now();
+      if (mode !== 'speaking' || reduced.matches) return;
+      wordAt = performance.now();
+      actor?.word(wordAt/1000);
     }
   };
 };

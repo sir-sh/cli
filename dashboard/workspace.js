@@ -130,6 +130,7 @@
 
   const presence = window.sirPresence?.($('.aura canvas'), root);
   let speaking = false;
+  let openedWidgets = false;
   function displayVoice() {
     const capturing = voice.dataset.capturing === 'true';
     const phase = capturing ? voice.dataset.phase || 'connecting' :
@@ -186,6 +187,7 @@
     surface.scrollTop = 0;
     $('.stage').scrollTop = 0;
     for (const animation of surface.getAnimations()) animation.cancel();
+    presence?.present(reading ? 'focus' : lastLayout);
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches && lastLayout !== 'focus') {
       surface.animate([{opacity:0,transform:'translateY(16px)'},{opacity:1,transform:'none'}],
         {duration:420, easing:'ease-out'});
@@ -310,6 +312,7 @@
   }
 
   function handle(text, reply) {
+    openedWidgets = false;
     if (dictated) status.textContent = '';
     const cmd = policy.command(text, screens);
     if (!cmd) {
@@ -334,6 +337,7 @@
       period = 'day';
       tiles();
     }
+    openedWidgets = true;
     caption = text;
     displayVoice();
     reply.textContent = cmd.focus ? 'Widgets hidden.' : cmd.items ? 'Here are your widgets.' : 'Opened ' + current().name + '.';
@@ -390,11 +394,20 @@
   });
   new MutationObserver(displayVoice).observe(thread, {attributeFilter:['aria-busy']});
   new MutationObserver(displayVoice).observe(voice, {attributes:true, childList:true});
-  window.addEventListener('resize', () => { if (layout()) tiles(); });
+  window.addEventListener('resize', () => {
+    if (!layout()) return;
+    tiles();
+    // Discard a pending or active gesture aimed at the previous layout.
+    presence?.present('focus');
+  });
   window.sirWorkspace = {handle, playback(active) {
     speaking = active;
     displayVoice();
   }, word:() => presence?.word(), reveal:() => {
+    displayVoice();
+    // A reply may finish after the user has left the conversation.
+    if (reading || openedWidgets) presence?.present(lastLayout);
+    openedWidgets = false;
     if (reading) {
       $('#surface').scrollTop = Math.max(0, thread.lastElementChild.offsetTop - 95);
       if (lastLayout === 'stack') thread.lastElementChild.scrollIntoView({block:'nearest'});

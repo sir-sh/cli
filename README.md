@@ -145,12 +145,18 @@ Without a provider key, or with `SIR_LOCAL_VOICE_ONLY=1` set before startup,
 [on-device speech support](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/processLocally)
 when US English is already available. If unsupported or permission is
 denied, type instead. Dictation never submits a message automatically.
-Sir draws light inward while listening, traces orbits while waiting for a
-reply, and sends pulses outward during **Read aloud**. Word events from the
-local voice drive the pulses when available. The animation never samples audio.
-Enable reduced motion in your system settings for still indicators and labels.
+Sir leans in during dictation, checks his pocket watch on longer requests,
+and gestures toward new widgets and replies. The Three.js character is
+bundled locally. Read aloud animates the mouth using speech boundary events
+and an approximate cadence, without sampling audio. Dictation or sending
+a message interrupts playback. Reduced motion keeps a still pose and status
+labels. A portrait replaces the 3D figure when WebGL 2 is unavailable.
 
-Run the simulated voice tests with `node --test tests/local-voice.test.cjs tests/presence.test.cjs`.
+Run the simulated voice and gesture tests with
+`node --test tests/local-voice.test.cjs tests/presence.test.cjs`. To edit the
+character, change the sources in `tools/butler`, run `npm ci && npm run build`
+there and commit the regenerated `dashboard/butler.js`. No Node installation
+or asset download is needed at runtime.
 
 For optional OpenAI Realtime voice input, set `SIR_OPENAI_API_KEY` only in the
 environment that launches `sir start`. Start voice input from Ask Sir, grant

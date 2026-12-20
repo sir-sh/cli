@@ -63,10 +63,16 @@ html body.adaptive {
 #entry form:focus-within { border-color:#589aff; box-shadow:0 0 18px #2c70ec44 }
 .aura { background: radial-gradient(ellipse closest-side,#09225380,transparent),#020716; isolation:isolate; width: 100%; height: min(57vh,50vw); position: relative; flex-shrink: 1; min-height: 78px }
 .aura img { position:relative; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: screen; mask-image: linear-gradient(black 80%,transparent); display: block }
-.aura canvas {
+.aura canvas:not(.butler) {
   width: 100%; height: 100%; position: absolute; inset: 0; z-index: 1; pointer-events: none;
   mask-image: linear-gradient(90deg,transparent,#000 11%,#000 89%,transparent);
   mix-blend-mode: screen;
+}
+.aura.in-person img { visibility:hidden }
+.aura .butler {
+  position:absolute; inset:0; margin:auto; z-index:2; height:100%; width:auto;
+  max-width:100%; object-fit:contain; pointer-events:none;
+  mask-image:linear-gradient(black 78%,transparent 99%);
 }
 #workspace[data-presence=listening] h1 { color: #a4efff }
 #workspace[data-presence=thinking] h1 { color: #c8c0ff }
