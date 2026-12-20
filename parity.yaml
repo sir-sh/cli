@@ -11,6 +11,7 @@ structure:
       source: app/Commands
       test: tests
     file_map:
+      RoutineCommand.php: Feature/RoutineTest.php
       AgentCommand.php: Unit/Commands/AgentCommandTest.php
       InspireCommand.php: Feature/InspireCommandTest.php
       McpServeCommand.php: Feature/McpServeCommandTest.php
@@ -33,6 +34,13 @@ structure:
       ConditionEvaluator.php: Unit/ConditionEvaluatorTest.php
       ConfigLoader.php: Unit/ConfigLoaderTest.php
       Context.php: Unit/ContextTest.php
+      Dashboard/Catalog.php: Unit/AskSirTest.php
+      Dashboard/Operations.php: Feature/RoutineTest.php
+      Dashboard/Home.php: Feature/RoutineTest.php
+      Home/Briefing.php: Feature/RoutineTest.php
+      Home/RegistryIndex.php: Unit/RegistryIndexTest.php
+      Home/ProjectCheck.php: Feature/RoutineTest.php
+      Home/Routines.php: Feature/RoutineTest.php
       Dashboard/AskSir.php: Unit/AskSirTest.php
       Dashboard/ProjectWorkflowFiles.php: Unit/ProjectWorkflowFilesTest.php
       Dashboard/VoiceSession.php: Unit/VoiceSessionTest.php

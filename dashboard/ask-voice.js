@@ -14,6 +14,8 @@ function stop(message) {
     active.peer.close();
     active.stream?.getTracks().forEach((track) => track.stop());
   }
+  delete button.dataset.capturing;
+  button.dispatchEvent(new Event('capturechange'));
   button.disabled = false;
   button.textContent = 'Start voice input';
   status.textContent = message;
@@ -50,6 +52,8 @@ async function start() {
   const channel = peer.createDataChannel('oai-events');
   const active = { peer, channel, upload: new AbortController() };
   session = active;
+  button.dataset.capturing = 'true';
+  button.dispatchEvent(new Event('capturechange'));
   button.disabled = true;
   status.textContent = 'Connecting microphone…';
   active.deadline = setTimeout(() => stop('Voice session ended. You can type your message.'), 45_000);

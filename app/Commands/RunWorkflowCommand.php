@@ -106,14 +106,26 @@ class RunWorkflowCommand extends Command
 
         // Run workflow
         try {
-            $workflowRunner->run($workflow, $this->gatherInputs($workflow), $dryRun);
+            $report = $workflowRunner->run($workflow, $this->gatherInputs($workflow), $dryRun);
+            $executed = array_filter($report['steps'], static fn ($step) => ! ($step['skipped'] ?? false));
+            $failed = ! $dryRun && array_filter($executed, static fn ($step) => ! $step['success'] || WorkflowRunner::outputFailed($step['output']));
+            if (! $dryRun && $executed) {
+                app(\App\Services\Home\Routines::class)->record('terminal', $workflowName, ! $failed);
+            }
 
             $this->newLine();
-            $this->info('✓ Workflow completed successfully');
+            if ($failed) {
+                $this->warn('Workflow finished with a reported step failure. Review the results.');
+            } else {
+                $this->info('✓ Workflow completed successfully');
+            }
 
             return self::SUCCESS;
         } catch (\Exception $e) {
             $this->newLine();
+            if (! $dryRun) {
+                app(\App\Services\Home\Routines::class)->record('terminal', $workflowName, false);
+            }
             $this->error('✗ Workflow failed: '.$e->getMessage());
             $this->line('Resolve the error, then rerun the original command from the same directory.');
 

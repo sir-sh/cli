@@ -21,7 +21,9 @@ class Dashboard
             : [];
         $updates = $method === 'GET' && ($path === '/runs' || in_array($activity['state'] ?? null, ['pending', 'running'], true));
         $body = match ([$method, $path]) {
-            ['GET', '/'] => $this->workflows(),
+            ['GET', '/'], ['GET', '/ask'] => app(Home::class)->render($csrf),
+            ['GET', '/attention'] => app(Operations::class)->attention(),
+            ['GET', '/workflows'] => $this->workflows(),
             ['GET', '/preview'] => $this->preview($query['name'] ?? null, $csrf),
             ['POST', '/request'] => $this->request($form),
             ['GET', '/runs'] => $this->runs(),
@@ -33,8 +35,7 @@ class Dashboard
             ['GET', '/draft'] => app(WorkflowDraft::class)->editor($csrf, $query['name'] ?? null),
             ['POST', '/draft/review'] => app(WorkflowDraft::class)->review($csrf, $form),
             ['POST', '/draft/save'] => app(WorkflowDraft::class)->save($form),
-            ['GET', '/ask'] => app(AskSir::class)->render($csrf),
-            ['POST', '/ask'] => app(AskSir::class)->render($csrf, $form['message'] ?? ''),
+            ['POST', '/ask'] => app(Home::class)->render($csrf, $form['message'] ?? ''),
             default => '',
         };
         if ($body === '') {
@@ -55,8 +56,8 @@ CSS;
 
         return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             .($updates ? '<meta http-equiv="refresh" content="5">' : '')
-            .'<title>Sir Dashboard</title><style>'.$style.'</style><body><header><strong>Sir Dashboard</strong><p><code>'.$project.'</code></p>'
-            .'<nav aria-label="Dashboard"><a href="'.$base.'/">Workflows</a><a href="'.$base.'/runs">Runs</a><a href="'.$base.'/registry">Registry</a>'
+            .'<link rel="stylesheet" href="'.$base.'/home.css"><title>Sir Dashboard</title><style>'.$style.'</style><body><header><strong>Sir Dashboard</strong><p><code>'.$project.'</code></p>'
+            .'<nav aria-label="Dashboard"><a href="'.$base.'/">Home</a><a href="'.$base.'/workflows">Workflows</a><a href="'.$base.'/attention">Needs attention</a><a href="'.$base.'/runs">Runs</a><a href="'.$base.'/registry">Registry</a>'
             .'<a href="'.$base.'/configuration">Configuration</a><a href="'.$base.'/connections">Connections</a>'
             .'<a href="'.$base.'/ask">Ask Sir</a></nav>'
             .'</header><main>'.$body.'</main></body></html>';

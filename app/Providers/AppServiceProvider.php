@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Services\ConfigLoader;
+use App\Services\Home\ProjectCheck;
 use App\Services\LayerResolver;
 use App\Services\Methods\MethodExecutor;
 use App\Services\Methods\MethodRegistry;
@@ -70,6 +71,10 @@ class AppServiceProvider extends ServiceProvider
             $registry->register('git.clone', new GitCloneTask);
             $registry->register('tests.auto', new TestsAutoTask);
             $registry->register('coderabbit.review', new CodeRabbitReviewTask);
+
+            foreach (array_keys(ProjectCheck::CHECKS) as $check) {
+                $registry->register($check, new ProjectCheck($check));
+            }
 
             return $registry;
         });

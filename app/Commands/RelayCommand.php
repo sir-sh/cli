@@ -251,6 +251,9 @@ class RelayCommand extends Command
             };
             $status = $this->approve($request, $plans, $executor, $tasks, $checkPairing, $recordStep);
         }
+        if (in_array($status, ['succeeded', 'failed'], true)) {
+            app(\App\Services\Home\Routines::class)->record('relay', (string) $name, $status === 'succeeded');
+        }
         $state['outcomes'][] = [
             'workflow_id' => $name,
             'request_id' => $request['id'],

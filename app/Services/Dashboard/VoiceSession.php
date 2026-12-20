@@ -6,12 +6,12 @@ class VoiceSession
 {
     public function available(): bool
     {
-        return $this->key() !== null;
+        return getenv('SIR_LOCAL_VOICE_ONLY') !== '1' && $this->key() !== null;
     }
 
     public function answer(mixed $offer): ?string
     {
-        $key = $this->key();
+        $key = getenv('SIR_LOCAL_VOICE_ONLY') === '1' ? null : $this->key();
         if ($key === null) {
             http_response_code(404);
 

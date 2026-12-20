@@ -35,8 +35,17 @@ it('escapes workflow names and only asks for status in the current project', fun
 });
 
 it('routes registry and creation requests through human review', function () {
-    $ask = new AskSir(Mockery::mock(WorkflowInspection::class), Mockery::mock(PendingRuns::class));
+    $inspection = Mockery::mock(WorkflowInspection::class);
+    $inspection->shouldReceive('listing')->once()->andReturn(['workflows' => [['name' => 'hello', 'type' => 'yaml']]]);
+    $ask = new AskSir($inspection, Mockery::mock(PendingRuns::class));
 
     expect($ask->render('token', 'install hello'))->toContain('href="registry"', 'review the YAML')->not->toContain('registry/install');
-    expect($ask->render('token', 'create hello'))->toContain('Draft and review the workflow YAML');
+    expect($ask->render('token', 'create hello'))->toContain('preview?name=hello', 'Draft and review the workflow YAML');
+});
+
+it('offers local voice without provider configuration', function () {
+    $voice = Mockery::mock(\App\Services\Dashboard\VoiceSession::class);
+    $voice->shouldReceive('available')->once()->andReturn(false);
+    $ask = new AskSir(Mockery::mock(WorkflowInspection::class), Mockery::mock(PendingRuns::class), $voice);
+    expect($ask->form('csrf'))->toContain('local-voice.js')->not->toContain('ask-voice.js', 'OpenAI');
 });
