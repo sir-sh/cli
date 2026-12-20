@@ -73,7 +73,9 @@ it('uses on-device conversation controls when the local voice service is ready',
     $ask = new AskSir(Mockery::mock(WorkflowInspection::class), Mockery::mock(PendingRuns::class), $voice);
 
     expect($ask->form('guard', true, 1000))->toContain('Talk to Sir', 'talk.js', 'maxlength="1000"')
-        ->not->toContain('ask-voice.js', 'local-voice.js', 'OpenAI');
+        ->not->toContain('ask-voice.js')
+        ->not->toContain('local-voice.js')
+        ->not->toContain('OpenAI');
 });
 
 it('matches installed names and distinguishes the bundled index from unknown requests', function () {
