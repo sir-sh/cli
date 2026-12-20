@@ -113,8 +113,19 @@ html body.adaptive {
 [data-layout=shelf] #tiles { grid-template-columns: repeat(3,minmax(0,1fr)) }
 [data-layout=shelf] #tiles[data-count="1"] { grid-template-columns: minmax(0,445px); justify-content: center }
 [data-layout=shelf] #tiles[data-count="2"] { grid-template-columns: repeat(2,minmax(0,445px)); justify-content: center }
+[data-layout=split] #tiles .tile:not(.earnings) { padding-block:15px }
 [data-layout=split] #tiles .earnings { grid-column: 1/-1; min-height: 320px }
-[data-layout=split] #tiles:has(.earnings)[data-count="3"] { grid-template-rows: minmax(325px,2.7fr) minmax(150px,1fr); height: 100% }
+[data-layout=split] #tiles:has(.earnings)[data-count="3"] {
+  --chart: minmax(325px,2.7fr);
+  --summary: minmax(150px,1fr);
+  height: 100%;
+  grid-template-rows: var(--chart) var(--summary);
+}
+[data-layout=split] #tiles[data-count="3"]:has(.earnings:last-child) { grid-template-rows: var(--summary) var(--chart) }
+[data-layout=split] #tiles[data-count="3"]:has(.earnings:nth-child(2)) {
+  grid-template-columns: 1fr;
+  grid-template-rows: var(--summary) var(--chart) var(--summary);
+}
 [data-layout=board] #surface { inset: 0 5% 23% }
 [data-layout=board] #assistant { flex-direction: row; gap: 2%; top: 78%; height: 22%; padding: 0 5% }
 [data-layout=board] .aura { width: 24%; height: 100% }
