@@ -2,6 +2,8 @@
 
 namespace App\Services\Home;
 
+use Symfony\Component\Yaml\Yaml;
+
 final class RegistryIndex
 {
     /** No project strings leave the device. Installation always gets a new review. */
@@ -32,7 +34,7 @@ final class RegistryIndex
 
     public static function compare(string $preview): string
     {
-        $tasks = array_column(\Symfony\Component\Yaml\Yaml::parse($preview)['steps'], 'task');
+        $tasks = array_column(Yaml::parse($preview)['steps'], 'task');
         $index = self::snapshot();
         if (! $index) {
             return 'Index unavailable. Check the registry manually. Nothing was uploaded.';

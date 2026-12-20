@@ -2,11 +2,13 @@
 
 namespace App\Services\Home;
 
+use App\Providers\AppServiceProvider;
 use App\Services\Approvals\RunPlan;
 use App\Services\LayerResolver;
 use App\Services\Workflows\WorkflowRunner;
 use PDO;
 use RuntimeException;
+use Symfony\Component\Yaml\Yaml;
 use Throwable;
 
 /**
@@ -72,6 +74,27 @@ final class Routines
         }
     }
 
+    /** A skipped or empty run proves nothing about an earlier failure. */
+    public static function outcome(array $steps, array $definitions = []): ?bool
+    {
+        $executed = false;
+        foreach ($steps as $index => $step) {
+            if ($step['skipped'] ?? false) {
+                continue;
+            }
+            $output = $step['output'];
+            if (! $step['success'] || WorkflowRunner::outputFailed($output)) {
+                return false;
+            }
+            if (isset($definitions[$index]['forEach']) && is_array($output['loopResults'] ?? null) && ($output['successCount'] ?? 0) === 0) {
+                continue;
+            }
+            $executed = true;
+        }
+
+        return $executed ?: null;
+    }
+
     /** Best-effort receipts must never alter a terminal command's exit status. */
     public function record(string $source, string $workflow, bool $success): void
     {
@@ -125,7 +148,7 @@ final class Routines
         // A checkout can keep the same version string between implementation changes.
         $hash = hash_init('sha256');
         hash_update($hash, $plan['fingerprint']);
-        foreach ([self::class, ProjectCheck::class, RunPlan::class, WorkflowRunner::class, \App\Providers\AppServiceProvider::class] as $class) {
+        foreach ([self::class, ProjectCheck::class, RunPlan::class, WorkflowRunner::class, AppServiceProvider::class] as $class) {
             if (! hash_update_file($hash, (new \ReflectionClass($class))->getFileName())) {
                 throw new RuntimeException('Cannot pin the check implementation.');
             }
@@ -140,7 +163,7 @@ final class Routines
     {
         $steps = $this->checkedPlan($name)['workflow']['steps'];
 
-        return \Symfony\Component\Yaml\Yaml::dump([
+        return Yaml::dump([
             'description' => 'Run local project checks',
             'steps' => array_map(static fn ($step) => ['task' => $step['task']], $steps),
         ], 4, 2);

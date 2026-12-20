@@ -1,6 +1,7 @@
 <?php
 
 // Run from the CLI checkout with a clean copy of sir-sh/workflows at the intended revision.
+use App\Services\Home\ProjectCheck;
 use Symfony\Component\Process\Process;
 use Symfony\Component\Yaml\Yaml;
 
@@ -22,7 +23,7 @@ foreach (glob($root.'/workflows/*/*.y{a,}ml', GLOB_BRACE) as $path) {
     $entries[$id] = $definition['description'];
     $tasks = [];
     foreach ($definition['steps'] ?? [] as $step) {
-        if (! isset(\App\Services\Home\ProjectCheck::CHECKS[$step['task'] ?? '']) || array_diff(array_keys($step), ['task', 'name'])) {
+        if (! isset(ProjectCheck::CHECKS[$step['task'] ?? '']) || array_diff(array_keys($step), ['task', 'name'])) {
             continue 2;
         }
         $tasks[] = $step['task'];

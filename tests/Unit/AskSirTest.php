@@ -2,6 +2,7 @@
 
 use App\Services\Approvals\PendingRuns;
 use App\Services\Dashboard\AskSir;
+use App\Services\Dashboard\VoiceSession;
 use App\Services\Workflows\WorkflowInspection;
 
 it('only offers the existing review step for an exact installed yaml workflow', function () {
@@ -44,8 +45,23 @@ it('routes registry and creation requests through human review', function () {
 });
 
 it('offers local voice without provider configuration', function () {
-    $voice = Mockery::mock(\App\Services\Dashboard\VoiceSession::class);
+    $voice = Mockery::mock(VoiceSession::class);
     $voice->shouldReceive('available')->once()->andReturn(false);
     $ask = new AskSir(Mockery::mock(WorkflowInspection::class), Mockery::mock(PendingRuns::class), $voice);
     expect($ask->form('csrf'))->toContain('local-voice.js')->not->toContain('ask-voice.js', 'OpenAI');
+});
+
+it('rejects invalid input and missing receipts without leaking cross-project details', function () {
+    $id = str_repeat('a', 32);
+    $pending = Mockery::mock(PendingRuns::class);
+    $pending->shouldReceive('status')->once()->with($id, getcwd())->andReturn(['error' => 'private project detail']);
+    $voice = Mockery::mock(VoiceSession::class);
+    $voice->shouldReceive('available')->once()->andReturn(true);
+    $ask = new AskSir(Mockery::mock(WorkflowInspection::class), $pending, $voice);
+
+    expect($ask->reply(['status']))->toContain('240 bytes')
+        ->and($ask->reply(str_repeat('b', 241)))->toContain('240 bytes')
+        ->and($ask->reply('status '.$id))->toContain('unavailable for this project')->not->toContain('private project detail')
+        ->and($ask->reply('history'))->toContain('href="runs"')
+        ->and($ask->render('csrf'))->toContain('ask-voice.js', 'OpenAI')->not->toContain('local-voice.js');
 });

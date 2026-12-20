@@ -3,6 +3,7 @@
 namespace App\Commands;
 
 use App\Services\ConfigLoader;
+use App\Services\Home\Routines;
 use App\Services\LayerResolver;
 use App\Services\Methods\MethodExecutor;
 use App\Services\Methods\MethodRegistry;
@@ -104,28 +105,32 @@ class RunWorkflowCommand extends Command
             $this->warn("\n[DRY RUN MODE]");
         }
 
-        // Run workflow
+        $started = false;
         try {
-            $report = $workflowRunner->run($workflow, $this->gatherInputs($workflow), $dryRun);
-            $executed = array_filter($report['steps'], static fn ($step) => ! ($step['skipped'] ?? false));
-            $failed = ! $dryRun && array_filter($executed, static fn ($step) => ! $step['success'] || WorkflowRunner::outputFailed($step['output']));
-            if (! $dryRun && $executed) {
-                app(\App\Services\Home\Routines::class)->record('terminal', $workflowName, ! $failed);
+            $inputs = $this->gatherInputs($workflow);
+            $started = ! $dryRun;
+            $report = $workflowRunner->run($workflow, $inputs, $dryRun);
+            $outcome = $dryRun ? null : Routines::outcome($report['steps'], $workflow['steps'] ?? []);
+            if ($outcome !== null) {
+                app(Routines::class)->record('terminal', $workflowName, $outcome);
             }
 
             $this->newLine();
-            if ($failed) {
+            if ($outcome === false) {
                 $this->warn('Workflow finished with a reported step failure. Review the results.');
             } else {
                 $this->info('✓ Workflow completed successfully');
             }
 
             return self::SUCCESS;
-        } catch (\Exception $e) {
-            $this->newLine();
-            if (! $dryRun) {
-                app(\App\Services\Home\Routines::class)->record('terminal', $workflowName, false);
+        } catch (\Throwable $e) {
+            if ($started) {
+                app(Routines::class)->record('terminal', $workflowName, false);
             }
+            if (! ($e instanceof \Exception)) {
+                throw $e;
+            }
+            $this->newLine();
             $this->error('✗ Workflow failed: '.$e->getMessage());
             $this->line('Resolve the error, then rerun the original command from the same directory.');
 

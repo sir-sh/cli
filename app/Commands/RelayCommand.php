@@ -4,6 +4,7 @@ namespace App\Commands;
 
 use App\Services\Approvals\PendingRuns;
 use App\Services\Approvals\RunPlan;
+use App\Services\Home\Routines;
 use App\Services\Methods\MethodExecutor;
 use App\Services\Relay\RelayAccessUnavailable;
 use App\Services\Relay\RelayClient;
@@ -251,9 +252,6 @@ class RelayCommand extends Command
             };
             $status = $this->approve($request, $plans, $executor, $tasks, $checkPairing, $recordStep);
         }
-        if (in_array($status, ['succeeded', 'failed'], true)) {
-            app(\App\Services\Home\Routines::class)->record('relay', (string) $name, $status === 'succeeded');
-        }
         $state['outcomes'][] = [
             'workflow_id' => $name,
             'request_id' => $request['id'],
@@ -304,16 +302,16 @@ class RelayCommand extends Command
         try {
             $runner = new WorkflowRunner($plan['methods'], $executor, $tasks, stream: false, stepEvent: $stepEvent);
             $result = $runner->run($plan['workflow'], []);
-            foreach ($result['steps'] as $step) {
-                if ($step['success'] === false || WorkflowRunner::outputFailed($step['output'])) {
-                    return 'failed';
-                }
-            }
-
-            return 'succeeded';
+            $outcome = Routines::outcome($result['steps'], $plan['workflow']['steps'] ?? []);
         } catch (Throwable) {
-            return 'failed';
+            $outcome = false;
         }
+
+        if ($outcome !== null) {
+            app(Routines::class)->record('relay', (string) $request['workflow_id'], $outcome);
+        }
+
+        return $outcome === false ? 'failed' : 'succeeded';
     }
 
     private function resolve(RunPlan $plans, string $name): array

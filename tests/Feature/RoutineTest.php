@@ -1,9 +1,16 @@
 <?php
 
+use App\Commands\RelayCommand;
+use App\Services\Approvals\PendingRuns;
+use App\Services\Approvals\RunPlan;
 use App\Services\Dashboard\Dashboard;
+use App\Services\Dashboard\Home;
 use App\Services\Home\Briefing;
 use App\Services\Home\Routines;
+use App\Services\Methods\MethodExecutor;
+use App\Services\Tasks\TaskRegistry;
 use Illuminate\Filesystem\Filesystem;
+use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Process\Process;
 
 beforeEach(function () {
@@ -119,7 +126,7 @@ it('limits direct requests to their assigned handler and rejects named ticks', f
     $this->queue->add('morning', 1);
     $this->artisan('routine tick morning')->assertExitCode(1);
     expect($this->queue->listing()[0]['attempts'])->toBe(0);
-    $home = app(\App\Services\Dashboard\Home::class);
+    $home = app(Home::class);
     expect($home->render('csrf', '@catalog history'))->toContain('Try @catalog')
         ->and($home->render('csrf', 'draft morning'))->toContain('Installed workflows');
 });
@@ -132,10 +139,10 @@ it('distinguishes an empty schedule from an unavailable profile', function () {
 });
 
 it('routes direct catalog queries without reading operations or receipt data', function () {
-    $pending = Mockery::mock(\App\Services\Approvals\PendingRuns::class);
+    $pending = Mockery::mock(PendingRuns::class);
     $pending->shouldNotReceive('history', 'status');
-    app()->instance(\App\Services\Approvals\PendingRuns::class, $pending);
-    $home = app(\App\Services\Dashboard\Home::class);
+    app()->instance(PendingRuns::class, $pending);
+    $home = app(Home::class);
     expect($home->render('csrf', '@catalog find morning'))->toContain('preview?name=morning');
 });
 
@@ -158,4 +165,48 @@ it('tracks terminal and relay incidents separately and clears only a successful 
     expect($cli())->toBe(0)->and(array_column($briefing->snapshot()['attention'], 'tag'))->toBe(['relay_failed']);
     $this->queue->record('relay', 'morning', true);
     expect($briefing->snapshot()['attention'])->toBeEmpty();
+});
+
+it('does not resolve failed incidents from empty or skipped loops', function () {
+    $empty = ['success' => true, 'output' => ['loopResults' => [], 'successCount' => 0, 'failureCount' => 0]];
+    $skipped = ['success' => true, 'output' => ['loopResults' => [['skipped' => true]], 'successCount' => 0, 'failureCount' => 0]];
+    expect(Routines::outcome([]))->toBeNull()
+        ->and(Routines::outcome([$empty, $skipped, ['skipped' => true]], [['forEach' => []], ['forEach' => [1]]]))->toBeNull()
+        ->and(Routines::outcome([$empty], [['method' => 'ordinary']]))->toBeTrue()
+        ->and(Routines::outcome([$empty, ['success' => true, 'output' => null]]))->toBeTrue()
+        ->and(Routines::outcome([['success' => true, 'output' => ['failureCount' => 1]]]))->toBeFalse();
+});
+
+it('leaves no incident for a missing required argument', function () {
+    file_put_contents($this->path, "inputs:\n  name: {required: true}\nsteps:\n  - task: project.manifests\n");
+    $process = new Process([PHP_BINARY, dirname(__DIR__, 2).'/application', 'run', 'morning', '--non-interactive'], getcwd(), ['HOME' => getenv('HOME')]);
+    expect($process->run())->toBe(1)->and($this->queue->followups())->toBe([]);
+});
+
+it('records runtime errors without storing exception text', function () {
+    file_put_contents($this->path, "steps:\n  - task: files.write\n    with: {path: [invalid]}\n");
+    $process = new Process([PHP_BINARY, dirname(__DIR__, 2).'/application', 'run', 'morning', '--non-interactive'], getcwd(), ['HOME' => getenv('HOME')]);
+    expect($process->run())->not->toBe(0);
+    expect($this->queue->followups())->toBe([['source' => 'terminal', 'workflow' => 'morning', 'occurrences' => 1]]);
+});
+
+it('records the outcome of an approved relay check and leaves skipped retries unresolved', function () {
+    $command = Mockery::mock(RelayCommand::class)->makePartial();
+    $command->shouldReceive('ask')->times(3)->andReturn('approve');
+    (new ReflectionProperty($command, 'output'))->setValue($command, new NullOutput);
+    $approval = new ReflectionMethod(RelayCommand::class, 'approve');
+    $plans = app(RunPlan::class);
+    $run = static function () use ($approval, $command, $plans) {
+        $request = ['workflow_id' => 'morning', 'revision' => $plans->resolve('morning')['fingerprint'], 'expires' => time() + 60];
+
+        return $approval->invoke($command, $request, $plans, app(MethodExecutor::class), app(TaskRegistry::class), fn () => true, function () {});
+    };
+    unlink('yarn.lock');
+    expect($run())->toBe('failed')->and($this->queue->followups()[0]['source'])->toBe('relay');
+    $original = file_get_contents($this->path);
+    file_put_contents($this->path, "steps:\n  - task: project.manifests\n    if: \"'main' == 'develop'\"\n");
+    expect($run())->toBe('succeeded')->and($this->queue->followups())->toHaveCount(1);
+    file_put_contents($this->path, $original);
+    file_put_contents('yarn.lock', '');
+    expect($run())->toBe('succeeded')->and($this->queue->followups())->toBe([]);
 });
