@@ -2,8 +2,6 @@
 
 namespace App\Services\Dashboard;
 
-use App\Services\Home\RegistryIndex;
-
 final class Home
 {
     public function __construct(private Operations $operations, private Catalog $catalog, private AskSir $ask, private LocalAssistant $local, private Connections $connections) {}
@@ -85,22 +83,25 @@ final class Home
         if (preg_match('/^(?:(?:can|could|would) you (?:please )?)?(?:ask (?:the|your) team to )?run (?:the )?([\w.-]+?)(?: workflow)?[.!?]*$/i', $text, $match)) {
             return $this->ask->reply('run '.$match[1]);
         }
-        if (preg_match('/^(run|status|history|install|download)\b|^(create|draft)\s+[\w.-]+$|^find\b(?! (?:my |installed )?workflows?\b)/i', $text)) {
+        if (preg_match('/^find\b(?! (?:my |installed )?workflows?\b)/i', $text)) {
+            return $this->ask->reply(rtrim($text, '.?!'));
+        }
+        if (preg_match('/^(run|status|history|install|download)\b|^(create|draft)\s+[\w.-]+$/i', $text)) {
             return $this->ask->reply($text);
         }
 
         $external = $this->connections->lookup($text);
-        $review = preg_match('/\b(?:review|check|look over|inspect|assess|audit) (?:my |our |the |this )?project\b|\bproject (?:health|review)\b/i', $text)
-            && ! preg_match('/\b(?:don.t|do not|without|avoid|never)\b/i', $text);
+        $review = preg_match('/\b(?:review|check|look over|inspect|assess|audit) (?:my |our |the |this )?project\b|^(?:give me |show me |do |perform )?(?:a )?project (?:health check|review)[.!?]*$/i', $text)
+            && ! preg_match('/\b(?:don.t|do not|without|avoid|never|draft|write|explain)\b/i', $text);
         if ($external !== '' || $review) {
             return $external.($review ? $this->operations->report('review')[0] : '');
         }
         if (preg_match('/^(?:find|list) (?:my |installed )?workflows?(?: (?:for |matching )?(.+))?$/i', $text, $match)) {
-            return $this->catalog->find($match[1] ?? '');
+            return $this->catalog->find(rtrim($match[1] ?? '', '.?!'));
         }
-        if (preg_match('/^list(?:\s+[\w.-]+)?$/i', $text)
-            || (str_starts_with($choice, 'list ') && RegistryIndex::matches(substr($choice, 5)))) {
-            return $this->ask->reply($text);
+        if (preg_match('/^list(?:\s+[\w.-]+)?$/i', $choice)
+            || (str_starts_with($choice, 'list ') && $this->catalog->hasMatch(substr($choice, 5)))) {
+            return $this->ask->reply(rtrim($text, '.?!'));
         }
         // Financial amounts can be spoken aloud. Only a direct request may disclose them.
         $finance = str_replace('’', "'", $choice);
@@ -113,6 +114,9 @@ final class Home
 
         // Generated text cannot invoke commands, integrations or arbitrary workflows.
         $reply = $this->local->answer($text, $history);
+        if (preg_match('/^(?:(?:can|could|would) you )?(?:draft|write|explain)\b/i', $text) && ($reply['route'] ?? null) !== 'chat') {
+            return '<p>Could you rephrase that with the details you want me to include?</p>';
+        }
 
         // The small model may echo a specialist label from the transcript.
         // Only a dispatched handler should appear to be reporting a result.

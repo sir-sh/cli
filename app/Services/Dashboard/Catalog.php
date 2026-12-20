@@ -17,6 +17,17 @@ final class Catalog
         return '<p><b>Catalog</b> · <a href="workflows">'.$count.' installed workflows</a></p>';
     }
 
+    public function hasMatch(string $query): bool
+    {
+        foreach ($this->inspection->listing()['workflows'] as $workflow) {
+            if (stripos($workflow['name'], $query) !== false) {
+                return true;
+            }
+        }
+
+        return RegistryIndex::matches($query) !== [];
+    }
+
     public function find(string $query, bool $draft = false): string
     {
         $matches = [];

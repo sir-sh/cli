@@ -171,3 +171,14 @@ it('keeps multiword searches and separates GitHub project issues from team revie
         ->and($home->render('guard', 'What pull requests are open on GitHub?'))->toContain('SIR_GITHUB_REPO')
         ->and($home->render('guard', 'Check GitHub issues for this project'))->toContain('SIR_GITHUB_REPO')->not->toContain('data-review=');
 });
+
+it('keeps project discussion in chat and searches installed names with spoken punctuation', function () {
+    $inspection = Mockery::mock(\App\Services\Workflows\WorkflowInspection::class);
+    $inspection->shouldReceive('listing')->andReturn(['workflows' => [['type' => 'yaml', 'name' => 'nightly QA'], ['type' => 'yaml', 'name' => 'hello']]]);
+    app()->instance(\App\Services\Workflows\WorkflowInspection::class, $inspection);
+    $this->local->shouldReceive('answer')->once()->andReturn(['route' => 'chat', 'text' => 'Dear team']);
+    $home = app(Home::class);
+    expect($home->render('guard', 'Draft an email about the project review.'))->toContain('Dear team')->not->toContain('data-review=')
+        ->and($home->render('guard', 'Find workflows for hello.'))->toContain('preview?name=hello')
+        ->and($home->render('guard', 'List nightly QA.'))->toContain('preview?name=nightly%20QA');
+});
