@@ -9,6 +9,7 @@ use App\Services\Methods\MethodExecutor;
 use App\Services\Methods\MethodRegistry;
 use App\Services\Remote\RemoteExecutionException;
 use App\Services\Remote\RemoteExecutorFactory;
+use App\Services\Tasks\BuiltIn\GitHubQuotaTask;
 use App\Services\Tasks\TaskRegistry;
 use App\Services\Workflows\WorkflowInputs;
 use App\Services\Workflows\WorkflowInspection;
@@ -16,6 +17,8 @@ use App\Services\Workflows\WorkflowLoader;
 use App\Services\Workflows\WorkflowRunner;
 use App\Services\Workflows\WorkflowSummary;
 use LaravelZero\Framework\Commands\Command;
+use Symfony\Component\Console\Input\ArgvInput;
+use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Yaml\Yaml;
 
 class RunWorkflowCommand extends Command
@@ -75,14 +78,6 @@ class RunWorkflowCommand extends Command
             );
         }
 
-        // Create workflow runner with output
-        $workflowRunner = new WorkflowRunner(
-            $methodRegistry,
-            $methodExecutor,
-            $taskRegistry,
-            $this->output
-        );
-
         // Discover methods from packs
         $methodRegistry->discoverMethods();
 
@@ -94,6 +89,21 @@ class RunWorkflowCommand extends Command
 
             return self::FAILURE;
         }
+
+        // Grant access to the native confirmation dialog only for this direct CLI run.
+        if (is_array($workflow['steps'] ?? null) && in_array('vault.github-quota', array_column($workflow['steps'], 'task'), true)
+            && self::mayPromptForVault($this->input, defined('STDIN') && function_exists('stream_isatty') && stream_isatty(STDIN))) {
+            $taskRegistry = clone $taskRegistry;
+            $taskRegistry->register('vault.github-quota', GitHubQuotaTask::forWorkflow($workflow));
+        }
+
+        // Create workflow runner with output
+        $workflowRunner = new WorkflowRunner(
+            $methodRegistry,
+            $methodExecutor,
+            $taskRegistry,
+            $this->output
+        );
 
         $this->info("Running workflow: {$workflowName}");
 
@@ -136,6 +146,12 @@ class RunWorkflowCommand extends Command
 
             return self::FAILURE;
         }
+    }
+
+    private static function mayPromptForVault(InputInterface $input, bool $terminal): bool
+    {
+        return $terminal && $input instanceof ArgvInput && $input->isInteractive()
+            && ! $input->getOption('dry-run') && ! $input->getOption('yes') && ! $input->getOption('non-interactive');
     }
 
     private function gatherInputs(array $workflow): array

@@ -9,6 +9,7 @@ use App\Services\Methods\MethodExecutor;
 use App\Services\Methods\MethodRegistry;
 use App\Services\Packs\PackManager;
 use App\Services\Tasks\BuiltIn\CodeRabbitReviewTask;
+use App\Services\Tasks\BuiltIn\GitHubQuotaTask;
 use App\Services\Tasks\BuiltIn\TestsAutoTask;
 use App\Services\Tasks\BuiltIn\WorkspaceTempTask;
 use App\Services\Tasks\Files\FilesWriteMdTask;
@@ -69,6 +70,7 @@ class AppServiceProvider extends ServiceProvider
             $registry->register('files.write', new FilesWriteTask);
             $registry->register('files.writeMd', new FilesWriteMdTask);
             $registry->register('git.clone', new GitCloneTask);
+            $registry->register('vault.github-quota', new GitHubQuotaTask);
             $registry->register('tests.auto', new TestsAutoTask);
             $registry->register('coderabbit.review', new CodeRabbitReviewTask);
 

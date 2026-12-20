@@ -53,6 +53,7 @@ structure:
       Methods/MethodRegistry.php: Unit/Methods/MethodRegistryTest.php
       Packs/PackManager.php: Unit/Packs/PackManagerTest.php
       Tasks/BuiltIn/CodeRabbitReviewTask.php: Unit/Tasks/CodeRabbitReviewTaskTest.php
+      Tasks/BuiltIn/GitHubQuotaTask.php: Unit/Tasks/GitHubQuotaTaskTest.php
       Tasks/BuiltIn/TestsAutoTask.php: Unit/Tasks/TestsAutoTaskTest.php
       Tasks/BuiltIn/WorkspaceTempTask.php: Unit/Tasks/WorkspaceTempTaskTest.php
       Tasks/Files/FilesWriteMdTask.php: Unit/Tasks/FilesWriteMdTaskTest.php

@@ -12,6 +12,12 @@ A powerful CLI tool for developers who love automation. **sir.sh** (CLI command:
 - **MCP Server**: Local stdio tools to list, inspect, and preview workflows
 - **Clean Output**: Step headers, progress indicators, timing, and success/fail markers
 
+### Optional macOS capability preview
+
+See [Sir Vault](vault/README.md) for a single locally confirmed GitHub quota
+check. The workflow receives two numbers. The native helper handles its
+own Keychain connection. No account is needed for ordinary local workflows.
+
 ## Known Limitations (v1)
 
 While the v1 implementation is fully functional for its intended use cases, there are some known limitations to be aware of:
