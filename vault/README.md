@@ -29,6 +29,8 @@ description: Read my GitHub REST quota
 steps:
   - task: vault.github-quota
     saveAs: quota
+  - name: Show numeric counters
+    shell: "echo {{shellQuote(quota.remaining)}} of {{shellQuote(quota.limit)}} remaining"
 ```
 
 ## Boundaries
