@@ -162,6 +162,11 @@ it('keeps multiword searches and separates GitHub project issues from team revie
     $this->local->shouldNotReceive('run', 'answer');
     $home = app(Home::class);
     expect($home->render('guard', 'find docker disk'))->toContain('docker-disk-usage')
+        ->and($home->render('guard', 'list docker disk'))->toContain('docker-disk-usage')
+        ->and($home->render('guard', 'Check my inbox, please.'))->toContain('SIR_APPLE_MAIL')
+        ->and($home->render('guard', 'Show my calendar for today, please.'))->toContain('SIR_APPLE_CALENDAR')
+        ->and($home->render('guard', 'What’s my next meeting?'))->toContain('SIR_APPLE_CALENDAR')
+        ->and($home->render('guard', 'What time is my next meeting?'))->toContain('SIR_APPLE_CALENDAR')
         ->and($home->render('guard', 'What are my meetings tomorrow?'))->toContain('SIR_APPLE_CALENDAR')
         ->and($home->render('guard', 'What pull requests are open on GitHub?'))->toContain('SIR_GITHUB_REPO')
         ->and($home->render('guard', 'Check GitHub issues for this project'))->toContain('SIR_GITHUB_REPO')->not->toContain('data-review=');

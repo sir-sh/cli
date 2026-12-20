@@ -2,6 +2,8 @@
 
 namespace App\Services\Dashboard;
 
+use App\Services\Home\RegistryIndex;
+
 final class Home
 {
     public function __construct(private Operations $operations, private Catalog $catalog, private AskSir $ask, private LocalAssistant $local, private Connections $connections) {}
@@ -96,7 +98,8 @@ final class Home
         if (preg_match('/^(?:find|list) (?:my |installed )?workflows?(?: (?:for |matching )?(.+))?$/i', $text, $match)) {
             return $this->catalog->find($match[1] ?? '');
         }
-        if (preg_match('/^list(?:\s+[\w.-]+)?$/i', $text)) {
+        if (preg_match('/^list(?:\s+[\w.-]+)?$/i', $text)
+            || (str_starts_with($choice, 'list ') && RegistryIndex::matches(substr($choice, 5)))) {
             return $this->ask->reply($text);
         }
         // Financial amounts can be spoken aloud. Only a direct request may disclose them.
