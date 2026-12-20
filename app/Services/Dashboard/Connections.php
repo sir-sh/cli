@@ -10,6 +10,7 @@ final class Connections
 
     public static function projectClause(string $part): bool
     {
+        $part = preg_replace('/^(?:(?:can|could|would|will) you )?(?:please )?/i', '', trim($part));
         if (preg_match('/^(?:give me |show me |do |perform |ask (?:your|the) team for )?(?:a )?project (?:health check|review)$/', strtolower(trim($part)))) {
             return true;
         }

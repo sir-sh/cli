@@ -231,7 +231,8 @@ it('accepts polite review requests and distinguishes other questions about proje
 it('shares team health requests and rejects ambiguous model-selected project orders', function () {
     $this->local->shouldReceive('answer')->twice()->andReturn(['route' => 'review', 'text' => '']);
     $home = app(Home::class);
-    foreach (['Ask your team for a project health check and check my inbox', 'Check my inbox and ask your team for a project health check'] as $question) {
+    expect($home->render('guard', 'Could you ask your team for a project health check?'))->toContain('data-review=');
+    foreach (['Could you ask your team for a project health check and check my inbox?', 'Check my inbox and could you ask your team for a project health check?', 'Ask your team for a project health check and check my inbox', 'Check my inbox and ask your team for a project health check'] as $question) {
         expect($home->render('guard', $question))->toContain('data-review=', 'SIR_APPLE_MAIL');
     }
     expect($home->render('guard', 'Review my project on Monday'))->not->toContain('data-review=')
