@@ -69,6 +69,8 @@ it('will not fetch private data for write requests or a general discussion', fun
         ->and($connections->lookup('Find mail'))->toBe('')
         ->and($connections->lookup('List GitHub issues about email'))->toBe('')
         ->and($connections->lookup('Check my project for calendar bugs'))->toBe('')
+        ->and($connections->lookup('What are emails?'))->toBe('')
+        ->and($connections->lookup('What are pull requests?'))->toBe('')
         ->and($connections->lookup('What is GitHub?'))->toBe('')
         ->and($connections->lookup("Don't check my inbox"))->toBe('')
         ->and($connections->lookup('Can you draft an email?'))->toBe('')
@@ -126,10 +128,11 @@ it('preserves multiple calendar days and narrows upcoming appointments', functio
     }
     putenv('SIR_APPLE_CALENDAR=1');
     $local = Mockery::mock(LocalAssistant::class);
-    $local->shouldReceive('run')->times(5)->andReturnUsing(fn ($cmd) => json_encode([$cmd[5].' result']));
+    $local->shouldReceive('run')->times(6)->andReturnUsing(fn ($cmd) => json_encode([$cmd[5].' result']));
     $connections = new Connections($local);
     expect($connections->lookup('Check my calendar today and tomorrow'))->toContain('today result', 'tomorrow result')
         ->and($connections->lookup('Check my calendar tomorrow and my calendar today'))->toContain('today result', 'tomorrow result')
+        ->and($connections->lookup('Check my calendar, tomorrow?'))->toContain('tomorrow result')->not->toContain('today result')
         ->and($connections->lookup('When is my next meeting?'))->toContain('later today result');
 });
 

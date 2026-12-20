@@ -22,6 +22,8 @@ final class Connections
 
         // Match the object of each request, never a keyword inside a search or a discussion.
         $request = preg_replace('/^(?:(?:can|could|would|will) you )?(?:please )?/', '', $request);
+        // Bind a spoken date separated by a pause to the preceding noun.
+        $request = preg_replace('/\b(calendar|meetings?|appointments?|agenda),\s*(today|tomorrow)\b/', '$1 $2', $request);
         $verb = '/^(?:check|list|show(?: me)?|read|look (?:at|up)|give me|summari[sz]e|review|what(?:\'s| is| are) (?:on|in)|what are|what|when(?:\'s| is)|do i have|are there|how many) +/';
         $targets = [];
         $lookup = false;
@@ -34,6 +36,10 @@ final class Connections
                 $lookup = false;
 
                 continue;
+            }
+            if (preg_match('/^what(?: are)? /', $part)
+                && ! preg_match('/\b(?:my|our|today|tomorrow|open|unread|new|upcoming|next|i have|are there|this morning)\b/', $part)) {
+                return '';
             }
             $subject = preg_replace($verb, '', $part, 1, $matched);
             $lookup = $lookup || $matched || str_starts_with($subject, '@');
