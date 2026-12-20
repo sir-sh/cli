@@ -91,10 +91,16 @@ final class Home
         }
 
         $external = $this->connections->lookup($text);
-        $review = preg_match('/(?:^|, *| and )(?:(?:can|could|would|will) you (?:please )?)?(?:(?:get|ask) (?:your|the) team to )?(?:review|check|look over|inspect|assess|audit) (?:my |our |the |this )?project(?:$|,| and )|^(?:give me |show me |do |perform )?(?:a )?project (?:health check|review)$/i', $choice)
-            && ! preg_match('/\b(?:don.t|do not|without|avoid|never|draft|write|explain|remind|later|if)\b/i', $text);
-        if ($external === '' && preg_match('/\b(?:tomorrow|later)\b/i', $choice) && preg_match('/\b(?:review|check|look over|inspect|assess|audit) (?:my |our |the |this )?project\b|\bproject review\b/i', $choice) && ! preg_match('/\b(?:write|draft|explain)\b/i', $choice)) {
+        $review = preg_match('/^(?:give me |show me |do |perform )?(?:a )?project (?:health check|review)$/', $choice);
+        foreach (preg_split('/\s*(?:,|\band\b)\s*/', $choice) as $part) {
+            $review = $review || Connections::projectClause($part);
+        }
+        if ($external === '' && preg_match('/^(.+) (?:tomorrow|later)$/', $choice, $deferred)
+            && (Connections::projectClause($deferred[1]) || $deferred[1] === 'project review')) {
             return '<p>Project reviews run immediately. Ask “Review my project” when you’re ready.</p>';
+        }
+        if ($external === '' && preg_match('/\b(?:don.t|do not|without|avoid|never|draft|write|explain|remind|later|if|tomorrow)\b/i', $text)) {
+            $review = false;
         }
         if ($external !== '' || $review) {
             return $external.($review ? $this->operations->report('review')[0] : '');

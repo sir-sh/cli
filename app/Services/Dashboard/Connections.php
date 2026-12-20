@@ -8,6 +8,11 @@ final class Connections
 {
     public function __construct(private LocalAssistant $local) {}
 
+    public static function projectClause(string $part): bool
+    {
+        return (bool) preg_match('/^(?:(?:can|could|would|will) you )?(?:please )?(?:(?:ask|get) (?:the|your) team to )?(?:review|check|inspect|assess|audit|look over) (?:my |this |our |the )?project$/i', trim($part));
+    }
+
     /** Only explicit user lookups can reach an external account. Model output never enters this method. */
     public function lookup(string $request): string
     {
@@ -34,7 +39,7 @@ final class Connections
             if ($part === '') {
                 continue;
             }
-            if (preg_match('/^(?:ask (?:the|your) team to )?(?:review|check|inspect|look over) (?:my|this|our|the) project$/', $part)) {
+            if (self::projectClause($part)) {
                 $lookup = false;
 
                 continue;
