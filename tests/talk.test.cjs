@@ -66,3 +66,14 @@ test('cancellation, visibility and drafts prevent submission',async()=>{
   assert.deepEqual(m.events,['released','released']);
   assert.equal(m.port.onmessage,null);
 });
+
+test('the microphone reports bounded levels without exposing samples', async () => {
+  const m = microphone();
+  const levels = [];
+  m.button.addEventListener('voicelevel', event => levels.push(event.level));
+  m.click();
+  await settle();
+  for (const value of [0, -1750, 32000]) m.port.onmessage({data:new Int16Array(512).fill(value)});
+  m.click();
+  assert.deepEqual(levels, [0, 0.5, 1]);
+});

@@ -10,6 +10,7 @@ function stop(message) {
   session = null;
   if (active) {
     clearTimeout(active.deadline);
+    clearTimeout(active.meter);
     active.upload.abort();
     active.peer.close();
     active.stream?.getTracks().forEach((track) => track.stop());
@@ -28,6 +29,7 @@ function finish(active) {
     return;
   }
 
+  clearTimeout(active.meter);
   active.stream.getTracks().forEach((track) => { track.enabled = false; });
   button.disabled = true;
   button.dataset.phase = 'transcribing';
@@ -42,6 +44,20 @@ function finish(active) {
     active.channel.send(JSON.stringify({ type: 'input_audio_buffer.commit' }));
     active.stream.getTracks().forEach((track) => track.stop());
   }, 250);
+}
+
+// Reuse the outgoing track. Audio levels are optional in WebRTC stats.
+async function measure(active, track) {
+  try {
+    const reports = await active.peer.getStats(track);
+    if (session !== active || !track.enabled) return;
+    reports.forEach(report => {
+      if (report.type !== 'media-source' || !Number.isFinite(report.audioLevel)) return;
+      const level = Math.min(1, report.audioLevel * 8);
+      button.dispatchEvent(Object.assign(new Event('voicelevel'), {level}));
+    });
+    active.meter = setTimeout(() => measure(active, track), 100);
+  } catch { /* Keep the listening indication when stats are unavailable. */ }
 }
 
 async function start() {
@@ -74,6 +90,7 @@ async function start() {
       if (session !== active) return;
       track.enabled = true;
       button.dataset.phase = 'listening';
+      measure(active, track);
       button.textContent = 'Finish voice input';
       button.disabled = false;
       status.textContent = 'Speak a short message, then choose Finish.';

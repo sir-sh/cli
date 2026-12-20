@@ -210,6 +210,7 @@
     const reply = document.createElement('article');
     reply.textContent = 'Checking…';
     thread.append(question, reply);
+    if (spoken) thread.dataset.spoken = 'true';
     thread.setAttribute('aria-busy','true');
     try {
       if (upload) {
@@ -244,6 +245,7 @@
       const context = financial ? 'Displayed local earnings.' : summary(reply).slice(0, 600);
       if (!attached && !reply.querySelector('.handoff')) history.push({user:question.textContent.slice(0, 500), sir:context});
       if (history.length > 5) history.shift();
+      if (spoken) delete thread.dataset.spoken;
       thread.setAttribute('aria-busy','false');
       addSpeaker(reply, spoken);
       busy = submit.disabled = false;

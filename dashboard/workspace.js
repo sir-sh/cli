@@ -49,7 +49,7 @@
         <div class="aura"><canvas aria-hidden="true"></canvas><img alt="" src="portrait.webp"></div>
         <h1 aria-live="polite"></h1>
         <p id="subtitle"></p>
-        <div class="dock">${tool('keyboard','Type a message','keyboard')}${tool('talk','Voice input','mic')}${tool('history','Conversation and shortcuts','chat')}</div>
+        <div class="dock"><span class="voice-light" aria-hidden="true"></span>${tool('keyboard','Type a message','keyboard')}${tool('talk','Voice input','mic')}${tool('history','Conversation and shortcuts','chat')}</div>
         <div id="entry"></div>
       </section>
       <div id="surface"><div id="tiles"></div><div id="reader"></div></div>
@@ -131,6 +131,10 @@
   const presence = window.sirPresence?.($('.aura canvas'), root);
   let speaking = false;
   let openedWidgets = false;
+  const dock = $('.dock');
+  voice.addEventListener('voicelevel', event => {
+    if (voice.dataset.phase === 'listening') dock.style.setProperty('--voice-level', event.level);
+  });
   function displayVoice() {
     const capturing = voice.dataset.capturing === 'true';
     const phase = capturing ? voice.dataset.phase || 'connecting' :
@@ -138,6 +142,10 @@
     const labels = {connecting:'Connecting…', listening:'Listening…', transcribing:'Transcribing…',
       thinking:'Thinking…', speaking:'Speaking…'};
     root.dataset.presence = phase;
+    if (phase !== 'listening') dock.style.removeProperty('--voice-level');
+    if (capturing || (phase === 'thinking' && thread.dataset.spoken === 'true')) {
+      dock.dataset.voiceGlow = phase === 'listening' ? 'listening' : 'processing';
+    } else delete dock.dataset.voiceGlow;
     presence?.set(phase);
     root.classList.toggle('typing', typed && !capturing);
     const title = labels[phase] || (reading ? 'Conversation' :

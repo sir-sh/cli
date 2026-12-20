@@ -61,6 +61,16 @@
         button.dataset.phase = 'listening';
         status.textContent = 'Listening on this device…';
       };
+      recognizer.onspeechstart = () => {
+        if (active !== recognizer) return;
+        recognizer.onstart();
+        button.dispatchEvent(Object.assign(new Event('voicelevel'), {level:0.65}));
+      };
+      recognizer.onspeechend = () => {
+        if (active !== recognizer) return;
+        button.dataset.phase = 'transcribing';
+        status.textContent = 'Transcribing on this device…';
+      };
       recognizer.start();
     } catch {
       if (active === recognizer || !active) stop(unavailable);
