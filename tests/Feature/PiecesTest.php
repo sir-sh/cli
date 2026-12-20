@@ -115,6 +115,15 @@ SH);
     $key = 'integration/'.$provider;
     Piece::install($key, Piece::encode([...$this->codex, 'id' => $provider, 'provider' => $provider]));
     $agent = new LocalAgents;
+    $profiles = [
+        'integration/test-writer' => [...$this->codex, 'id' => 'test-writer', 'provider' => $provider],
+        'integration/test' => [...$this->codex, 'id' => 'test', 'provider' => $provider],
+    ];
+    foreach (['test writer', 'test-writer'] as $name) {
+        expect($agent->proposal("Ask agent $name to check coverage", $profiles))
+            ->toContain('@test-writer ·', '<blockquote>check coverage</blockquote>');
+    }
+    expect($agent->proposal('Ask agent test reader to check coverage', $profiles))->toContain('No matching agent');
     $html = app(Home::class)->render('guard', $prompt.' Explain <test> $(false)');
     expect($html)->toContain('Explain &lt;test&gt;', 'Allow edits in worktree')->not->toContain('<test>');
     preg_match('/data-handoff="([^"]+)"/', $html, $matches);

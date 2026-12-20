@@ -66,8 +66,13 @@ class LocalAgents
     public function proposal(string $text, array $pieces): ?string
     {
         $text = preg_replace('/^(?:(?:can|could|would|will) you )?(?:please )?/i', '', $text);
-        if (preg_match('/^(?:@|ask agent )([a-z][a-z0-9-]{0,39})(?:[,:]?\s+(.+))?$/is', $text, $match)) {
+        if (preg_match('/^@([a-z][a-z0-9-]{0,39})(?:[,:]?\s+(.+))?$/is', $text, $match)) {
             $id = strtolower($match[1]);
+        } elseif (preg_match('/^ask agent ([a-z][a-z0-9 -]{0,39}?)\s+to\s+(.+)$/is', $text, $match)) {
+            $id = preg_replace('/ +/', '-', strtolower($match[1]));
+            if (! isset($pieces['integration/'.$id])) {
+                return '<p>No matching agent profile. Use the exact @name from your installed shortcuts.</p>';
+            }
         } elseif (preg_match('/^(?:at |ask |have |tell |delegate to |use )(open ?code|claude(?: code)?|codex)(?:[,:]?\s+(?:to )?(.+))?$/is', $text, $match)) {
             $id = str_replace(' ', '', strtolower($match[1]));
             $id = $id === 'claudecode' ? 'claude' : $id;
