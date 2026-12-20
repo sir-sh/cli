@@ -67,6 +67,28 @@ it('uses fixed read-only GitHub arguments, escapes titles and delegates project 
     expect($events)->toBe(['GitHub', 'GitHub']);
 });
 
+it('announces only an attempted integration, even if it fails', function () {
+    $activity = [];
+    $connections = new Connections($this->local, function ($name) use (&$activity) {
+        $activity[] = $name;
+    });
+
+    expect($connections->lookup('Check GitHub'))->toContain('SIR_GITHUB_REPO')
+        ->and($connections->lookup('Check my inbox today'))->toContain('across all dates')
+        ->and($connections->lookup('Check my calendar this morning'))->toContain('full day')
+        ->and($connections->lookup('Check open pull requests today'))->toContain('across all dates')
+        ->and($connections->lookup('Check my calendar today and tomorrow'))->toContain('SIR_APPLE_CALENDAR')
+        ->and($activity)->toBe([]);
+
+    if (PHP_OS_FAMILY !== 'Windows') {
+        putenv('SIR_GITHUB_BIN='.PHP_BINARY);
+        putenv('SIR_GITHUB_REPO=sir-sh/cli');
+        $this->local->shouldReceive('run')->once()->andReturn(null);
+        expect($connections->lookup('Check GitHub'))->toContain('couldn’t reach')
+            ->and($activity)->toBe(['GitHub']);
+    }
+});
+
 it('will not fetch private data for write requests or a general discussion', function () {
     $this->local->shouldNotReceive('run');
     $connections = app(Connections::class);
@@ -95,7 +117,12 @@ it('reports Apple account data separately and handles an unavailable integration
     $local = Mockery::mock(LocalAssistant::class);
     $local->shouldReceive('run')->twice()->withArgs(fn ($command) => $command[0] === '/usr/bin/osascript' && $command[5] === (str_contains($command[4], 'Calendar') ? 'tomorrow' : 'today'))
         ->andReturn('["9 AM — planning <meeting>"]', null);
-    expect((new Connections($local))->lookup('Check my meetings tomorrow and unread email'))->toContain('1 calendar entry starting tomorrow', '&lt;meeting&gt;', 'couldn’t read Mail');
+    $activity = [];
+    $connections = new Connections($local, function ($name) use (&$activity) {
+        $activity[] = $name;
+    });
+    expect($connections->lookup('Check my meetings tomorrow and unread email'))->toContain('1 calendar entry starting tomorrow', '&lt;meeting&gt;', 'couldn’t read Mail')
+        ->and($activity)->toBe(['Calendar', 'Mail']);
 });
 
 it('wraps bounded PCM and enables local voice only with explicit configuration', function () {
