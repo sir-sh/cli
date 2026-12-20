@@ -68,11 +68,24 @@ class LocalAgents
         $text = preg_replace('/^(?:(?:can|could|would|will) you )?(?:please )?/i', '', $text);
         if (preg_match('/^@([a-z][a-z0-9-]{0,39})(?:[,:]?\s+(.+))?$/is', $text, $match)) {
             $id = strtolower($match[1]);
-        } elseif (preg_match('/^ask agent ([a-z][a-z0-9 -]{0,39}?)\s+to\s+(.+)$/is', $text, $match)) {
-            $id = preg_replace('/ +/', '-', strtolower($match[1]));
-            if (! isset($pieces['integration/'.$id])) {
-                return '<p>No matching agent profile. Use the exact @name from your installed shortcuts.</p>';
+        } elseif (preg_match('/^ask agent\b(.*)$/is', $text, $request)) {
+            // A profile may itself contain "to". Never guess between two providers.
+            $matches = [];
+            foreach ($pieces as $key => $profile) {
+                if (! str_starts_with($key, 'integration/')) {
+                    continue;
+                }
+                $name = $profile['id'];
+                $pattern = implode('(?:-|\s++)', array_map('preg_quote', explode('-', $name)));
+                if (preg_match('/^\s+'.$pattern.'(?:\s+to\s+|[,:]\s*)(\S.*)$/is', $request[1], $parts)) {
+                    $matches[$name] = $parts[1];
+                }
             }
+            if (count($matches) !== 1) {
+                return '<p>Use the exact @name from your installed shortcuts, followed by the task.</p>';
+            }
+            $id = array_key_first($matches);
+            $match = [2 => $matches[$id]];
         } elseif (preg_match('/^(?:at |ask |have |tell |delegate to |use )(open ?code|claude(?: code)?|codex)(?:[,:]?\s+(?:to )?(.+))?$/is', $text, $match)) {
             $id = str_replace(' ', '', strtolower($match[1]));
             $id = $id === 'claudecode' ? 'claude' : $id;

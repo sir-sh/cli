@@ -123,7 +123,15 @@ SH);
         expect($agent->proposal("Ask agent $name to check coverage", $profiles))
             ->toContain('@test-writer ·', '<blockquote>check coverage</blockquote>');
     }
-    expect($agent->proposal('Ask agent test reader to check coverage', $profiles))->toContain('No matching agent');
+    expect($agent->proposal('Ask agent test reader to check coverage', $profiles))->toContain('exact @name');
+    expect($agent->proposal('Ask agent test-writer, check coverage', $profiles))->toContain('@test-writer ·', '<blockquote>check coverage</blockquote>');
+    expect($agent->proposal('Ask agent test-writer check coverage', $profiles))->toContain('exact @name');
+    $profiles['integration/end-to-end'] = [...$this->codex, 'id' => 'end-to-end', 'provider' => $provider];
+    expect($agent->proposal('Ask agent end to end to check coverage', $profiles))
+        ->toContain('@end-to-end ·', '<blockquote>check coverage</blockquote>');
+    $profiles['integration/end'] = [...$this->codex, 'id' => 'end', 'provider' => $provider === 'codex' ? 'claude' : 'codex'];
+    expect($agent->proposal('Ask agent end to end to check coverage', $profiles))
+        ->toContain('exact @name')->not->toContain('data-handoff');
     $html = app(Home::class)->render('guard', $prompt.' Explain <test> $(false)');
     expect($html)->toContain('Explain &lt;test&gt;', 'Allow edits in worktree')->not->toContain('<test>');
     preg_match('/data-handoff="([^"]+)"/', $html, $matches);
