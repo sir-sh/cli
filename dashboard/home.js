@@ -19,12 +19,17 @@
   activity.setAttribute('aria-atomic', 'true');
   (document.querySelector('#assistant h1') || form).after(activity);
 
-  function showWork(names = [], kind = 'agent') {
+  function addFace(element, owner) {
+    if (element && owner && window.sirTeam?.avatar) element.prepend(window.sirTeam.avatar(owner));
+  }
+
+  function showWork(names = [], kind = 'agent', specialist) {
     const starting = names.length && !activity.childElementCount;
     activity.replaceChildren(...names.map(name => {
       const item = document.createElement('span');
       item.className = 'sir-work ' + kind;
       item.textContent = name[0].toUpperCase() + name.slice(1);
+      if (kind === 'agent') addFace(item, specialist || name);
       return item;
     }));
     if (starting) activity.scrollIntoView({block:'nearest'});
@@ -129,7 +134,11 @@
       form.requestSubmit();
     });
   });
+  document.querySelectorAll('li[data-specialist], strong[data-specialist]').forEach(item => {
+    addFace(item, item.dataset.specialist);
+  });
   document.querySelectorAll('[data-agent]').forEach(button => {
+    addFace(button, button.dataset.agent);
     button.addEventListener('click', () => {
       if (busy || capturing()) return;
       message.value = '@' + button.dataset.agent + ' ' + message.value.replace(/^@[a-z0-9-]+ /i, '');
@@ -140,6 +149,8 @@
     const card = reply.querySelector('[data-handoff]');
     if (!card) return;
     const ticket = card.dataset.handoff;
+    const specialist = card.dataset.specialist;
+    addFace(card.querySelector('strong'), specialist);
     delete card.dataset.handoff;
     card.addEventListener('click', async event => {
       const mode = event.target.dataset.mode;
@@ -152,7 +163,7 @@
       }
       busy = submit.disabled = true;
       thread.setAttribute('aria-busy','true');
-      showWork([card.dataset.provider || 'Local agent']);
+      showWork([card.dataset.provider || 'Local agent'], 'agent', specialist);
       reply.textContent = 'Waiting for the local agent. Keep this page open for up to two minutes.';
       try {
         const body = new URLSearchParams({_csrf:form.elements._csrf.value, ticket, mode});
@@ -164,6 +175,7 @@
         }
         reply.textContent = data.text ? data.label + ' reported back.' :
           data.label + ' returned no report. Check CLI login, permissions and version, or try a shorter task.';
+        addFace(reply, specialist);
         const result = document.createElement('div');
         result.dataset.private = 'true';
         if (data.text) {
@@ -235,6 +247,8 @@
       const status = page.querySelector('#attention-status');
       if (status?.textContent.includes('·')) document.querySelector('#attention-status').textContent = status.textContent;
       reply.replaceChildren(...answer.childNodes);
+      const specialist = reply.querySelector('strong[data-specialist]');
+      addFace(specialist, specialist?.dataset.specialist);
       bindHandoff(reply, spoken);
       const review = reply.querySelector('[data-review]');
       if (review && window.sirTeam) await window.sirTeam.assign(review, showWork);

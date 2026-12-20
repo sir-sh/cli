@@ -280,13 +280,13 @@ it('keeps named specialists scoped and includes the catalog only in the full bri
     $home = app(Home::class);
 
     expect($home->render('guard', 'Morning briefing'))->toContain('1 installed workflows', 'Review recent runs')
-        ->and($home->render('guard', '@operations briefing'))->toContain('Review recent runs')->not->toContain('1 installed workflows')
+        ->and($home->render('guard', '@operations briefing'))->toContain('<strong data-specialist="operations"', 'Review recent runs')->not->toContain('1 installed workflows')
         ->and($home->render('guard', '@operations review my project'))->toContain('Ask Sir for a project review')->not->toContain('data-review=')
         ->and($home->render('guard', '@operations list workflows'))->toContain('Ask @catalog for workflows')
         ->and($home->render('guard', '@operations unknown'))->toContain('Try @operations attention')
         ->and($home->render('guard', 'Needs attention'))->toContain('<h2>Needs attention</h2>')
         ->and($home->render('guard', 'Show routines'))->toContain('<h2>Routines</h2>')
-        ->and($home->render('guard', '@catalog find nightly'))->toContain('preview?name=nightly')
+        ->and($home->render('guard', '@catalog find nightly'))->toContain('<strong data-specialist="catalog"', 'preview?name=nightly')
         ->and($home->render('guard', '@catalog run nightly'))->toContain('Try @catalog find')->not->toContain('Request run')
         ->and($home->render('guard', 'history'))->toContain('href="runs"');
 });

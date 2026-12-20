@@ -453,3 +453,28 @@ body:not(.adaptive) .file-tray small { color:inherit; }
 @media (prefers-reduced-motion:reduce), (forced-colors:active) {
   .sir-action-wave { display:none; }
 }
+
+/* The portrait identifies the specialist. The small orbit signals work in progress. */
+.agent-avatar {
+  display:inline-block; flex:none; width:36px; aspect-ratio:1; vertical-align:middle;
+  margin-right:7px; background:url(agents.webp) no-repeat 0 50% / 1200% 100%;
+  pointer-events:none; filter:drop-shadow(0 3px 6px #0005);
+}
+summary > .agent-avatar { width:32px; }
+summary > .agent-avatar + .agent-avatar { margin-left:-12px; }
+.shortcuts .agent-avatar { width:26px; }
+.sir-work.agent .agent-avatar { width:42px; margin:0; }
+.sir-work.agent:has(> .agent-avatar)::before, .sir-work.agent:has(> .agent-avatar)::after {
+  position:absolute; width:17px; height:17px; left:27px; bottom:0; z-index:1;
+}
+.sir-work.agent:has(> .agent-avatar)::before { background-color:#061c46; }
+@keyframes specialist-hop {
+  0%, 100% { transform:translateY(0) scale(1.05,.95); }
+  45% { transform:translateY(-4px) rotate(5deg); }
+}
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  .sir-work .agent-avatar { animation:specialist-hop .76s ease-in-out 6; transform-origin:bottom; }
+  .sir-work:nth-child(even) .agent-avatar { animation-delay:-.36s; }
+  .shortcuts button:hover .agent-avatar { animation:specialist-hop .56s ease-in-out; }
+}
+@media (forced-colors:active) { .agent-avatar { display:none; } }

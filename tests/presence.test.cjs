@@ -247,7 +247,9 @@ async function askFixture(chunks, streaming = true, checkPending) {
   const thread = {append(_, answer) { reply = answer; }, setAttribute() {}};
   const elements = {'#sir-message':{form, value:'Check GitHub', focus() {}}, '#thread':thread};
   const document = Object.assign(new EventTarget(), {
-    querySelector:id => elements[id], querySelectorAll:() => [],
+    querySelector:id => elements[id],
+    // This fixture deliberately runs without team.js.
+    querySelectorAll:selector => selector.includes('li[data-specialist]') ? [{dataset:{specialist:'catalog'}}] : [],
     createElement() {
       return {
         setAttribute(){}, scrollIntoView(){}, matches:() => false, cloneNode(){return this;},
