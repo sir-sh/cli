@@ -14,8 +14,9 @@ final class Connections
     }
 
     /** Only explicit user lookups can reach an external account. Model output never enters this method. */
-    public function lookup(string $request): string
+    public function lookup(string $request, ?bool &$recognized = null): string
     {
+        $recognized = false;
         $request = strtolower(str_replace('’', "'", rtrim(trim($request), '.?!')));
         if (preg_match('/\b(?:draft|write|explain|how to|don.t|do not|not|without|avoid|never|example|sample|hypothetical)\b/', $request)) {
             return '';
@@ -96,6 +97,7 @@ final class Connections
         if ($clarify !== '') {
             return '<p>'.$clarify.'</p>';
         }
+        $recognized = $targets !== [];
         $html = '';
         foreach ($targets as $name => $option) {
             $html .= match ($name) {

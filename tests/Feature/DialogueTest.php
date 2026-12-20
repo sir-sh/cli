@@ -212,3 +212,10 @@ it('respects spoken negatives and explains deferrals even offline', function () 
         ->and($home->render('guard', 'Don’t review my project'))->not->toContain('data-review=')
         ->and($home->render('guard', 'Review my project later'))->toContain('Project reviews run immediately.');
 });
+
+it('does not drop ambiguous clauses and explains unsupported review dates offline', function () {
+    $this->local->shouldReceive('answer')->times(4)->andReturn(['route' => 'review', 'text' => ''], ['route' => 'review', 'text' => ''], null, null);
+    foreach (['Review my project, actually no', 'Review my project, next Monday', 'Give me a project review later', 'Inspect my project later'] as $question) {
+        expect(app(Home::class)->render('guard', $question))->toContain('Project reviews run immediately.')->not->toContain('data-review=');
+    }
+});

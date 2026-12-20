@@ -90,15 +90,16 @@ final class Home
             return $this->ask->reply($text);
         }
 
-        $external = $this->connections->lookup($text);
+        $external = $this->connections->lookup($text, $recognized);
         $review = preg_match('/^(?:give me |show me |do |perform )?(?:a )?project (?:health check|review)$/', $choice);
-        foreach (preg_split('/\s*(?:,|\band\b)\s*/', $choice) as $part) {
+        $parts = preg_split('/\s*(?:,|\band\b)\s*/', $choice);
+        foreach ($parts as $part) {
             $review = $review || Connections::projectClause($part);
         }
-        // Apply the same guard to explicit and model-selected project reviews.
-        $holdReview = preg_match('/\b(?:don.t|not|without|avoid|never|draft|write|explain|remind|later|if|unless|schedule|wait|stop|cancel|before|after|until|instead|next week)\b/i', str_replace('’', "'", $text))
-            || (str_contains($choice, 'tomorrow') && ! str_contains($external, '@calendar'));
-        if ($holdReview) {
+        // Only a completed connection lookup validates the other clauses.
+        // Never discard a possible correction or condition on a review.
+        $combined = count($parts) > 1;
+        if ($combined && ! $recognized) {
             $review = false;
         }
         if ($external !== '' || $review) {
@@ -122,8 +123,9 @@ final class Home
 
         // Generated text cannot invoke commands, integrations or arbitrary workflows.
         $reply = $this->local->answer($text, $history);
-        if ($holdReview && (($reply['route'] ?? null) === 'review'
-            || ($reply === null && preg_match('/\b(?:review|check) (?:my |the |our |this )?project\b/i', $text)))) {
+        $projectMention = preg_match('/\bproject\b/i', $text);
+        $holdReview = $combined || $projectMention || preg_match('/\b(?:don.t|not|without|avoid|never|draft|write|explain|remind|later|if|unless|schedule|wait|stop|cancel|before|after|until|instead|next|tomorrow)\b/i', str_replace('’', "'", $text));
+        if (($holdReview && ($reply['route'] ?? null) === 'review') || ($reply === null && $projectMention)) {
             return '<p>Project reviews run immediately. Ask “Review my project” when you’re ready.</p>';
         }
         if (preg_match('/^(?:(?:can|could|would) you )?(?:draft|write|explain|remind|how can i|how do i)\b/i', $text) && ($reply['route'] ?? null) !== 'chat') {
