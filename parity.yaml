@@ -41,6 +41,7 @@ structure:
       Dashboard/Home.php: Feature/DialogueTest.php
       Dashboard/Connections.php: Feature/DialogueTest.php
       Dashboard/LocalAssistant.php: Feature/DialogueTest.php
+      Pieces/ImagePreview.php: Feature/PiecesTest.php
       Pieces/LocalAgents.php: Feature/PiecesTest.php
       Pieces/Piece.php: Feature/PiecesTest.php
       Pieces/Publisher.php: Feature/PiecesTest.php
