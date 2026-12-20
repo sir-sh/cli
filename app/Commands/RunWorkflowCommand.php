@@ -8,6 +8,7 @@ use App\Services\Methods\MethodExecutor;
 use App\Services\Methods\MethodRegistry;
 use App\Services\Remote\RemoteExecutionException;
 use App\Services\Remote\RemoteExecutorFactory;
+use App\Services\Tasks\BuiltIn\GitHubQuotaTask;
 use App\Services\Tasks\TaskRegistry;
 use App\Services\Workflows\WorkflowInputs;
 use App\Services\Workflows\WorkflowInspection;
@@ -15,6 +16,7 @@ use App\Services\Workflows\WorkflowLoader;
 use App\Services\Workflows\WorkflowRunner;
 use App\Services\Workflows\WorkflowSummary;
 use LaravelZero\Framework\Commands\Command;
+use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Yaml\Yaml;
 
 class RunWorkflowCommand extends Command
@@ -72,6 +74,13 @@ class RunWorkflowCommand extends Command
                 $remoteConfigPath,
                 $follow
             );
+        }
+
+        // Grant access to the native confirmation dialog only for this direct CLI run.
+        if ($this->input instanceof ArgvInput && ! $dryRun && ! $this->option('non-interactive') && $this->input->isInteractive()
+            && defined('STDIN') && function_exists('stream_isatty') && stream_isatty(STDIN)) {
+            $taskRegistry = clone $taskRegistry;
+            $taskRegistry->register('vault.github-quota', new GitHubQuotaTask(true));
         }
 
         // Create workflow runner with output
