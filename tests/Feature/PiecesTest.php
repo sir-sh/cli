@@ -153,6 +153,8 @@ it('keeps literal handles distinct from spoken aliases and everyday requests', f
     }
     putenv('SIR_CLAUDE_BIN=/missing/sir-test');
     expect($agents->proposal('Tell me my earnings', $pieces))->toBeNull()
+        ->and($agents->proposal('At the end of the day, what did we earn?', $pieces))->toBeNull()
+        ->and($agents->proposal('At Open Code review this folder', $pieces))->toContain('integration/opencode')
         ->and($agents->proposal('Ask the team to review my project', $pieces))->toBeNull()
         ->and($agents->proposal('@open code a sample', $pieces))->toContain('SIR_CLAUDE_BIN')
         ->and($agents->proposal('Ask agent open to code a sample', $pieces))->toContain('SIR_CLAUDE_BIN')
