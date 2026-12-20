@@ -75,8 +75,18 @@ it('binds only the loaded definition in the selected project', function () {
         $plan = ['steps' => [['task' => 'vault.github-quota']], '_meta' => ['path' => $source]];
         $binding = new ReflectionProperty(GitHubQuotaTask::class, 'binding');
         expect($binding->getValue(GitHubQuotaTask::forWorkflow($plan)))->toBe(['file' => 'quota.yml', 'revision' => hash('sha256', $yaml)]);
+        $native = $plan;
+        $native['_meta']['path'] = str_replace('/', DIRECTORY_SEPARATOR, $source);
+        expect($binding->getValue(GitHubQuotaTask::forWorkflow($native)))->toBe(['file' => 'quota.yml', 'revision' => hash('sha256', $yaml)]);
         file_put_contents($source, "steps: []\n");
         expect($binding->getValue(GitHubQuotaTask::forWorkflow($plan)))->toBeNull();
+        if (PHP_OS_FAMILY !== 'Windows') {
+            unlink($source);
+            file_put_contents($root.'/other.yml', $yaml);
+            symlink($root.'/other.yml', $source);
+            clearstatcache(true);
+            expect($binding->getValue(GitHubQuotaTask::forWorkflow($plan)))->toBeNull();
+        }
     } finally {
         chdir($old);
         (new Filesystem)->deleteDirectory($root);

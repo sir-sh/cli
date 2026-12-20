@@ -17,8 +17,13 @@ class GitHubQuotaTask implements TaskInterface
     public static function forWorkflow(array $workflow): self
     {
         $path = $workflow['_meta']['path'] ?? '';
-        if (! is_string($path) || ! preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}\.ya?ml\z/', basename($path))
-            || $path !== getcwd().'/.sir/workflows/'.basename($path) || realpath($path) !== $path || ! is_file($path)) {
+        if (! is_string($path) || ! preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}\.ya?ml\z/', basename($path))) {
+            return new self;
+        }
+        // The workflow loader appends forward slashes even on Windows.
+        $path = str_replace('/', DIRECTORY_SEPARATOR, $path);
+        $expected = implode(DIRECTORY_SEPARATOR, [getcwd(), '.sir', 'workflows', basename($path)]);
+        if ($path !== $expected || realpath($path) !== $expected || is_link($path) || ! is_file($path)) {
             return new self;
         }
         try {
