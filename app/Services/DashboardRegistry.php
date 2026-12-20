@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Services\Dashboard\ProjectWorkflowFiles;
+use App\Services\Pieces\Piece;
 use RuntimeException;
 
 class DashboardRegistry
@@ -21,8 +22,21 @@ class DashboardRegistry
     {
         $catalog = $this->catalog();
         $revision = $catalog['revision'];
-        $html = '<h1>Workflow registry</h1><p>Browse workflows from <a href="'.self::SOURCE.'">sir-sh/workflows</a>. Review the YAML before approving a project install. Installation does not run the workflow.</p>';
+        $html = '<h1>Sir registry</h1><p>Browse workflows from <a href="'.self::SOURCE.'">sir-sh/workflows</a>. Review the YAML before approving a project install. Installation does not run the workflow.</p>';
         $html .= '<p>Registry revision <code>'.$revision.'</code></p>';
+
+        if ($catalog['pieces']) {
+            $html .= '<h2>Integrations and widget presets</h2><p>Installation adds a project manifest. Agent requests require a separate confirmation.</p>';
+            foreach ($catalog['pieces'] as $key => $json) {
+                $piece = Piece::parse($key, $json);
+                $html .= '<article><h3>'.$this->escape($piece['title']).' · v'.$piece['version'].'</h3>'
+                    .'<code>'.$key.'</code><details><summary>Preview manifest</summary><pre>'.$this->escape($json).'</pre></details>'
+                    .'<form method="post" action="registry/install"><input type="hidden" name="_csrf" value="'.$this->escape($csrf).'">'
+                    .'<input type="hidden" name="revision" value="'.$revision.'"><input type="hidden" name="piece" value="'.$key.'">'
+                    .'<input type="hidden" name="digest" value="'.hash('sha256', $json).'"><button type="submit">Install '.$key.'</button></form></article>';
+            }
+            $html .= '<h2>Workflows</h2>';
+        }
 
         foreach ($catalog['workflows'] as $item) {
             $path = $item['path'];
@@ -46,8 +60,33 @@ class DashboardRegistry
         return $html;
     }
 
+    public function downloadPiece(string $key, string $revision): string
+    {
+        if (! $this->matches('/\A[0-9a-f]{40}\z/', $revision)) {
+            throw new RuntimeException('Specify the full reviewed registry commit.');
+        }
+
+        return $this->fetch(self::RAW.$revision.'/pieces/'.Piece::key($key).'.json', Piece::LIMIT);
+    }
+
     public function install(array $input): void
     {
+        if (array_key_exists('piece', $input)) {
+            $key = is_string($input['piece']) ? Piece::key($input['piece']) : throw new RuntimeException('Invalid piece.');
+            $catalog = $this->catalog();
+            $json = $catalog['pieces'][$key] ?? null;
+            if ($json === null || $catalog['revision'] !== ($input['revision'] ?? null)
+                || hash('sha256', $json) !== ($input['digest'] ?? null)) {
+                throw new RuntimeException('Piece changed. Reload the registry and review it again.');
+            }
+            $download = $this->downloadPiece($key, $catalog['revision']);
+            if ($download !== $json) {
+                throw new RuntimeException('Piece download did not match the reviewed manifest.');
+            }
+            Piece::install($key, $download);
+
+            return;
+        }
         $revision = $input['revision'] ?? null;
         $path = $input['path'] ?? null;
         $digest = $input['digest'] ?? null;
@@ -74,7 +113,7 @@ class DashboardRegistry
         $files->save($filename, $yaml);
     }
 
-    private function catalog(): array
+    public function catalog(): array
     {
         $catalog = json_decode($this->fetch(self::CATALOG, self::CATALOG_LIMIT), true, 32);
         if (! is_array($catalog) || ($catalog['source'] ?? null) !== self::SOURCE
@@ -95,7 +134,25 @@ class DashboardRegistry
             $items[$item['path']] = $item;
         }
 
-        return ['revision' => $catalog['revision'], 'workflows' => $items];
+        $pieces = [];
+        $entries = $catalog['pieces'] ?? [];
+        if (! is_array($entries) || ! array_is_list($entries)) {
+            throw new RuntimeException('Invalid registry pieces.');
+        }
+        foreach ($entries as $entry) {
+            if (! $this->matches('~\Apieces/(integration|widget)/[a-z0-9-]+\.json\z~', $entry['path'] ?? null)
+                || ! is_string($entry['manifest'] ?? null)) {
+                throw new RuntimeException('Invalid registry piece.');
+            }
+            $key = substr($entry['path'], 7, -5);
+            if (isset($pieces[$key])) {
+                throw new RuntimeException('Duplicate registry piece.');
+            }
+            Piece::parse($key, $entry['manifest']);
+            $pieces[$key] = $entry['manifest'];
+        }
+
+        return ['revision' => $catalog['revision'], 'workflows' => $items, 'pieces' => $pieces];
     }
 
     private function validPath(mixed $path): bool

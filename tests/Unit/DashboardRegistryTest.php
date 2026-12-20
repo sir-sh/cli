@@ -133,3 +133,16 @@ it('rejects pinned YAML with unsupported workflow steps or input definitions', f
     "steps:\n  - run: invalid\n",
     "steps:\n  - shell: echo test\ninputs:\n  name: invalid\n",
 ]);
+
+it('rechecks the reviewed piece against the pinned raw manifest before installation', function () {
+    $json = '{"schema":1,"kind":"widget","id":"pulse","title":"Pulse","version":1,"items":["clock"]}';
+    $path = 'pieces/widget/pulse.json';
+    $this->catalog['pieces'] = [['path' => $path, 'manifest' => $json]];
+    $form = ['revision' => $this->revision, 'digest' => hash('sha256', $json), 'piece' => 'widget/pulse'];
+    $registry = registryFixture($this->catalog, $json);
+    expect($registry->render('guard'))->toContain('Install widget/pulse', 'Preview manifest', $form['digest'])
+        ->and(fn () => registryFixture($this->catalog, $json.' ')->install($form))->toThrow(RuntimeException::class);
+    $registry->install($form);
+    expect(file_get_contents('.sir/pieces/widget.pulse.json'))->toBe($json)
+        ->and(end($registry->requests))->toBe('https://raw.githubusercontent.com/sir-sh/workflows/'.$this->revision.'/'.$path);
+});

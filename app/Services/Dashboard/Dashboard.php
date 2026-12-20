@@ -288,7 +288,7 @@ CSS;
 
         header('Location: '.$prefix.'/registry', true, 303);
 
-        return '<p>Workflow installed.</p>';
+        return isset($form['piece']) ? '<p>Piece installed.</p>' : '<p>Workflow installed.</p>';
     }
 
     private function resolve(mixed $name): array

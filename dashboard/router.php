@@ -4,6 +4,7 @@ use App\Services\Dashboard\Dashboard;
 use App\Services\Dashboard\DashboardWidgets;
 use App\Services\Dashboard\LocalAssistant;
 use App\Services\Dashboard\VoiceSession;
+use App\Services\Pieces\LocalAgents;
 use Illuminate\Contracts\Console\Kernel;
 
 $address = getenv('SIR_DASHBOARD_ADDRESS');
@@ -96,6 +97,20 @@ if ($method === 'GET' && $route === '/specialist.js') {
 if ($method === 'GET' && $route === '/widgets') {
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode(app(DashboardWidgets::class)->snapshot(), JSON_THROW_ON_ERROR);
+
+    return;
+}
+
+if ($method === 'POST' && $route === '/delegate') {
+    header('Content-Type: application/json; charset=utf-8');
+    try {
+        $agent = app(LocalAgents::class);
+        $response = $agent->delegate($_POST['ticket'] ?? null, $_POST['mode'] ?? null);
+    } catch (RuntimeException $error) {
+        http_response_code(400);
+        $response = ['error' => $error->getMessage()];
+    }
+    echo json_encode($response, JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
 
     return;
 }

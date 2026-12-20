@@ -123,6 +123,85 @@ forward and keeping the figures current. Use a dedicated totals file, never a
 credential file. The same local session can read these figures even if the
 widget is hidden. Missing or invalid exports appear as unavailable.
 
+#### Registry pieces and local coding agents
+
+The project registry supports declarative JSON pieces alongside workflow YAML.
+Run these commands at the root of a trusted Git project.
+
+```sh
+sir piece browse
+sir piece install integration/codex
+sir piece install integration/claude
+sir piece install integration/opencode
+sir piece install widget/project-pulse
+sir piece list
+sir start
+```
+
+Open Home or reload it after installation. Try `@codex explain the test suite`,
+“Ask Claude Code to add a test for this component” or “Ask OpenCode to review
+the release checklist”. You can also use an installed agent shortcut in chat.
+**Add widget** lists installed presets as new dashboards. Choose a preset,
+review the tile list and name it. A preset shares only built-in tile IDs.
+
+Each coding request previews its task, agent profile, provider and Git HEAD.
+Choose **Ask for review**, **Allow edits in worktree**, or **Cancel**.
+The preview expires after ten minutes and can be used once. Any change to
+HEAD, installed profile or resolved CLI path requires a fresh request.
+Sir delegates to one signed-in local CLI at a time. Wait on this page while
+it runs. The dashboard server waits synchronously for up to 120 seconds of
+agent execution. Navigation does not cancel a confirmed request.
+
+- Only the current task and the profile focus are passed as instructions.
+  Replies are displayed as text, excluded from model context and never read
+  aloud automatically. The CLI may access committed code and send it to a
+  remote provider, incur charges or store its own session data. Do not send secrets.
+- Sir creates a separate detached Git worktree from the reviewed commit.
+  Uncommitted files are excluded. Review uses Codex read-only, Claude file
+  readers or OpenCode Plan. Edit uses Codex workspace-write, Claude file
+  editing or OpenCode Build. A worktree shares Git metadata and is **not a
+  security sandbox**. Only use trusted projects, CLI settings and providers.
+  Keep provider approvals enabled. Sir does not auto-approve external actions.
+- Clean worktrees are removed. A retained tree's path appears with the reply.
+  Use `git -C PATH status`, `git -C PATH diff` and inspect new files. Keep
+  changes on a branch there before integrating them yourself. Use
+  `git worktree list` to locate interrupted jobs and `git worktree remove PATH`
+  for a clean tree. Small private run directories prevent repeat submission.
+- Requires Git and a POSIX host. Sign in separately using each CLI. Sir checks
+  standard Homebrew and system directories plus the bundled macOS Codex CLI.
+  For other locations set `SIR_CODEX_BIN`, `SIR_CLAUDE_BIN`, or
+  `SIR_OPENCODE_BIN` to trusted absolute executable paths before starting Sir.
+  Use recent versions supporting the flags in `LocalAgents.php`. OpenCode
+  requires v2. Sir does not install CLIs, copy credentials, or pass shell API
+  keys to them.
+
+To build and share a profile or preset:
+
+```sh
+sir piece build integration/test-writer --provider=codex --focus=tests --title="Test writer" > test-writer.json
+sir piece build widget/my-day --items=clock,attention,requests --title="My day" > my-day.json
+sir piece install integration/test-writer --file=test-writer.json
+sir piece submit integration/test-writer
+sir piece remove integration/test-writer
+```
+
+`submit` requires interactive review. Check public IDs and titles for private
+data. It uploads only validated JSON to a new GitHub branch and opens a PR to
+[sir-sh/workflows](https://github.com/sir-sh/workflows). Use GitHub CLI with
+write access or specify an existing fork via `--fork=YOUR-GITHUB-LOGIN`.
+Use `--file=my-day.json` to submit a local file instead of the installed copy.
+Increment `--version-number` when publishing a replacement. Removal and
+installation require separate confirmation to upgrade a project.
+
+Project pieces live in `.sir/pieces`. Install will not overwrite a file.
+The dashboard and CLI recheck the catalog digest and download the exact
+reviewed bytes from the pinned registry commit. To try a pending PR before
+the catalog refresh, use `sir piece install integration/codex --revision=FULL_SHA`
+and review the JSON interactively. Schema 1 supports fixed provider adapters,
+focus presets (general, docs, tests) and built-in widgets. A package cannot add
+a shell command, executable, permission, custom script or arbitrary endpoint.
+
+
 #### Chat and dictation
 
 Home opens a local conversation. Try `Morning briefing`, `@operations attention`,

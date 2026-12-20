@@ -1,0 +1,203 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Pieces;
+
+use RuntimeException;
+use Symfony\Component\Process\Process;
+
+/** Explicit handoffs only. Manifests select capabilities, never commands. */
+class LocalAgents
+{
+    private const LABELS = ['codex' => 'Codex', 'claude' => 'Claude Code', 'opencode' => 'OpenCode'];
+
+    private const FOCUS = ['general' => 'General coding', 'tests' => 'Test coverage', 'docs' => 'Documentation'];
+
+    public function binary(string $provider): ?string
+    {
+        $configured = getenv('SIR_'.strtoupper($provider).'_BIN');
+        $paths = $configured ? [$configured] : ['/opt/homebrew/bin/'.$provider, '/usr/local/bin/'.$provider, '/usr/bin/'.$provider];
+        if (! $configured && $provider === 'codex') {
+            $paths[] = '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex';
+        }
+        foreach ($paths as $path) {
+            if (str_starts_with($path, '/') && is_file($path) && is_executable($path)) {
+                return realpath($path) ?: null;
+            }
+        }
+
+        return null;
+    }
+
+    private function env(): array
+    {
+        $env = array_fill_keys(array_keys(getenv() + $_ENV), false);
+        foreach (['HOME', 'USER', 'TMPDIR', 'LOGNAME', 'LANG'] as $name) {
+            $env[$name] = getenv($name);
+        }
+        $env['PATH'] = '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin';
+        $env['GIT_TERMINAL_PROMPT'] = '0';
+        $env['NO_COLOR'] = '1';
+
+        return $env;
+    }
+
+    private function git(array $args): ?string
+    {
+        $git = new Process(['git', '-c', 'core.hooksPath=/dev/null', ...$args], getcwd(), $this->env(), null, 25);
+        try {
+            return $git->run() === 0 ? trim($git->getOutput()) : null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private function head(): string
+    {
+        if ($this->git(['rev-parse', '--show-toplevel']) !== getcwd()
+            || ! preg_match('/\A[0-9a-f]{40,64}\z/', $head = $this->git(['rev-parse', '--verify', 'HEAD']) ?? '')) {
+            throw new RuntimeException('Start Sir at the root of a Git repository with a commit to delegate code tasks.');
+        }
+
+        return $head;
+    }
+
+    public function proposal(string $text, array $pieces): ?string
+    {
+        $text = preg_replace('/^(?:(?:can|could|would|will) you )?(?:please )?/i', '', $text);
+        if (! preg_match('/^(?:@|at |ask |have |tell |delegate to |use )(open code|[a-z][a-z0-9-]{0,39})(?:[,:]?\s+(?:to )?(.+))?$/is', $text, $match)) {
+            return null;
+        }
+        $id = str_replace(' ', '', strtolower($match[1]));
+        $piece = $pieces['integration/'.$id] ?? null;
+        if (! $piece) {
+            return isset(self::LABELS[$id]) ? '<p>Install integration/'.$id.' from the <a href="registry">registry</a> to ask '.self::LABELS[$id].'.</p>' : null;
+        }
+        $task = trim($match[2] ?? '');
+        if ($id === 'claude') {
+            $task = preg_replace('/^code (?:to )?/i', '', $task);
+        }
+        if ($task === '') {
+            return '<p>Try @'.$id.' explain the test suite.</p>';
+        }
+        $provider = $piece['provider'];
+        $bin = $this->binary($provider);
+        if (! $bin) {
+            return '<p>Install '.self::LABELS[$provider].' locally or set SIR_'.strtoupper($provider).'_BIN before starting Sir.</p>';
+        }
+        try {
+            $head = $this->head();
+        } catch (RuntimeException $error) {
+            return '<p>'.$error->getMessage().'</p>';
+        }
+        $label = self::LABELS[$provider];
+        $ticket = ['id' => $id, 'task' => $task, 'head' => $head, 'profile' => hash('sha256', Piece::encode($piece).$bin),
+            'until' => time() + 600, 'nonce' => bin2hex(random_bytes(12))];
+        $payload = base64_encode(json_encode($ticket, JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR));
+        $signature = hash_hmac('sha256', 'agent:'.$payload, (string) getenv('SIR_DASHBOARD_KEY'));
+
+        return '<section class="handoff" data-handoff="'.$payload.'.'.$signature.'"><p>Shall I ask '.$label.'?</p>'
+            .'<div data-private><strong>@'.$id.' · '.self::FOCUS[$piece['focus']].'</strong>'
+            .'<blockquote>'.htmlspecialchars($task, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'</blockquote>'
+            .'<p>Separate Git worktree at <code>'.substr($head, 0, 10).'</code>. Uncommitted files are excluded.</p>'
+            .'<p class="note">Only delegate trusted projects. The local CLI may send this task and committed code to its provider, use paid credits and run tools under its own permissions. Sir will not merge changes.</p>'
+            .'<button type="button" data-mode="review">Ask for review</button> <button type="button" data-mode="edit">Allow edits in worktree</button> <button type="button" data-mode="cancel">Cancel</button></div></section>';
+    }
+
+    public function delegate(mixed $token, mixed $mode): array
+    {
+        $secret = getenv('SIR_DASHBOARD_KEY');
+        if (! $secret || ! is_string($token) || ! in_array($mode, ['review', 'edit'], true) || strlen($token) > 12000) {
+            throw new RuntimeException('Invalid agent confirmation.');
+        }
+        [$payload,$signature] = array_pad(explode('.', $token, 2), 2, '');
+        if (! hash_equals(hash_hmac('sha256', 'agent:'.$payload, $secret), $signature)) {
+            throw new RuntimeException('Please request a new agent preview.');
+        }
+        $ticket = json_decode((string) base64_decode($payload, true), true);
+        $piece = Piece::installed()['integration/'.$ticket['id']] ?? null;
+        if (! $piece || time() > $ticket['until'] || ! ($bin = $this->binary($piece['provider']))
+            || $ticket['profile'] !== hash('sha256', Piece::encode($piece).$bin) || $this->head() !== $ticket['head']) {
+            throw new RuntimeException('The project, agent or preview changed. Ask again to review it.');
+        }
+        $dir = getenv('HOME');
+        if (! $dir || ! str_starts_with($dir, '/') || ! is_dir($dir)) {
+            throw new RuntimeException('A local home directory is required.');
+        }
+        foreach (['.sir', 'agent-runs'] as $part) {
+            $dir .= '/'.$part;
+            if (is_link($dir) || (! is_dir($dir) && ! @mkdir($dir, 0700) && ! is_dir($dir)) || is_link($dir)) {
+                throw new RuntimeException('Could not open the local agent directory.');
+            }
+        }
+        $run = $dir.'/'.$ticket['nonce'];
+        if (! @mkdir($run, 0700)) {
+            throw new RuntimeException('This handoff is already used or unavailable. Ask again for a new one.');
+        }
+        $tree = $run.'/project';
+        if ($this->git(['worktree', 'add', '--detach', $tree, $ticket['head']]) === null) {
+            throw new RuntimeException('Could not prepare a Git worktree. Check local Git access.');
+        }
+        $result = $this->invoke($bin, $piece, $mode, $tree, $ticket['task']);
+        // Never force removal, even on failure. Preserve edits and unexpected commits.
+        $clean = $this->git(['-C', $tree, 'rev-parse', 'HEAD']) === $ticket['head']
+            && $this->git(['-C', $tree, 'status', '--porcelain', '--ignored']) === '';
+        $kept = ! $clean || $this->git(['worktree', 'remove', $tree]) === null;
+
+        return ['label' => self::LABELS[$piece['provider']], 'text' => $result,
+            'worktree' => $kept ? $tree : null];
+    }
+
+    protected function invoke(string $bin, array $piece, string $mode, string $tree, string $task): ?string
+    {
+        $edit = $mode === 'edit';
+        $input = 'You are a delegated coding specialist. Focus: '.self::FOCUS[$piece['focus']].'. '
+            .($edit ? 'Implement the requested changes in this worktree only. Leave edits uncommitted. ' : 'Review only. Do not edit any files. ')
+            .'Do not publish, push, access credentials or contact anyone. Give a concise final report. Task: '.$task;
+        $argv = match ($piece['provider']) {
+            'codex' => [$bin, 'exec', '--ignore-user-config', '--no-subagents', '--ephemeral', '--color', 'never', '--sandbox', $edit ? 'workspace-write' : 'read-only', '-'],
+            'claude' => [$bin, '-p', '--restricted', '--safe-mode', '--strict-mcp-config', '--no-session-persistence', '--permission-prompts', 'none', '--permission-mode', $edit ? 'acceptEdits' : 'dontAsk', '--tools', $edit ? 'Read,Glob,Grep,Edit,Write' : 'Read,Glob,Grep', '--output-format', 'json'],
+            'opencode' => [$bin, 'run', '--standalone', '--agent', $edit ? 'build' : 'plan', '--format', 'json'],
+        };
+        $process = new Process($argv, $tree, $this->env(), $input."\n", 120);
+        $response = '';
+        try {
+            $process->start();
+            foreach ($process as $type => $bytes) {
+                if ($type === Process::OUT) {
+                    $response .= $bytes;
+                    if (strlen($response) > 1048576) {
+                        $process->stop();
+
+                        return null;
+                    }
+                }
+            }
+            if (! $process->isSuccessful()) {
+                return null;
+            }
+        } catch (\Throwable) {
+            return null;
+        }
+        if ($piece['provider'] === 'claude') {
+            $json = json_decode($response, true);
+            $response = empty($json['is_error']) && is_string($json['result'] ?? null) ? $json['result'] : '';
+        } elseif ($piece['provider'] === 'opencode') {
+            $texts = [];
+            foreach (explode("\n", $response) as $line) {
+                $event = json_decode($line, true);
+                if (($event['type'] ?? '') === 'error') {
+                    return null;
+                }
+                if (($event['type'] ?? '') === 'text' && is_string($event['part']['text'] ?? null)) {
+                    $texts[] = $event['part']['text'];
+                }
+            }
+            $response = implode("\n", $texts);
+        }
+        $response = trim($response);
+
+        return $response === '' ? null : mb_strcut($response, 0, 16000, 'UTF-8');
+    }
+}

@@ -2,19 +2,32 @@
 
 namespace App\Services\Dashboard;
 
+use App\Services\Pieces\LocalAgents;
+use App\Services\Pieces\Piece;
+
 final class Home
 {
-    public function __construct(private Operations $operations, private Catalog $catalog, private AskSir $ask, private LocalAssistant $local, private Connections $connections) {}
+    public function __construct(private Operations $operations, private Catalog $catalog, private AskSir $ask, private LocalAssistant $local, private Connections $connections, private LocalAgents $agents) {}
 
     public function render(string $csrf, mixed $message = null, mixed $history = null): string
     {
+        $pieces = Piece::installed();
+        $presets = [];
+        $buttons = '';
+        foreach ($pieces as $piece) {
+            if ($piece['kind'] === 'widget') {
+                $presets[] = $piece;
+            } else {
+                $buttons .= '<button data-agent="'.$piece['id'].'" title="Ask '.$piece['provider'].' · '.$piece['focus'].'">@'.$piece['id'].'</button>';
+            }
+        }
         $count = $message === null ? $this->operations->count() : null;
-        $reply = $message === null ? '' : $this->route($message, $count, $history);
+        $reply = $message === null ? '' : $this->route($message, $count, $history, $pieces);
         $badge = $count === null ? '' : ' · '.$count;
 
         $project = hash('sha256', getcwd() ?: '');
 
-        return '<section class="intro" data-workspace="'.$project.'"><img src="sir.webp" alt="" width="168" height="168"><div>'
+        return '<section class="intro" data-workspace="'.$project.'" data-presets="'.htmlspecialchars(json_encode($presets), ENT_QUOTES, 'UTF-8').'" ><img src="sir.webp" alt="" width="168" height="168"><div>'
             .'<small>PERSONAL ASSISTANT &nbsp; / &nbsp; LOCAL</small><h1>How can I help?</h1>'
             .'<p>Ask for a briefing, find a workflow or check a run.</p></div></section>'
             .'<div id="thread" role="log" aria-label="Conversation"><article id="answer">'.$reply.'</article></div>'
@@ -26,8 +39,8 @@ final class Home
             .'<button data-prompt="Show routines">Routines</button>'
             .'<button data-prompt="Check GitHub pull requests">Pull requests</button>'
             .'<button data-prompt="Check my calendar today">Calendar</button>'
-            .'<button data-prompt="Check my inbox">Unread mail</button></div>'
-            .'<p class="note">Messages stay on this page until you leave. Never enter secrets.</p></section>'
+            .'<button data-prompt="Check my inbox">Unread mail</button>'.$buttons.'</div>'
+            .'<p class="note">Agent handoffs require confirmation and can use cloud models. Never enter secrets.</p></section>'
             .'<details><summary>Local specialists</summary><p>These are deterministic handlers. Ask one directly with its @name.</p>'
             .'<ul><li><code>@catalog find release</code> · installed workflows and registry review</li>'
             .'<li><code>@operations attention</code> · recent requests and recurring checks</li>'
@@ -35,7 +48,7 @@ final class Home
             .'<script defer src="team.js"></script><script defer src="layout.js"></script><script defer src="widgets.js"></script><script defer src="presence.js"></script><script defer src="workspace.js"></script><script defer src="home.js"></script>';
     }
 
-    private function route(mixed $message, ?int &$count, mixed $history): string
+    private function route(mixed $message, ?int &$count, mixed $history, array $pieces): string
     {
         if (! is_string($message) || strlen($message) > 1000) {
             return '<p>Enter a message of up to 1000 bytes.</p>';
@@ -48,6 +61,9 @@ final class Home
 
             return preg_match('/^(find|list)(?:\s+(.*))?$/i', $query, $matches)
                 ? $this->catalog->find($matches[2] ?? '') : '<p>Try @catalog find release or @catalog list.</p>';
+        }
+        if (! str_starts_with($choice, '@operations ') && ($proposal = $this->agents->proposal($text, $pieces)) !== null) {
+            return $proposal;
         }
         $operations = str_starts_with($choice, '@operations ');
         if ($operations) {
