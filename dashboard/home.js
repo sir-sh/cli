@@ -7,6 +7,13 @@
   const microphone = document.querySelector('#sir-voice');
   const capturing = () => microphone?.dataset.capturing === 'true';
   let busy = false;
+  let activeLine;
+
+  function stopPlayback() {
+    if (!activeLine) return;
+    activeLine.onend();
+    speech.cancel();
+  }
 
   function addSpeaker(answer) {
     if (!speech || !answer.textContent.trim()) return;
@@ -23,35 +30,39 @@
         return;
       }
       const stop = play.textContent === 'Stop speaking';
-      speech.cancel();
-      for (const previous of thread.querySelectorAll('.speaking')) {
-        previous.textContent = 'Read aloud';
-        previous.classList.remove('speaking');
-      }
+      stopPlayback();
       if (stop) return;
       play.hidden = true;
       const text = answer.innerText;
       play.hidden = false;
       const line = new SpeechSynthesisUtterance(text);
       line.voice = voice;
+      activeLine = line;
+      line.onstart = () => {
+        if (activeLine === line) window.sirWorkspace?.playback(true);
+      };
+      line.onboundary = () => {
+        if (activeLine === line) window.sirWorkspace?.word();
+      };
       line.onend = line.onerror = () => {
+        if (activeLine !== line) return;
+        activeLine = null;
+        window.sirWorkspace?.playback(false);
         play.textContent = 'Read aloud';
         play.classList.remove('speaking');
       };
       play.textContent = 'Stop speaking';
       play.classList.add('speaking');
-      speech.speak(line);
+      try { speech.speak(line); } catch { line.onerror(); }
     });
     answer.append(play);
   }
 
-  window.addEventListener('pagehide', () => speech?.cancel());
+  window.addEventListener('pagehide', stopPlayback);
   microphone?.addEventListener('capturechange', () => {
-    if (capturing()) speech?.cancel();
+    if (capturing()) stopPlayback();
     for (const play of thread.querySelectorAll('[data-playback]')) {
       play.disabled = capturing();
-      play.classList.remove('speaking');
-      play.textContent = 'Read aloud';
     }
   });
   addSpeaker(document.querySelector('#answer'));

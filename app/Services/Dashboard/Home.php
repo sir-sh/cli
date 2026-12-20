@@ -28,7 +28,7 @@ final class Home
             .'<details><summary>Local specialists</summary><p>These are deterministic handlers. Ask one directly with its @name.</p>'
             .'<ul><li><code>@catalog find release</code> · installed workflows and registry review</li>'
             .'<li><code>@operations attention</code> · recent requests and recurring checks</li></ul></details>'
-            .'<script defer src="team.js"></script><script defer src="layout.js"></script><script defer src="widgets.js"></script><script defer src="workspace.js"></script><script defer src="home.js"></script>';
+            .'<script defer src="team.js"></script><script defer src="layout.js"></script><script defer src="widgets.js"></script><script defer src="presence.js"></script><script defer src="workspace.js"></script><script defer src="home.js"></script>';
     }
 
     private function route(mixed $message, ?int &$count): string

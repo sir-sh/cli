@@ -12,6 +12,7 @@
     active = null;
     clearTimeout(timer);
     try { current?.abort(); } catch {}
+    delete button.dataset.phase;
     delete button.dataset.capturing;
     button.dispatchEvent(new Event('capturechange'));
     button.textContent = 'Dictate on device';
@@ -55,7 +56,11 @@
       };
       recognizer.onerror = () => { if (active === recognizer) stop(unavailable); };
       recognizer.onend = () => { if (active === recognizer) stop('No transcript received.'); };
-      status.textContent = 'Listening on this device…';
+      recognizer.onstart = () => {
+        if (active !== recognizer) return;
+        button.dataset.phase = 'listening';
+        status.textContent = 'Listening on this device…';
+      };
       recognizer.start();
     } catch {
       if (active === recognizer || !active) stop(unavailable);

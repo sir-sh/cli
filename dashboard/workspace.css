@@ -64,8 +64,19 @@ html body.adaptive {
 .aura { background: radial-gradient(ellipse closest-side,#09225380,transparent),#020716; isolation:isolate; width: 100%; height: min(57vh,50vw); position: relative; flex-shrink: 1; min-height: 78px }
 .aura img { position:relative; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: screen; mask-image: linear-gradient(black 80%,transparent); display: block }
 .aura canvas {
-  width: 100%; height: 55%; position: absolute; top: 20%; left: 0; z-index: 0;
-  mask-image: linear-gradient(90deg,transparent,#000 15%,#000 29%, transparent 42%,transparent 58%,#000 71%,#000 85%,transparent);
+  width: 100%; height: 100%; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  mask-image: linear-gradient(90deg,transparent,#000 11%,#000 89%,transparent);
+  mix-blend-mode: screen;
+}
+#workspace[data-presence=listening] h1 { color: #a4efff }
+#workspace[data-presence=thinking] h1 { color: #c8c0ff }
+#workspace[data-presence=speaking] h1 { color: #9fffea }
+#workspace[data-presence=listening] .aura img { filter: brightness(1.13) saturate(1.22) }
+#workspace[data-presence=thinking] .aura img { filter: hue-rotate(26deg) }
+#workspace[data-presence=speaking] .aura img { filter: hue-rotate(-19deg) brightness(1.14) }
+@media (prefers-reduced-motion:no-preference) {
+  .aura img { transition:filter .32s ease-out }
+  #assistant h1 { transition:color .25s ease-out }
 }
 #assistant h1 { font: 500 clamp(29px,3vw,48px)/1.14 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; letter-spacing:-.032em; margin: -2vh 0 0; z-index: 1; max-width: 95% }
 #subtitle { font-size: clamp(16px,1.5vw,24px); color: #d8e2fa; margin: 14px 0 0; max-width: 90%; overflow: auto; max-height: 3em }
@@ -236,7 +247,7 @@ html body.adaptive {
 @media (prefers-reduced-motion:no-preference) {
   #assistant { transition: left .65s cubic-bezier(.2,.8,.2,1), top .65s, width .65s cubic-bezier(.2,.8,.2,1), height .6s }
   .aura { transition:height .6s, width .6s }
-  .listening #talk { animation:listen 1.15s ease-in-out infinite alternate }
+  [data-presence=listening] #talk { animation:listen 1.15s ease-in-out infinite alternate }
   .trace { stroke-dasharray:1; animation:draw .95s ease-out }
   #options[open] { animation:appear .18s ease-out }
   .adaptive button { transition:background-color .2s,box-shadow .3s }

@@ -145,7 +145,12 @@ Without a provider key, or with `SIR_LOCAL_VOICE_ONLY=1` set before startup,
 [on-device speech support](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/processLocally)
 when US English is already available. If unsupported or permission is
 denied, type instead. Dictation never submits a message automatically.
-Run the simulated microphone tests with `node --test tests/local-voice.test.cjs`.
+Sir draws light inward while listening, traces orbits while waiting for a
+reply, and sends pulses outward during **Read aloud**. Word events from the
+local voice drive the pulses when available. The animation never samples audio.
+Enable reduced motion in your system settings for still indicators and labels.
+
+Run the simulated voice tests with `node --test tests/local-voice.test.cjs tests/presence.test.cjs`.
 
 For optional OpenAI Realtime voice input, set `SIR_OPENAI_API_KEY` only in the
 environment that launches `sir start`. Start voice input from Ask Sir, grant

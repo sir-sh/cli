@@ -128,18 +128,28 @@
     ['start','overview','money'].forEach((id, i) => $('#'+id).setAttribute('aria-pressed', i === active));
   }
 
+  const presence = window.sirPresence?.($('.aura canvas'), root);
+  let speaking = false;
   function displayVoice() {
-    const listening = voice.dataset.capturing === 'true';
-    root.classList.toggle('listening', listening);
-    root.classList.toggle('typing', typed && !listening);
-    head.textContent = listening ? 'Listening…' : reading ? 'Conversation' :
-      !visible().length ? 'How can I help?' : temporary ? 'Your widgets' : current().name;
-    subtitle.textContent = listening ? 'Speak your request' : caption || (reading ? 'Ask a follow-up or choose a shortcut.' :
+    const capturing = voice.dataset.capturing === 'true';
+    const phase = capturing ? voice.dataset.phase || 'connecting' :
+      speaking ? 'speaking' : thread.getAttribute('aria-busy') === 'true' ? 'thinking' : 'idle';
+    const labels = {connecting:'Connecting…', listening:'Listening…', transcribing:'Transcribing…',
+      thinking:'Thinking…', speaking:'Speaking…'};
+    root.dataset.presence = phase;
+    presence?.set(phase);
+    root.classList.toggle('typing', typed && !capturing);
+    const title = labels[phase] || (reading ? 'Conversation' :
+      !visible().length ? 'How can I help?' : temporary ? 'Your widgets' : current().name);
+    if (head.textContent !== title) head.textContent = title;
+    const hints = {connecting:'Preparing voice input', listening:'Speak your request',
+      transcribing:'Preparing your transcript', thinking:'Waiting for a reply', speaking:'Reading aloud'};
+    subtitle.textContent = hints[phase] || caption || (reading ? 'Ask a follow-up or choose a shortcut.' :
       visible().length ? 'What would you like to see?' : 'Ask about your project or open a dashboard.');
     talk.setAttribute('aria-label', voice.hidden ? 'Switch to text' : voice.textContent);
     talk.title = talk.getAttribute('aria-label');
     talk.disabled = voice.disabled;
-    talk.innerHTML = icon(voice.hidden ? 'chat' : listening ? 'close' : 'mic');
+    talk.innerHTML = icon(voice.hidden ? 'chat' : capturing ? 'close' : 'mic');
     $('#keyboard').setAttribute('aria-pressed', typed);
     $('#history').setAttribute('aria-pressed', reading);
   }
@@ -300,6 +310,7 @@
   }
 
   function handle(text, reply) {
+    if (dictated) status.textContent = '';
     const cmd = policy.command(text, screens);
     if (!cmd) {
       dictated = false;
@@ -314,7 +325,6 @@
     }
     if (dictated) {
       typed = false;
-      status.textContent = 'Dictation sent';
     }
     dictated = false;
     const index = cmd.index ?? active;
@@ -378,9 +388,13 @@
     if (!voice.dataset.capturing && message.value) typed = dictated = true;
     displayVoice();
   });
+  new MutationObserver(displayVoice).observe(thread, {attributeFilter:['aria-busy']});
   new MutationObserver(displayVoice).observe(voice, {attributes:true, childList:true});
   window.addEventListener('resize', () => { if (layout()) tiles(); });
-  window.sirWorkspace = {handle, reveal:() => {
+  window.sirWorkspace = {handle, playback(active) {
+    speaking = active;
+    displayVoice();
+  }, word:() => presence?.word(), reveal:() => {
     if (reading) {
       $('#surface').scrollTop = Math.max(0, thread.lastElementChild.offsetTop - 95);
       if (lastLayout === 'stack') thread.lastElementChild.scrollIntoView({block:'nearest'});
@@ -408,50 +422,4 @@
   refresh();
   setInterval(refresh, 60000);
   document.addEventListener('visibilitychange', refresh);
-
-  // Luminous audio field. No audio samples, permissions or network access.
-  const canvas = $('.aura canvas');
-  const ctx = canvas.getContext('2d');
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-  let frame;
-  let previous = -100;
-  function paint(time) {
-    if (!reduce.matches && !document.hidden) frame = requestAnimationFrame(paint);
-    if (time - previous < 32 && !reduce.matches) return;
-    previous = time;
-    const w = canvas.clientWidth, h = canvas.clientHeight;
-    if (!w || !h) return;
-    const ratio = Math.min(2, devicePixelRatio);
-    if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
-      canvas.width = Math.round(w * ratio);
-      canvas.height = Math.round(h * ratio);
-      ctx.setTransform(ratio,0,0,ratio,0,0);
-    }
-    ctx.clearRect(0,0,w,h);
-    const t = reduce.matches ? 0 : time * (voice.dataset.capturing ? .0029 : .0009);
-    const amplitude = h * (voice.dataset.capturing ? .25 : .16);
-    for (let band = -8; band <= 8; band++) {
-      ctx.fillStyle = Math.abs(band) < 2 ? '#6bcfff' : '#287fff';
-      ctx.globalAlpha = .85 - .092 * Math.abs(band);
-      for (let x = 0; x < w; x += 4) {
-        const a = x/45 + t;
-        const y = h*.5 + amplitude * (.66*Math.sin(a+band*.09) + .27*Math.cos(1.7*a - 2*t+band*.18))
-          + band * (2.7 + 1.8 * Math.cos(a*.5-t));
-        const size = 1.2 + .75 * Math.cos(x*band + t);
-        ctx.fillRect(x,y,size,size);
-      }
-    }
-  }
-  function restart() {
-    if (reduce.matches) {
-      for (const animation of root.getAnimations({subtree:true})) animation.cancel();
-    }
-    cancelAnimationFrame(frame);
-    previous = -100;
-    paint(performance.now());
-  }
-  reduce.addEventListener('change', restart);
-  document.addEventListener('visibilitychange', restart);
-  new ResizeObserver(restart).observe(canvas);
-  restart();
 })();
