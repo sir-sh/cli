@@ -1,7 +1,9 @@
 <?php
 
+use App\Services\Dashboard\Connections;
 use App\Services\Dashboard\Dashboard;
 use App\Services\Dashboard\DashboardWidgets;
+use App\Services\Dashboard\Home;
 use App\Services\Dashboard\LocalAssistant;
 use App\Services\Dashboard\VoiceSession;
 use App\Services\Pieces\LocalAgents;
@@ -146,6 +148,24 @@ if ($method === 'GET' && $route === '/ask-voice.js' && app(VoiceSession::class)-
 if ($method === 'POST' && $route === '/ask-voice') {
     header('Content-Type: application/sdp');
     echo app(VoiceSession::class)->answer($_POST['sdp'] ?? null);
+
+    return;
+}
+
+// A single authenticated request carries progress and the final reply. Ordinary
+// form submissions still get a complete HTML page.
+if ($method === 'POST' && $route === '/ask' && ($_SERVER['HTTP_ACCEPT'] ?? '') === 'application/x-ndjson') {
+    header('Content-Type: application/x-ndjson; charset=utf-8');
+    $progress = static function (string $name): void {
+        echo json_encode(['integration' => $name], JSON_THROW_ON_ERROR)."\n";
+        if (ob_get_level() > 0) {
+            ob_flush();
+        }
+        flush();
+    };
+    $app->instance(Connections::class, new Connections(app(LocalAssistant::class), $progress));
+    $html = app(Home::class)->render($csrf, $_POST['message'] ?? '', $_POST['history'] ?? null);
+    echo json_encode(['html' => $html], JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)."\n";
 
     return;
 }

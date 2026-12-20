@@ -310,3 +310,37 @@ body:not(.adaptive) .ask-field input { margin:0; width:100%; }
     :is(#entry form, body:not(.adaptive) .ask-field):focus-within { --ask-strength: .9; --ask-laps: infinite; }
   }
 }
+
+body:not(.adaptive) .sir-work { color:inherit; }
+.sir-activity:not(:empty) { display:flex; flex-wrap:wrap; gap:6px 20px; justify-content:center; margin-top:12px; }
+#assistant:has(.sir-activity:not(:empty)) h1 { display:none; }
+[data-layout=board] .sir-activity:not(:empty) { max-width:23%; margin:0; }
+
+/* A tilted particle globe for agents, a scanning meridian for connections. */
+.sir-work {
+  display:inline-flex; align-items:center; gap:9px; font:500 16px/1.35 system-ui;
+  color:#d5ebff; position:relative; min-height:34px;
+}
+.sir-work::before, .sir-work::after {
+  content:""; border-radius:50%; pointer-events:none; box-sizing:border-box;
+}
+.sir-work::before {
+  width:32px; height:32px; box-shadow:inset 0 0 8px #61cfff99, 0 0 14px #278bff42;
+  background:radial-gradient(circle,#a6ecff 0 0.8px,transparent 1.2px) center/4px 4px,
+    radial-gradient(circle at 30% 25%,#447df0aa,#0e357c80 53%,#69ceff66);
+}
+.sir-work::after {
+  position:absolute; left:0; width:32px; height:32px;
+  border:1.5px solid #bdfaff; transform:rotate(32deg) scaleX(.42);
+  filter:drop-shadow(0 0 3px #40cdff);
+}
+.sir-work.connection::after { transform:scaleX(.55); }
+@keyframes sir-orbit { to { transform:rotate(392deg) scaleX(.42); } }
+@keyframes sir-scan { 0%,100% { transform:scaleX(.05); } 50% { transform:scaleX(.96); } }
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  .sir-work::after { animation:sir-orbit 2.4s linear 2; }
+  .sir-work.connection::after { animation-name:sir-scan; animation-timing-function:ease-in-out; }
+}
+@media (forced-colors:active) {
+  .sir-work::before, .sir-work::after { content:none; }
+}

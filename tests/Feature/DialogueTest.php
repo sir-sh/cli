@@ -55,11 +55,16 @@ it('uses fixed read-only GitHub arguments, escapes titles and delegates project 
     }
     putenv('SIR_GITHUB_BIN='.PHP_BINARY);
     putenv('SIR_GITHUB_REPO=sir-sh/cli');
+    $events = [];
+    app()->instance(Connections::class, new Connections($this->local, function ($name) use (&$events) {
+        $events[] = $name;
+    }));
     $this->local->shouldReceive('run')->twice()->withArgs(fn ($args) => in_array($args[1], ['pr', 'issue'], true)
         && $args === [PHP_BINARY, $args[1], 'list', '--repo', 'github.com/sir-sh/cli', '--state', 'open', '--limit', '6', '--json', 'number,title'])
         ->andReturn('[{"number":7,"title":"<b>unsafe</b>"}]', '[]');
     expect(app(Home::class)->render('guard', 'Check GitHub PRs and issues, and review my project'))
         ->toContain('data-private', '#7 &lt;b&gt;unsafe&lt;/b&gt;', 'no open issues', 'data-review=');
+    expect($events)->toBe(['GitHub', 'GitHub']);
 });
 
 it('will not fetch private data for write requests or a general discussion', function () {

@@ -29,18 +29,24 @@
     for (const cancel of running) cancel();
   }
 
-  async function assign(view) {
+  async function assign(view, activity = () => {}) {
     close();
     working = view;
     const current = generation;
     const reports = {};
+    const active = new Set();
     async function run(owner, input) {
+      active.add(owner);
+      activity([...active]);
       try {
         reports[owner] = await dispatch(owner, input);
         return reports[owner];
       } catch {
         reports[owner] = {detail: owner + ' unavailable.'};
         throw new Error(owner);
+      } finally {
+        active.delete(owner);
+        if (current === generation) activity([...active]);
       }
     }
     const captured = new Date().toLocaleTimeString();
@@ -93,7 +99,10 @@
       latest = partial;
       view.textContent = lines.join(' ');
     } finally {
-      if (working === view) working = null;
+      if (working === view) {
+        working = null;
+        activity([]);
+      }
     }
   }
 

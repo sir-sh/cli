@@ -36,20 +36,25 @@ function fixture(block = false) {
 
 test('independent dispatch, bounded input and a dependent reviewer', async () => {
   const {team, view, workers, dispatched} = fixture();
-  const task = team.assign(view);
+  const stages = [];
+  const task = team.assign(view, names => stages.push([...names]));
+  assert.deepEqual(stages.at(-1), ['triage', 'schedule']);
   assert.deepEqual(dispatched.map(x => x.owner), ['triage','schedule']);
   assert.deepEqual(Object.keys(dispatched[0].input[0]), ['tag','count']);
   assert.deepEqual(Object.keys(dispatched[1].input[0]), ['paused','running','due']);
   workers[1].finish();
   await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(stages.at(-1), ['triage']);
   assert.equal(workers.length, 2);
   workers[0].finish();
   await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(stages.at(-1), ['review']);
   assert.equal(dispatched[2].owner, 'review');
   assert.equal(dispatched[2].input.issues.detail, undefined);
   assert.equal(dispatched[2].input.timers.due, 0);
   workers[2].finish();
   await task;
+  assert.deepEqual(stages.at(-1), []);
   assert.ok(workers.every(worker => worker.stopped));
   assert.equal(team.recall('@triage details',view),true);
   assert.match(view.textContent,/3 occurrences/);

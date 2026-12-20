@@ -13,6 +13,50 @@
     copy.querySelectorAll('p,li,h2').forEach(element => element.append(' '));
     return copy.textContent.trim().slice(0, 900);
   }
+  const activity = document.createElement('div');
+  activity.className = 'sir-activity';
+  activity.setAttribute('role', 'status');
+  activity.setAttribute('aria-atomic', 'true');
+  (document.querySelector('#assistant h1') || form).after(activity);
+
+  function showWork(names = [], kind = 'agent') {
+    const starting = names.length && !activity.childElementCount;
+    activity.replaceChildren(...names.map(name => {
+      const item = document.createElement('span');
+      item.className = 'sir-work ' + kind;
+      item.textContent = name[0].toUpperCase() + name.slice(1);
+      return item;
+    }));
+    if (starting) activity.scrollIntoView({block:'nearest'});
+  }
+
+  async function ask(params) {
+    const stream = typeof TextDecoderStream !== 'undefined';
+    const result = await fetch(form.action, {method:'POST', body:params, redirect:'error',
+      headers: stream ? {Accept:'application/x-ndjson'} : {}});
+    if (!result.ok) throw new Error();
+    if (!result.headers.get('Content-Type')?.startsWith('application/x-ndjson')) return result.text();
+    const reader = result.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '';
+    try {
+      while (true) {
+        const {value, done} = await reader.read();
+        if (done) throw new Error('Missing reply');
+        buffer += value;
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        for (const line of lines) {
+          const event = JSON.parse(line);
+          if (typeof event.html === 'string') return event.html;
+          if (['GitHub', 'Mail', 'Calendar'].includes(event.integration)) showWork([event.integration], 'connection');
+        }
+      }
+    } finally {
+      reader.releaseLock();
+      showWork();
+    }
+  }
+
   let busy = false;
   let activeLine;
 
@@ -104,6 +148,7 @@
       }
       busy = submit.disabled = true;
       thread.setAttribute('aria-busy','true');
+      showWork([card.dataset.provider || 'Local agent']);
       reply.textContent = 'Waiting for the local agent. Keep this page open for up to two minutes.';
       try {
         const body = new URLSearchParams({_csrf:form.elements._csrf.value, ticket, mode});
@@ -129,6 +174,7 @@
       } catch {
         reply.textContent = 'Connection lost. Check your Sir agent worktrees before retrying.';
       } finally {
+        showWork();
         busy = submit.disabled = false;
         thread.setAttribute('aria-busy','false');
         addSpeaker(reply, spoken);
@@ -156,9 +202,7 @@
     try {
       if (window.sirWorkspace?.handle(question.textContent, reply)) return;
       if (window.sirTeam?.recall(question.textContent, reply)) return;
-      const result = await fetch(form.action, {method:'POST', body:params, redirect:'error'});
-      if (!result.ok) throw new Error();
-      const page = new DOMParser().parseFromString(await result.text(), 'text/html');
+      const page = new DOMParser().parseFromString(await ask(params), 'text/html');
       const answer = page.querySelector('#answer');
       if (!answer?.textContent.trim()) throw new Error();
       const status = page.querySelector('#attention-status');
@@ -166,7 +210,7 @@
       reply.replaceChildren(...answer.childNodes);
       bindHandoff(reply, spoken);
       const review = reply.querySelector('[data-review]');
-      if (review && window.sirTeam) await window.sirTeam.assign(review);
+      if (review && window.sirTeam) await window.sirTeam.assign(review, showWork);
     } catch {
       reply.textContent = 'Unable to reach Sir. Reopen the local dashboard from your terminal.';
     } finally {

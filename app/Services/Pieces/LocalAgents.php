@@ -116,7 +116,7 @@ class LocalAgents
         $payload = base64_encode(json_encode($ticket, JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR));
         $signature = hash_hmac('sha256', 'agent:'.$payload, (string) getenv('SIR_DASHBOARD_KEY'));
 
-        return '<section class="handoff" data-handoff="'.$payload.'.'.$signature.'"><p>Shall I ask '.$label.'?</p>'
+        return '<section class="handoff" data-provider="'.$label.'" data-handoff="'.$payload.'.'.$signature.'"><p>Shall I ask '.$label.'?</p>'
             .'<div data-private><strong>@'.$id.' · '.self::FOCUS[$piece['focus']].'</strong>'
             .'<blockquote>'.htmlspecialchars($task, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'</blockquote>'
             .'<p>Separate Git worktree at <code>'.substr($head, 0, 10).'</code>. Uncommitted files are excluded.</p>'

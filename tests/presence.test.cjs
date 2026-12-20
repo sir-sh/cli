@@ -10,7 +10,7 @@ function player() {
   const microphone = Object.assign(new EventTarget(), {dataset:{}});
   const play = Object.assign(new EventTarget(), {dataset:{}, classList:{add(){}, remove(){}}});
   const answer = {innerText:'Ready', textContent:'Ready', append(){}, cloneNode(){return this}, querySelectorAll:() => []};
-  const form = Object.assign(new EventTarget(), {querySelector:() => ({})});
+  const form = Object.assign(new EventTarget(), {after(){}, querySelector:() => ({})});
   const elements = {'#sir-message':{form}, '#answer':answer, '#sir-voice':microphone,
     '#thread':{querySelectorAll:() => [play]}};
   const window = Object.assign(new EventTarget(), {
@@ -18,7 +18,7 @@ function player() {
       speak:line => lines.push(line), cancel(){}},
     sirWorkspace:{playback:value => events.push(value), word:() => events.push('pulse')}
   });
-  const document = Object.assign(new EventTarget(), {querySelector:id => elements[id], querySelectorAll:() => [], createElement:() => play});
+  const document = Object.assign(new EventTarget(), {querySelector:id => elements[id], querySelectorAll:() => [], createElement:tag => tag === 'div' ? {setAttribute(){}, replaceChildren(){}} : play});
   vm.runInNewContext(source('home'), {window, document, SpeechSynthesisUtterance:class {}});
   return {events, lines, microphone, play, window, click:() => play.dispatchEvent(new Event('click'))};
 }
@@ -210,4 +210,75 @@ test('turning motion back on does not replay a handoff from the previous layout'
   assert.ok(actor.pose(1.6).x < -3);
   actor.pose(1.61, true);
   assert.equal(actor.pose(1.68).x, idle.x);
+});
+
+async function askFixture(chunks, streaming = true, checkPending) {
+  const stages = [];
+  let send, reply, status, controller;
+  const button = {scrollIntoView() {}};
+  const form = {
+    dataset:{}, after(node){ status = node; }, querySelector:() => button,
+    addEventListener(type, fn) { if (type === 'submit') send = fn; },
+  };
+  const thread = {append(_, answer) { reply = answer; }, setAttribute() {}};
+  const elements = {'#sir-message':{form, value:'Check GitHub', focus() {}}, '#thread':thread};
+  const document = Object.assign(new EventTarget(), {
+    querySelector:id => elements[id], querySelectorAll:() => [],
+    createElement() {
+      return {
+        setAttribute(){}, scrollIntoView(){}, matches:() => false, cloneNode(){return this;},
+        querySelectorAll:() => [], querySelector:() => null,
+        replaceChildren(...items) {
+          if (this === status) {
+            this.items = items;
+            stages.push(items.map(item => item.textContent));
+          }
+          else this.textContent = items.join('');
+        },
+      };
+    },
+  });
+  const fetch = async (_, options) => {
+    assert.equal(options.headers.Accept, 'application/x-ndjson');
+    return new Response(new ReadableStream({
+      start(stream) { controller = stream; },
+    }), {headers:{'Content-Type':streaming ? 'application/x-ndjson' : 'text/html'}});
+  };
+  class DOMParser {
+    parseFromString(html) {
+      return {querySelector:id => id === '#answer' ? {textContent:html, childNodes:[html]} : null};
+    }
+  }
+  vm.runInNewContext(source('home'), {window:new EventTarget(), document, fetch, TextDecoderStream,
+    DOMParser, URLSearchParams, FormData:class {}});
+  const done = send({preventDefault() {}});
+  for (const chunk of chunks) {
+    if (chunk === null) {
+      await new Promise(resolve => setImmediate(resolve));
+      checkPending(status);
+    } else controller.enqueue(new TextEncoder().encode(chunk));
+  }
+  controller.close();
+  await done;
+  assert.equal(button.disabled, false);
+  return {stages, text:reply.textContent};
+}
+
+test('Ask reads split activity and reply lines and clears the final orb', async () => {
+  const result = await askFixture(['{"integra','tion":"GitHub"}\n{"integration":"Mail"}\n{"html":"Re',null, 'ady"}\n'], true, status => {
+    assert.equal(status.className, 'sir-activity');
+    assert.equal(status.items[0].className, 'sir-work connection');
+    assert.equal(status.items[0].textContent, 'Mail');
+  });
+  assert.deepEqual(result, {stages:[['GitHub'], ['Mail'], []], text:'Ready'});
+});
+
+test('a truncated reply clears activity and reports the interruption', async () => {
+  const result = await askFixture(['{"integration":"Calendar"}\n{"html":']);
+  assert.deepEqual(result.stages, [['Calendar'], []]);
+  assert.match(result.text, /Unable to reach/);
+});
+
+test('a plain HTML response still reaches the reply without an orb', async () => {
+  assert.deepEqual(await askFixture(['Ready'], false), {stages:[], text:'Ready'});
 });
