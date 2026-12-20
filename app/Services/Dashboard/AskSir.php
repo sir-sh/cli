@@ -30,15 +30,30 @@ class AskSir
             .'<label for="sir-message">Message</label>'
             .'<input id="sir-message" name="message" maxlength="'.$limit.'" required>'
             .'<button type="submit">Ask Sir</button></form>'
-            .($talk
-                ? '<button id="sir-voice" type="button" aria-describedby="sir-voice-status">Talk to Sir</button>'
-                    .'<p id="sir-voice-status" aria-live="polite">Tap to talk · Sends after a pause · On device</p><script defer src="talk.js"></script>'
-                : ($this->voice->available()
-                ? '<p>Voice uses your OpenAI API key and sends microphone audio to OpenAI for transcription.</p>'
-                    .'<button id="sir-voice" type="button" aria-describedby="sir-voice-status">Start voice input</button>'
-                    .'<p id="sir-voice-status" aria-live="polite"></p><script defer src="ask-voice.js"></script>'
-                : '<button id="sir-voice" type="button" aria-describedby="sir-voice-status">Dictate on device</button>'
-                    .'<p id="sir-voice-status" aria-live="polite">English · on-device speech only</p><script defer src="local-voice.js"></script>'));
+            .$this->voiceControls($talk);
+    }
+
+    private function voiceControls(bool $talk): string
+    {
+        $notice = '';
+        if ($talk) {
+            $label = 'Talk to Sir';
+            $status = 'Tap to talk · Sends after a pause · On device';
+            $script = 'talk.js';
+        } elseif ($this->voice->available()) {
+            $notice = '<p>Voice uses your OpenAI API key and sends microphone audio to OpenAI for transcription.</p>';
+            $label = 'Start voice input';
+            $status = '';
+            $script = 'ask-voice.js';
+        } else {
+            $label = 'Dictate on device';
+            $status = 'English · on-device speech only';
+            $script = 'local-voice.js';
+        }
+
+        return $notice.'<button id="sir-voice" type="button" aria-describedby="sir-voice-status">'.$label.'</button>'
+            .'<p id="sir-voice-status" aria-live="polite">'.$status.'</p>'
+            .'<script defer src="'.$script.'"></script>';
     }
 
     public function reply(mixed $message): string
