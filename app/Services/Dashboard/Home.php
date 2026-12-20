@@ -42,7 +42,7 @@ final class Home
         }
 
         $text = trim(preg_replace('/^(?:sir[, ]+)?(?:please +)?/i', '', trim($message)));
-        $choice = strtolower(rtrim($text, '.?!'));
+        $choice = preg_replace('/,\s*please$/', '', strtolower(rtrim($text, '.?!')));
         if (str_starts_with($choice, '@catalog ')) {
             $query = trim(substr($text, 9));
 
@@ -91,7 +91,7 @@ final class Home
         }
 
         $external = $this->connections->lookup($text, $recognized);
-        $review = preg_match('/^(?:give me |show me |do |perform )?(?:a )?project (?:health check|review)$/', $choice);
+        $review = preg_match('/^(?:give me |show me |do |perform |ask (?:your|the) team for )?(?:a )?project (?:health check|review)$/', $choice);
         $parts = preg_split('/\s*(?:,|\band\b)\s*/', $choice);
         foreach ($parts as $part) {
             $review = $review || Connections::projectClause($part);
@@ -123,10 +123,13 @@ final class Home
 
         // Generated text cannot invoke commands, integrations or arbitrary workflows.
         $reply = $this->local->answer($text, $history);
-        $projectMention = preg_match('/\bproject\b/i', $text);
-        $holdReview = $combined || $projectMention || preg_match('/\b(?:don.t|not|without|avoid|never|draft|write|explain|remind|later|if|unless|schedule|wait|stop|cancel|before|after|until|instead|next|tomorrow)\b/i', str_replace('’', "'", $text));
-        if (($holdReview && ($reply['route'] ?? null) === 'review') || ($reply === null && $projectMention)) {
+        $projectMention = preg_match('/\bproject\b/i', $text) && preg_match('/\b(?:review|inspect|check|assess|audit|look over)\b/i', $text);
+        $holdReview = $combined || preg_match('/\b(?:don.t|not|without|avoid|never|draft|write|explain|remind|later|if|unless|schedule|wait|stop|cancel|before|after|until|instead|next|tomorrow)\b/i', str_replace('’', "'", $text));
+        if (($holdReview && ($reply['route'] ?? null) === 'review') || ($reply === null && $projectMention && $holdReview)) {
             return '<p>Project reviews run immediately. Ask “Review my project” when you’re ready.</p>';
+        }
+        if ($reply === null) {
+            return $this->offline();
         }
         if (preg_match('/^(?:(?:can|could|would) you )?(?:draft|write|explain|remind|how can i|how do i)\b/i', $text) && ($reply['route'] ?? null) !== 'chat') {
             return '<p>Could you rephrase that with the details you want me to include?</p>';

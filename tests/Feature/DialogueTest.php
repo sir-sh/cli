@@ -219,3 +219,11 @@ it('does not drop ambiguous clauses and explains unsupported review dates offlin
         expect(app(Home::class)->render('guard', $question))->toContain('Project reviews run immediately.')->not->toContain('data-review=');
     }
 });
+
+it('accepts polite review requests and distinguishes other questions about projects', function () {
+    $this->local->shouldReceive('answer')->once()->with('Can you explain project management?', null)->andReturn(null);
+    $home = app(Home::class);
+    expect($home->render('guard', 'Review my project, please.'))->toContain('data-review=')
+        ->and($home->render('guard', 'Ask your team for a project health check'))->toContain('data-review=')
+        ->and($home->render('guard', 'Can you explain project management?'))->toContain('SIR_CHAT_MODEL')->not->toContain('data-review=');
+});
