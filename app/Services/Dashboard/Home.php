@@ -12,7 +12,9 @@ final class Home
         $reply = $message === null ? '' : $this->route($message, $count);
         $badge = $count === null ? '' : ' · '.$count;
 
-        return '<section class="intro"><img src="sir.webp" alt="" width="168" height="168"><div>'
+        $project = hash('sha256', getcwd() ?: '');
+
+        return '<section class="intro" data-workspace="'.$project.'"><img src="sir.webp" alt="" width="168" height="168"><div>'
             .'<small>PERSONAL ASSISTANT &nbsp; / &nbsp; LOCAL</small><h1>How can I help?</h1>'
             .'<p>Ask for a briefing, find a workflow or check a run.</p></div></section>'
             .'<div id="thread" role="log" aria-label="Conversation"><article id="answer">'.$reply.'</article></div>'
@@ -26,7 +28,7 @@ final class Home
             .'<details><summary>Local specialists</summary><p>These are deterministic handlers. Ask one directly with its @name.</p>'
             .'<ul><li><code>@catalog find release</code> · installed workflows and registry review</li>'
             .'<li><code>@operations attention</code> · recent requests and recurring checks</li></ul></details>'
-            .'<script defer src="team.js"></script><script defer src="home.js"></script>';
+            .'<script defer src="team.js"></script><script defer src="layout.js"></script><script defer src="widgets.js"></script><script defer src="workspace.js"></script><script defer src="home.js"></script>';
     }
 
     private function route(mixed $message, ?int &$count): string

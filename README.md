@@ -68,6 +68,57 @@ The dashboard also lets you browse the Sir registry and review the YAML before
 installing the reviewed revision into your project's `.sir/workflows` directory.
 Installation and execution require separate actions.
 
+#### Adaptive Home
+
+Home keeps the voice and keyboard controls centered until there is something
+to show. Use the top tabs or icon rail to switch screens. The menu in the
+upper left opens the project path and the original workflow, registry, run
+and settings pages. The speech bubble opens your conversation and shortcuts.
+
+Type or dictate a request, review it and press Send. Try these examples.
+
+- `Show clock and workflows widgets` previews a selection.
+- `Show my daily earnings` or `Show my Stripe earnings` opens Finance with a local export (see below).
+- `Build a Founder dashboard with earnings, workflows, routines and clock`
+  proposes a screen. Check the names and confirm to save it.
+- `Open overview` switches screens. `Focus mode` hides the widgets temporarily.
+  Selecting a tab restores that screen.
+
+Sir uses a local rule set for these commands. A second request for the same
+single widget during this visit can offer to pin it to Home. Nothing is pinned
+without your approval. The widget vocabulary is `earnings`, `today`, `comparison`,
+`workflows`, `routines`, `requests`, `attention` and `clock`.
+
+Use **+** for a blank dashboard, **Add widget** to choose a tile and the
+pencil to reorder, remove, or override Auto with Shelf, Split or Grid.
+Auto considers the number of tiles, chart content and viewport. Narrow windows
+stack the content. Reduced motion follows the system setting. Browser storage
+on this local origin saves screen names, widget choices, order and layouts,
+keyed by project path. Use non-sensitive names. Other pages on the same origin
+can see that storage. Blocked storage makes changes temporary. Use the same
+browser profile and port to reopen a saved layout. The limit is ten screens.
+
+#### Optional earnings widget
+
+There is no Stripe login or API request in the dashboard. A trusted local
+workflow can write a regular JSON file containing two seven-day series of net
+earnings in integer USD cents, oldest first, ending today. For a demo, save
+this example as `earnings.json` in a private folder.
+
+```json
+{"sample":true,"week":[59200,76300,43800,82900,125500,56100,84200],"previous":[44600,67200,54200,79900,65300,82700,77600]}
+```
+
+Launch `SIR_DASHBOARD_EARNINGS_FILE=/absolute/path/to/earnings.json sir start`
+from your project. Keep the data outside version control. Remove `sample` for
+a real export. The dashboard reads up to 4 KiB and refreshes the projection
+once a minute while visible. The producer is responsible for rolling the dates
+forward and keeping the figures current. Use a dedicated totals file, never a
+credential file. The same local session can read these figures even if the
+widget is hidden. Missing or invalid exports appear as unavailable.
+
+#### Chat and dictation
+
 Home opens a local conversation. Try `Morning briefing`, `@operations attention`,
 `show routines` or `@catalog find release`. The two specialists are deterministic
 handlers. Messages appear in the current page only. Read aloud uses an

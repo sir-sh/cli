@@ -41,7 +41,7 @@ jobs:
         node-version: '22'
 
     - name: Test local voice and worker dispatch
-      run: node --test tests/local-voice.test.cjs tests/team.test.cjs
+      run: node --test tests/local-voice.test.cjs tests/team.test.cjs tests/layout.test.cjs
 
     - name: Setup Problem Matches
       run: |

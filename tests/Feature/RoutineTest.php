@@ -4,6 +4,7 @@ use App\Commands\RelayCommand;
 use App\Services\Approvals\PendingRuns;
 use App\Services\Approvals\RunPlan;
 use App\Services\Dashboard\Dashboard;
+use App\Services\Dashboard\DashboardWidgets;
 use App\Services\Dashboard\Home;
 use App\Services\Home\Briefing;
 use App\Services\Home\Routines;
@@ -133,7 +134,10 @@ it('limits direct requests to their assigned handler and rejects named ticks', f
 
 it('distinguishes an empty schedule from an unavailable profile', function () {
     expect($this->queue->tick(1))->toBe(0);
+    expect(app(DashboardWidgets::class)->snapshot()['routines'])->toBe(0);
     putenv('HOME='.$this->root.'/missing');
+    $snapshot = app(DashboardWidgets::class)->snapshot();
+    expect($snapshot['routines'])->toBeNull()->and($snapshot['paused'])->toBeNull();
     expect(fn () => $this->queue->tick(2))->toThrow(RuntimeException::class)
         ->and(app(Briefing::class)->snapshot()['attention'][0]['tag'])->toBe('storage_unavailable');
 });

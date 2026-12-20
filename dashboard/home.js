@@ -76,6 +76,7 @@
     thread.append(question, reply);
     thread.setAttribute('aria-busy','true');
     try {
+      if (window.sirWorkspace?.handle(question.textContent, reply)) return;
       if (window.sirTeam?.recall(question.textContent, reply)) {
         addSpeaker(reply);
         return;
@@ -96,9 +97,13 @@
     } finally {
       thread.setAttribute('aria-busy','false');
       busy = submit.disabled = false;
-      message.focus({preventScroll:true});
-      question.scrollIntoView({block:'nearest'});
-      submit.scrollIntoView({block:'nearest'});
+      if (window.sirWorkspace) {
+        window.sirWorkspace.reveal();
+      } else {
+        message.focus({preventScroll:true});
+        question.scrollIntoView({block:'nearest'});
+        submit.scrollIntoView({block:'nearest'});
+      }
     }
   });
 })();
