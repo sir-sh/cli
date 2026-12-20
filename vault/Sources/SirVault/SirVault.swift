@@ -79,9 +79,16 @@ struct SirVault {
                 guard connection.approve("Delete this connection from Keychain?", action: "Delete"),
                       SecItemDelete(connection.query as CFDictionary) == errSecSuccess else { throw Denied.unavailable }
             case "quota":
+                guard let input = try FileHandle.standardInput.read(upToCount: 513), input.count <= 512
+                else { throw Denied.unavailable }
+                let binding = try JSONDecoder().decode(Binding.self, from: input)
+                try binding.validate(in: connection.path)
                 let quota = try await QuotaBroker.read(authorize: {
-                    connection.approve("Allow one GET to api.github.com/rate_limit?", action: "Allow once")
-                }, credential: connection.read, send: FixedDestination.send)
+                    connection.approve("Allow one GET to api.github.com/rate_limit?\n\(binding.file)\nSHA-256 \(binding.revision)", action: "Allow once")
+                }, credential: {
+                    try binding.validate(in: connection.path)
+                    return try connection.read()
+                }, send: FixedDestination.send)
                 FileHandle.standardOutput.write(try JSONEncoder().encode(quota))
             default: throw Denied.unavailable
             }

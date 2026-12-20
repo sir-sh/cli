@@ -47,3 +47,21 @@ final class QuotaTests: XCTestCase {
         }
     }
 }
+
+extension QuotaTests {
+    func testWorkflowRevisionAndPath() throws {
+        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+        let directory = root.appendingPathComponent(".sir/workflows")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let path = directory.appendingPathComponent("quota.yml")
+        try Data("abc".utf8).write(to: path)
+        let json = #"{"file":"quota.yml","revision":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}"#
+        let binding = try JSONDecoder().decode(Binding.self, from: Data(json.utf8))
+        try binding.validate(in: root.path)
+        try Data("changed".utf8).write(to: path)
+        XCTAssertThrowsError(try binding.validate(in: root.path))
+        let invalid = json.replacingOccurrences(of: "quota.yml", with: "../quota.yml")
+        XCTAssertThrowsError(try JSONDecoder().decode(Binding.self, from: Data(invalid.utf8)).validate(in: root.path))
+    }
+}

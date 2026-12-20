@@ -76,21 +76,6 @@ class RunWorkflowCommand extends Command
             );
         }
 
-        // Grant access to the native confirmation dialog only for this direct CLI run.
-        if ($this->input instanceof ArgvInput && ! $dryRun && ! $this->option('non-interactive') && $this->input->isInteractive()
-            && defined('STDIN') && function_exists('stream_isatty') && stream_isatty(STDIN)) {
-            $taskRegistry = clone $taskRegistry;
-            $taskRegistry->register('vault.github-quota', new GitHubQuotaTask(true));
-        }
-
-        // Create workflow runner with output
-        $workflowRunner = new WorkflowRunner(
-            $methodRegistry,
-            $methodExecutor,
-            $taskRegistry,
-            $this->output
-        );
-
         // Discover methods from packs
         $methodRegistry->discoverMethods();
 
@@ -102,6 +87,22 @@ class RunWorkflowCommand extends Command
 
             return self::FAILURE;
         }
+
+        // Grant access to the native confirmation dialog only for this direct CLI run.
+        if ($this->input instanceof ArgvInput && ! $dryRun && ! $this->option('non-interactive') && $this->input->isInteractive()
+            && is_array($workflow['steps'] ?? null) && in_array('vault.github-quota', array_column($workflow['steps'], 'task'), true)
+            && defined('STDIN') && function_exists('stream_isatty') && stream_isatty(STDIN)) {
+            $taskRegistry = clone $taskRegistry;
+            $taskRegistry->register('vault.github-quota', GitHubQuotaTask::forWorkflow($workflow));
+        }
+
+        // Create workflow runner with output
+        $workflowRunner = new WorkflowRunner(
+            $methodRegistry,
+            $methodExecutor,
+            $taskRegistry,
+            $this->output
+        );
 
         $this->info("Running workflow: {$workflowName}");
 

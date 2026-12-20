@@ -115,9 +115,7 @@ class AgentCommand extends Command
         }
 
         // Delegate to run command
-        $this->call('run', ['workflow' => $workflow]);
-
-        return self::SUCCESS;
+        return $this->call('run', ['workflow' => $workflow]);
     }
 
     private function showHelp(): int

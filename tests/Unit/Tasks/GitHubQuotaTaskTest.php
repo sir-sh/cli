@@ -13,20 +13,20 @@ it('registers only a fixed argument-free quota operation', function () {
     $task = app(TaskRegistry::class)->get('vault.github-quota');
     expect($task)->toBeInstanceOf(GitHubQuotaTask::class)
         ->and($task->getMetadata()['effects'])->toBe(['network' => true, 'interactive' => true]);
-    $fake = Mockery::mock(GitHubQuotaTask::class, [false])->makePartial()->shouldAllowMockingProtectedMethods();
+    $fake = Mockery::mock(GitHubQuotaTask::class, [null])->makePartial()->shouldAllowMockingProtectedMethods();
     $fake->shouldNotReceive('query');
     expect(fn () => $fake->execute([], new Context))->toThrow(RuntimeException::class, 'Sir Vault requires a direct interactive terminal run.');
     expect(fn () => $fake->execute(['destination' => 'other'], new Context))->toThrow(RuntimeException::class);
 });
 
 it('passes only the two approved counters into the workflow', function () {
-    $task = Mockery::mock(GitHubQuotaTask::class, [true])->makePartial()->shouldAllowMockingProtectedMethods();
+    $task = Mockery::mock(GitHubQuotaTask::class, [['file' => 'quota.yml', 'revision' => str_repeat('a', 64)]])->makePartial()->shouldAllowMockingProtectedMethods();
     $task->shouldReceive('query')->once()->andReturn('{"remaining":3,"limit":5,"extra":"private"}');
     expect($task->execute([], new Context))->toBe(['remaining' => 3, 'limit' => 5]);
 });
 
 it('returns a fixed failure without helper diagnostics', function (string $reply) {
-    $task = Mockery::mock(GitHubQuotaTask::class, [true])->makePartial()->shouldAllowMockingProtectedMethods();
+    $task = Mockery::mock(GitHubQuotaTask::class, [['file' => 'quota.yml', 'revision' => str_repeat('a', 64)]])->makePartial()->shouldAllowMockingProtectedMethods();
     $stub = $task->shouldReceive('query')->once();
     if ($reply === '') {
         $stub->andThrow(new RuntimeException('private diagnostic'));
@@ -53,11 +53,32 @@ it('reports network and interaction, permits preview and refuses unattended runs
         $nested = new Process([PHP_BINARY, dirname(__DIR__, 3).'/application', 'agent', 'run', 'quota'], $root, ['HOME' => $root, 'USERPROFILE' => $root]);
         $nested->setInput("yes\n");
         $nested->run();
+        expect($nested->getExitCode())->toBe(1);
         expect($nested->getOutput().$nested->getErrorOutput())->toContain('Sir Vault requires a direct interactive terminal run.');
         $run = $invoke('run', 'quota', '--non-interactive');
         expect($run->getExitCode())->toBe(1)
             ->and($run->getOutput().$run->getErrorOutput())->toContain('Sir Vault requires a direct interactive terminal run.');
     } finally {
+        (new Filesystem)->deleteDirectory($root);
+    }
+});
+
+it('binds only the loaded definition in the selected project', function () {
+    $old = getcwd();
+    $root = sys_get_temp_dir().'/sir-binding-'.bin2hex(random_bytes(6));
+    mkdir($root.'/.sir/workflows', 0700, true);
+    try {
+        chdir($root);
+        $source = getcwd().'/.sir/workflows/quota.yml';
+        $yaml = "steps:\n  - task: vault.github-quota\n";
+        file_put_contents($source, $yaml);
+        $plan = ['steps' => [['task' => 'vault.github-quota']], '_meta' => ['path' => $source]];
+        $binding = new ReflectionProperty(GitHubQuotaTask::class, 'binding');
+        expect($binding->getValue(GitHubQuotaTask::forWorkflow($plan)))->toBe(['file' => 'quota.yml', 'revision' => hash('sha256', $yaml)]);
+        file_put_contents($source, "steps: []\n");
+        expect($binding->getValue(GitHubQuotaTask::forWorkflow($plan)))->toBeNull();
+    } finally {
+        chdir($old);
         (new Filesystem)->deleteDirectory($root);
     }
 });

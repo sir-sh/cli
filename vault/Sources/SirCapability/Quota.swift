@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 public struct Quota: Equatable, Codable {
     public let remaining: Int
@@ -55,5 +56,25 @@ public final class FixedDestination: NSObject, URLSessionTaskDelegate {
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse, http.url == request.url else { throw Denied.unavailable }
         return (data, http.statusCode)
+    }
+}
+
+
+public struct Binding: Decodable {
+    public let file: String
+    public let revision: String
+
+    public func validate(in project: String) throws {
+        guard file.wholeMatch(of: #/[a-zA-Z0-9][a-zA-Z0-9_.\-]{0,79}\.ya?ml/#) != nil,
+              revision.wholeMatch(of: #/[0-9a-f]{64}/#) != nil else { throw Denied.unavailable }
+        let source = URL(fileURLWithPath: project).appendingPathComponent(".sir/workflows/" + file)
+        guard source.resolvingSymlinksInPath().path == source.path,
+              try source.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
+        else { throw Denied.unavailable }
+        let handle = try FileHandle(forReadingFrom: source)
+        defer { try? handle.close() }
+        guard let data = try handle.read(upToCount: 1048577), data.count <= 1048576 else { throw Denied.unavailable }
+        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        guard digest == revision else { throw Denied.unavailable }
     }
 }

@@ -6,12 +6,37 @@ use App\Services\Context;
 use App\Services\Tasks\TaskInterface;
 use RuntimeException;
 use Symfony\Component\Process\Process;
+use Symfony\Component\Yaml\Yaml;
 use Throwable;
 
 /** An opt-in, single-purpose native connector. No credential lookup in PHP. */
 class GitHubQuotaTask implements TaskInterface
 {
-    public function __construct(private bool $interactive = false) {}
+    public function __construct(private ?array $binding = null) {}
+
+    public static function forWorkflow(array $workflow): self
+    {
+        $path = $workflow['_meta']['path'] ?? '';
+        if (! is_string($path) || ! preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}\.ya?ml\z/', basename($path))
+            || $path !== getcwd().'/.sir/workflows/'.basename($path) || realpath($path) !== $path || ! is_file($path)) {
+            return new self;
+        }
+        try {
+            $bytes = @file_get_contents($path, false, null, 0, 1048577);
+            if ($bytes === false || strlen($bytes) > 1048576) {
+                return new self;
+            }
+            $definition = Yaml::parse($bytes);
+            $definition['_meta'] = $workflow['_meta'];
+            if ($definition === $workflow) {
+                return new self(['file' => basename($path), 'revision' => hash('sha256', $bytes)]);
+            }
+        } catch (Throwable) {
+            // A changed definition is never eligible for a capability.
+        }
+
+        return new self;
+    }
 
     public function getMetadata(): array
     {
@@ -28,7 +53,7 @@ class GitHubQuotaTask implements TaskInterface
         if ($args !== []) {
             throw new RuntimeException('The quota capability does not accept arguments.');
         }
-        if (! $this->interactive) {
+        if (! $this->binding) {
             throw new RuntimeException('Sir Vault requires a direct interactive terminal run.');
         }
         try {
@@ -54,7 +79,7 @@ class GitHubQuotaTask implements TaskInterface
         // Do not forward workflow variables or provider configuration to the helper.
         $environment = array_fill_keys(array_keys(getenv() + $_ENV + $_SERVER), false);
         $environment['PATH'] = '/usr/bin:/bin';
-        $process = new Process([$program, 'quota'], getcwd(), $environment, null, 60);
+        $process = new Process([$program, 'quota'], getcwd(), $environment, json_encode($this->binding, JSON_THROW_ON_ERROR), 60);
         if ($process->run() !== 0) {
             throw new RuntimeException;
         }
