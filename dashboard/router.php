@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\Dashboard\Dashboard;
+use App\Services\Dashboard\DashboardWidgets;
 use App\Services\Dashboard\VoiceSession;
 use Illuminate\Contracts\Console\Kernel;
 
@@ -77,7 +78,14 @@ if ($method === 'GET' && $route === '/specialist.js') {
     return;
 }
 
-$assets = ['/team.js' => 'application/javascript; charset=utf-8', '/local-voice.js' => 'application/javascript; charset=utf-8', '/home.js' => 'application/javascript; charset=utf-8', '/home.css' => 'text/css; charset=utf-8', '/sir.webp' => 'image/webp'];
+if ($method === 'GET' && $route === '/widgets') {
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(app(DashboardWidgets::class)->snapshot(), JSON_THROW_ON_ERROR);
+
+    return;
+}
+
+$assets = ['/widgets.js' => 'application/javascript', '/workspace.js' => 'application/javascript', '/layout.js' => 'application/javascript', '/workspace.css' => 'text/css', '/portrait.webp' => 'image/webp', '/team.js' => 'application/javascript; charset=utf-8', '/local-voice.js' => 'application/javascript; charset=utf-8', '/home.js' => 'application/javascript; charset=utf-8', '/home.css' => 'text/css; charset=utf-8', '/sir.webp' => 'image/webp'];
 if ($method === 'GET' && isset($assets[$route])) {
     header('Content-Type: '.$assets[$route]);
     readfile(__DIR__.$route);

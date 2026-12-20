@@ -37,6 +37,7 @@ structure:
       Dashboard/Catalog.php: Unit/AskSirTest.php
       Dashboard/Operations.php: Feature/RoutineTest.php
       Dashboard/Home.php: Feature/RoutineTest.php
+      Dashboard/DashboardWidgets.php: Feature/DashboardWidgetsTest.php
       Home/Briefing.php: Feature/RoutineTest.php
       Home/RegistryIndex.php: Unit/RegistryIndexTest.php
       Home/ProjectCheck.php: Feature/RoutineTest.php

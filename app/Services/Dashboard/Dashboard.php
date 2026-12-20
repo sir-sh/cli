@@ -56,6 +56,7 @@ CSS;
 
         return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             .($updates ? '<meta http-equiv="refresh" content="5">' : '')
+            .(in_array($path, ['/', '/ask'], true) ? '<link rel="stylesheet" href="'.$base.'/workspace.css">' : '')
             .'<link rel="stylesheet" href="'.$base.'/home.css"><title>Sir Dashboard</title><style>'.$style.'</style><body><header><strong>Sir Dashboard</strong><p><code>'.$project.'</code></p>'
             .'<nav aria-label="Dashboard"><a href="'.$base.'/">Home</a><a href="'.$base.'/workflows">Workflows</a><a href="'.$base.'/attention">Needs attention</a><a href="'.$base.'/runs">Runs</a><a href="'.$base.'/registry">Registry</a>'
             .'<a href="'.$base.'/configuration">Configuration</a><a href="'.$base.'/connections">Connections</a>'

@@ -1,0 +1,234 @@
+html body.adaptive {
+  --line: #2b3a56;
+  --muted: #a5b6d2;
+  --rail: 66px;
+  --bar: 76px;
+  --gap: clamp(16px,1.6vw,32px);
+  background: #020716;
+  color: #f3f6ff;
+  color-scheme: dark;
+  font: 16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  margin: 0;
+  padding: 0;
+  max-width: none;
+}
+.adaptive * { box-sizing: border-box }
+.adaptive main { max-width: none }
+.adaptive [hidden], .adaptive .driver { display: none !important }
+.adaptive p { margin: .4em 0 }
+.adaptive a { color: #91c6ff }
+.adaptive code { background: #152341; color: #c1e0ff }
+.adaptive button,.adaptive input {
+  display: inline-flex; gap: 9px; align-items: center; justify-content: center;
+  font: inherit; margin: 0; color: inherit; padding: 10px 16px;
+  background: linear-gradient(160deg,#10213b77,#07102099); border: 1px solid #3a4a65; border-radius: 12px;
+}
+.adaptive button:hover { background: #1b335c; border-color: #5778ae }
+.adaptive :focus-visible { outline: 2px solid #8cdfef; outline-offset: 3px }
+.adaptive button[aria-pressed=true] {
+  border-color: #557ec6; background: linear-gradient(140deg,#183f91,#0b2154);
+  box-shadow: inset 0 0 9px #477aff66,0 0 18px #165aff35;
+}
+.adaptive button:disabled { opacity: .48; cursor: default }
+.adaptive svg:not(.trend) { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round }
+#workspace { height: 100dvh; padding: var(--bar) 0 0 var(--rail); min-height: 520px }
+.top,.rail { display: flex; position: absolute; z-index: 2; align-items: center; top: 0 }
+.top { left: var(--rail); right: 0; height: var(--bar); padding: 0 2.2vw; justify-content: space-between; gap: 16px }
+.brand,.tools,.brand small,#tabs { display: flex; align-items: center; gap: 12px; flex: none }
+.brand { font: 600 32px Georgia,serif; letter-spacing: -.025em }
+.brand i { width: 32px; height: 20px; background: #eef4ff; clip-path: polygon(0 0,48% 35%,52% 35%,100% 0,100% 100%,52% 65%,48% 65%,0 100%) }
+.brand small { font: 15px system-ui; margin-left: 9px; border-left: 1px solid var(--line); padding-left: 19px; gap: 9px }
+.brand small:before { content:""; width: 10px; height: 10px; background: #17da93; border-radius: 50%; box-shadow: 0 0 12px #17da9344 }
+#tabs { position: relative; border: 1px solid var(--line); border-radius: 32px; padding: 4px; background: #07102486; gap: 1px; overflow-x: auto; scrollbar-width: thin; flex: 0 1 auto }
+#tabs button,.rail button,.dock button { border-color: transparent; background: none; flex: none }
+#tabs button { border-radius: 22px; padding: 8px 19px; white-space: nowrap; font-size: 15px }
+#tabs button:last-child { padding: 4px 13px; font-size: 21px }
+#tabs button[aria-pressed=true],.rail button[aria-pressed=true] { border-color: #4768a1; background: linear-gradient(145deg,#1d3b7c,#0c204b) }
+#tabs button:hover,.rail button:hover,.dock button:hover { background-color: #24376177 }
+.rail { width: var(--rail); bottom: 0; left: 0; border-right: 1px solid #22314b; flex-direction: column; padding: 17px 0; gap: 18px; overflow-y: auto }
+.rail button,#edit { padding: 10px }
+.rail button:first-child { margin-bottom: 20px }
+#preferences { margin-top:auto }
+.stage { height: 100%; position: relative; isolation: isolate; overflow: hidden }
+#assistant {
+  position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; padding-bottom: 3vh; pointer-events: none;
+}
+#assistant > :not(.aura) { pointer-events: auto }
+#workspace:not(.typing) .dock button { flex-shrink: 0 }
+#assistant p { overflow-wrap:anywhere }
+#workspace #sir-message::placeholder { color:#b8c5dd }
+#workspace #sir-message:focus-visible { outline:none }
+#entry form:focus-within { border-color:#589aff; box-shadow:0 0 18px #2c70ec44 }
+.aura { background: radial-gradient(ellipse closest-side,#09225380,transparent),#020716; isolation:isolate; width: 100%; height: min(57vh,50vw); position: relative; flex-shrink: 1; min-height: 78px }
+.aura img { position:relative; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: screen; mask-image: linear-gradient(black 80%,transparent); display: block }
+.aura canvas {
+  width: 100%; height: 55%; position: absolute; top: 20%; left: 0; z-index: 0;
+  mask-image: linear-gradient(90deg,transparent,#000 15%,#000 29%, transparent 42%,transparent 58%,#000 71%,#000 85%,transparent);
+}
+#assistant h1 { font: 500 clamp(29px,3vw,48px)/1.14 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; letter-spacing:-.032em; margin: -2vh 0 0; z-index: 1; max-width: 95% }
+#subtitle { font-size: clamp(16px,1.5vw,24px); color: #d8e2fa; margin: 14px 0 0; max-width: 90%; overflow: auto; max-height: 3em }
+#assistant > p:not(#subtitle) { font-size: 13px; color: var(--muted); max-width: min(90%,420px) }
+#assistant #sir-voice-status { margin-top: 15px; min-height: 19px }
+.dock,#entry form {
+  position:relative; display: flex; border-radius: 50px; border: 1px solid #465c82; margin: 32px auto 0;
+  background: linear-gradient(175deg,#142c5080,#040c1f 65%);
+  box-shadow: inset 0 1px 9px #9dc9ff25, 0 8px 25px #0003; align-items: center; justify-content: space-evenly;
+}
+.dock { width: min(390px,85%); height: 76px; flex-shrink: 0 }
+.dock button { width: 62px; height: 52px; border-radius: 30px }
+.dock svg:not(.trend) { width: 25px; height: 25px }
+#talk,#entry form button {
+  border-radius: 50%; color: white; width: 86px; height: 86px;
+  background: radial-gradient(circle at 50% 45%,#238bff,#0451ec 60%,#26b9ff);
+  border: 2px solid #83deff; box-shadow: 0 0 10px #27b4ff, 0 0 32px #064cffd9, inset 0 0 14px #56cfff;
+}
+#talk svg { width: 34px; height: 34px }
+#entry { width: min(540px,90%); display: none }
+#entry form { padding: 6px 6px 6px 18px; margin: 16px 0 0; gap: 6px }
+#entry form label { position:absolute; clip-path: inset(50%) }
+#entry form input { flex: 1; width: 0; min-width: 0; padding: 8px 3px; border: none; background: transparent }
+#entry form button { width: 42px; height: 42px; padding: 7px; box-shadow: 0 0 15px #1555ee77; border-width: 1px }
+#workspace.typing #entry { display: block }
+.typing .dock { margin-top: 16px; height: 46px; width: 214px; background: none; border: 0; box-shadow:none }
+.typing .dock button,.typing #talk { padding: 6px; height: 41px; width: 41px; border-width: 1px }
+.typing .dock svg:not(.trend) { width: 21px; height: 21px }
+.typing #talk { box-shadow: 0 0 15px #166aff66 }
+#surface { position:absolute; inset: 2% 38% 5% 2%; overflow: auto; scrollbar-width: thin; padding: 5px }
+[data-layout=focus] #surface { display: none }
+[data-layout=split] #assistant { width: 38%; left: 62%; padding-right: 1% }
+[data-layout=split] .aura { height: min(47vh,34vw) }
+[data-layout=split] #subtitle { font-size: 18px }
+[data-layout=split] .dock { max-width: 82% }
+[data-layout=shelf] #surface { inset: 67% 3% 4% }
+[data-layout=shelf] #assistant { height: 65%; padding-bottom: 0 }
+[data-layout=shelf] .aura { height: 36vh }
+[data-layout=shelf] #assistant h1 { font-size: 30px }
+[data-layout=shelf] .dock { margin-top: 16px; max-height: 56px }
+[data-layout=shelf]:not(.typing) #talk { width: 68px;height:68px }
+#tiles { display: grid; min-height: 100%; gap: var(--gap); grid-template-columns: repeat(2,minmax(0,1fr)); align-content: stretch }
+#tiles[data-count="1"] { grid-template-columns: 1fr }
+#tiles .tile:only-child { min-height: 100% }
+[data-layout=shelf] #tiles { grid-template-columns: repeat(3,minmax(0,1fr)) }
+[data-layout=shelf] #tiles[data-count="1"] { grid-template-columns: minmax(0,445px); justify-content: center }
+[data-layout=shelf] #tiles[data-count="2"] { grid-template-columns: repeat(2,minmax(0,445px)); justify-content: center }
+[data-layout=split] #tiles .earnings { grid-column: 1/-1; min-height: 320px }
+[data-layout=split] #tiles:has(.earnings)[data-count="3"] { grid-template-rows: minmax(325px,2.7fr) minmax(150px,1fr); height: 100% }
+[data-layout=board] #surface { inset: 0 5% 23% }
+[data-layout=board] #assistant { flex-direction: row; gap: 2%; top: 78%; height: 22%; padding: 0 5% }
+[data-layout=board] .aura { width: 24%; height: 100% }
+[data-layout=board] #assistant h1 { font-size: 24px; margin:0; max-width: 23% }
+[data-layout=board] #assistant #subtitle { display:none }
+[data-layout=board] .dock,[data-layout=board] #entry form { margin:0 }
+[data-layout=board] #assistant #sir-voice-status { position:absolute; bottom:0; right: 5% }
+[data-layout=board] #assistant>p:not(#subtitle):not(#sir-voice-status) { position:absolute; top:0; right:6%; margin:0 }
+[data-layout=board] #entry { max-width: 40% }
+[data-layout=board] #tiles { grid-auto-rows: minmax(175px,1fr) }
+.tile,#reader,#options {
+  background: linear-gradient(140deg,#0d1b36dd,#060e21dd 72%); border: 1px solid #334463;
+  box-shadow: inset 0 1px 5px #96cfff0a; border-radius: 22px;
+  padding: clamp(18px,2vw,34px); min-width: 0;
+}
+.tile { display:flex; flex-direction:column; justify-content:center; position: relative; overflow:hidden; min-height: 145px }
+.tile h2,#options h2,#reader h2 { font: 500 clamp(18px,1.58vw,26px)/1.3 system-ui; margin:0 }
+.tile strong { font-size:clamp(28px,3vw,54px); font-weight:550; letter-spacing:-.03em; margin:7px 0 0; line-height:1.2; font-variant-numeric:tabular-nums }
+.tile small,.tile a { color:#b9c9e6; margin-top:5px; font-size:15px; text-decoration:none }
+.tile a:hover { text-decoration:underline }
+.tile h2 { display:flex; align-items:center; gap:12px }
+.tile h2::before { content:""; width:11px; height:11px; border-radius:50%; background:#63e4dd; box-shadow:0 0 14px #14adad55; flex:none }
+.attention h2::before { background:#ffc476 }
+.workflows h2::before { background:#639aff }
+.earnings h2::before { content:"S"; font:bold 21px/30px system-ui; width:30px; height:30px; text-align:center; border-radius:8px; background:linear-gradient(130deg,#995aff,#4d3ccd) }
+.positive,.negative { margin-left:12px; color:#5ceabc }
+.negative { color:#ffb397 }
+.trend { overflow:visible; width: 100%; height: 45px; margin: 8px 0 0; flex:auto; min-height:32px }
+.days { display:flex; justify-content:space-between; color:var(--muted); font-size:13px }
+.tile .legend { font-size:13px; margin: 14px auto 0 }
+.period { position:absolute; right:20px; top:20px; display:flex; gap:4px }
+.period button { padding:5px 12px; font-size:14px; border-radius:8px }
+#reader { position:relative; min-height:100% }
+#tiles .tile { overflow:auto }
+#reader details { margin-top:1em }
+#tiles .earnings h2 { font-size:clamp(17px,1.55vw,24px) }
+[data-layout=split] .earnings h2 { padding-right:118px }
+@media (max-width:1000px){ [data-layout=split] .earnings h2 {padding-right:0} }
+.adaptive #thread article { margin: .8rem 0 2rem; border: 0; padding: 0 }
+.adaptive .question { color:white; background:#18305a }
+.adaptive .shortcuts { margin:0 0 20px; gap:8px }
+.adaptive .shortcuts button,.adaptive #thread button { background:#0b1c3a; color:#e7f2ff; border:1px solid #425478; padding:7px 11px }
+.adaptive .shortcuts button:hover,.adaptive #thread button:hover { background:#234073 }
+.adaptive .note { color:var(--muted); font-size:14px }
+#options { width:min(440px,93%); background:#09152a; color:#f4f8ff; max-height:85dvh }
+#options::backdrop { background:#00081c99; backdrop-filter:blur(8px) }
+#options header { border:none }
+#options header p { margin:0; display:block }
+#options header nav { display:grid; grid-template-columns:1fr 1fr; gap:16px }
+#options header strong { display:none }
+.dialogtitle,.manage,.presets { display:flex; align-items:center; justify-content:space-between; gap:7px; flex-wrap:wrap }
+#choices { display:grid; gap:10px; margin-top:20px }
+#choices .primary { background:linear-gradient(120deg,#164be1,#116bfc); border-color:#589aff }
+#choices .primary:hover { background:#2352c8 }
+#choices .tile {padding:16px; max-height:218px}
+#choices .tile .trend {height:40px}
+#choices p { font-size:14px; color:var(--muted) }
+#choices input { width:100% }
+.manage button,.presets button,#dismiss { padding:7px 10px; font-size:14px }
+.manage button:first-child { margin-left:auto }
+#notice:not(:empty) { position:fixed; bottom:10px; left:50%; transform:translateX(-50%); background:#203b6b; padding:8px 15px; border-radius:16px; z-index:5 }
+[data-layout=stack] .stage { display:flex; flex-direction:column; overflow:auto }
+[data-layout=stack] #assistant { position:relative; padding:0; flex:none; height:auto }
+[data-layout=stack] #surface { position:relative; inset:auto; padding:12px; flex:none }
+[data-layout=stack] .aura { height: min(230px,31vh) }
+[data-layout=stack] #tiles { grid-template-columns: 1fr }
+[data-layout=stack] .dock { margin-top:15px; max-height:55px; max-width:295px }
+[data-layout=stack]:not(.typing) #talk { width:63px;height:63px }
+[data-layout=stack] .trend { height:95px }
+[data-layout=stack] .period { position:static; margin-bottom:15px }
+[data-layout=stack] #assistant h1 { margin-top:0;font-size:25px }
+@media (max-height:750px) {
+  #tiles .tile {padding:15px 20px}
+  .tile strong {font-size:clamp(23px,3vw,32px)}
+  .tile h2 {font-size:17px}
+}
+@media (max-width: 1150px) {
+  [data-layout=split] .dock { max-width: 92% }
+  [data-layout=split] #talk { padding:9px }
+  [data-layout=split] #assistant h1 { font-size:26px }
+}
+@media (max-width: 1000px) {
+  #add span { position:absolute; clip-path:inset(50%) }
+  #add { padding: 10px }
+  .period { position:static; margin-bottom:9px }
+  .brand small { display:none }
+}
+@media (max-width: 819px) {
+  html body.adaptive { --bar: 114px; --rail: 0px }
+  #workspace { padding-bottom:58px }
+  .top { align-items:flex-start; padding:10px 16px }
+  #tabs { position:absolute; bottom:4px; left:50%; transform:translateX(-50%); max-width:95%; padding:2px }
+  #tabs button { padding:8px 12px; font-size:14px }
+  .rail { position:fixed; top:auto; height:58px; width:100%; flex-direction:row; background:#040d21; border-top:1px solid var(--line); padding:0; justify-content:space-evenly; gap:1px }
+  .rail button:first-child,#preferences { margin:0 }
+  .brand small { display:flex; font-size:13px }
+  .aura { height:min(50vh,88vw) }
+  #subtitle { font-size:15px }
+  #notice:not(:empty) { bottom:62px; width:90% }
+}
+@media (max-height: 600px) {
+  .stage { overflow:auto }
+  #assistant { padding:0 }
+  .aura { height:25vh }
+  .dock { margin-top:14px; max-height:54px }
+  #workspace:not(.typing) #talk { width:60px;height:60px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #assistant { transition: left .65s cubic-bezier(.2,.8,.2,1), top .65s, width .65s cubic-bezier(.2,.8,.2,1), height .6s }
+  .aura { transition:height .6s, width .6s }
+  .listening #talk { animation:listen 1.15s ease-in-out infinite alternate }
+  .trace { stroke-dasharray:1; animation:draw .95s ease-out }
+  #options[open] { animation:appear .18s ease-out }
+  .adaptive button { transition:background-color .2s,box-shadow .3s }
+}
+@keyframes listen { to { box-shadow:0 0 18px #3cf,0 0 52px #1266ff,inset 0 0 28px #5ef } }
+@keyframes draw { from {stroke-dashoffset:1} to {stroke-dashoffset:0} }

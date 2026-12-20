@@ -1,0 +1,457 @@
+(() => {
+  const $ = selector => document.querySelector(selector);
+  const policy = window.sirLayout;
+  const intro = $('[data-workspace]');
+  if (!policy || !window.sirWidget || !intro || !window.HTMLDialogElement) return;
+  const key = 'sir.screens.v1.' + intro.dataset.workspace;
+  let screens = policy.defaults();
+  try { screens = policy.restore(JSON.parse(localStorage.getItem(key))); } catch {}
+  const thread = $('#thread');
+  const message = $('#sir-message');
+  const voice = $('#sir-voice');
+  const status = $('#sir-voice-status');
+  const composer = $('.composer');
+  const form = message.form;
+  const oldNav = $('body > header');
+  const info = $('main > details');
+  const menu = document.createElement('dialog');
+  const main = $('main');
+  const paths = {
+    home:'M3 10 12 3 21 10V21H15V14H9V21H3Z',
+    chart:'M5 20V14M12 20V8M19 20V3',
+    work:'M3 7H21V20H3ZM8 7V4H16V7M3 12Q12 16 21 12M12 13V16',
+    add:'M12 4V20M4 12H20',
+    edit:'M15 5L19 9M3 21L4 16L17 3Q18 2 19 3L21 5Q22 6 21 7L8 20Z',
+    grid:'M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z',
+    keyboard:'M2 5H22V19H2ZM6 9H6.1M10 9H10.1M14 9H14.1M18 9H18.1M6 12H6.1M10 12H10.1M14 12H14.1M18 12H18.1M8 15H16',
+    mic:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1M12 19V22M9 22H15',
+    chat:'M21 11A9 8 0 0 1 8 18L3 20L4 15A9 8 0 1 1 21 11Z',
+    settings:'M3 6H14M18 6H21M3 18H6M10 18H21M14 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0M6 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
+    menu:'M3 6H21M3 12H21M3 18H21',
+    close:'M5 5L19 19M5 19L19 5',
+    send:'M12 20V4M5 11L12 4L19 11',
+  };
+  const icon = id => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[id]}"/></svg>`;
+  const tool = (id, label, glyph) => `<button type="button" id="${id}" aria-label="${label}" title="${label}">${icon(glyph)}</button>`;
+  const root = document.createElement('div');
+  root.id = 'workspace';
+  root.innerHTML = `<div class="top">
+    <div class="brand"><i></i>Sir <small>Local</small></div>
+    <div id="tabs" role="group" aria-label="Dashboards"></div>
+    <div class="tools"><button id="add">${icon('add')}<span>Add widget</span></button>${tool('edit','Edit layout','edit')}</div>
+    </div>
+    <aside class="rail" aria-label="Shortcuts">
+      ${tool('browse','Project menu','menu')}${tool('start','Home','home')}${tool('money','Finance','chart')}${tool('overview','Overview','work')}
+      ${tool('new','New dashboard','add')}${tool('preferences','Layout settings','settings')}
+    </aside>
+    <div class="stage">
+      <section id="assistant" aria-label="Sir">
+        <div class="aura"><canvas aria-hidden="true"></canvas><img alt="" src="portrait.webp"></div>
+        <h1 aria-live="polite"></h1>
+        <p id="subtitle"></p>
+        <div class="dock">${tool('keyboard','Type a message','keyboard')}${tool('talk','Voice input','mic')}${tool('history','Conversation and shortcuts','chat')}</div>
+        <div id="entry"></div>
+      </section>
+      <div id="surface"><div id="tiles"></div><div id="reader"></div></div>
+    </div>
+    <div id="notice" role="status"></div>`;
+  menu.id = 'options';
+  menu.setAttribute('aria-labelledby', 'option-title');
+  menu.innerHTML = `<div class="dialogtitle"><h2 id="option-title"></h2>${tool('dismiss','Close dialog','close')}</div><div id="choices"></div>`;
+  document.body.append(menu);
+  const shortcuts = $('.shortcuts');
+  const note = $('.composer .note');
+  const provider = composer.querySelector('p:not([id]):not(.note)');
+  root.querySelector('#entry').append(form);
+  root.querySelector('#assistant').append(status);
+  if (provider) root.querySelector('#assistant').append(provider);
+  root.querySelector('#reader').append(shortcuts, thread, note, info);
+  voice.classList.add('driver');
+  root.append(voice);
+  oldNav.hidden = true;
+  main.replaceChildren(root);
+  document.body.classList.add('adaptive');
+  message.placeholder = 'Ask Sir…';
+  form.querySelector('button').innerHTML = icon('send');
+  form.querySelector('button').setAttribute('aria-label', 'Ask Sir');
+  const talk = $('#talk');
+  const head = $('#assistant h1');
+  const subtitle = $('#subtitle');
+  const reader = $('#reader');
+  const choices = $('#choices');
+  menu.onclose = () => { if (!menu.open) choices.replaceChildren(); };
+  let active = 0;
+  let temporary = null;
+  let reading = Boolean($('#answer').textContent.trim());
+  let facts;
+  let period = 'week';
+  let caption = '';
+  let dictated = false;
+  let typed = voice.hidden;
+  let noticeTimer;
+  let lastLayout;
+  const counts = new Map();
+  const current = () => screens[active];
+  const visible = () => temporary ?? current().items;
+
+  function notify(text) {
+    clearTimeout(noticeTimer);
+    $('#notice').textContent = text;
+    noticeTimer = setTimeout(() => { $('#notice').textContent = ''; }, 4300);
+  }
+
+  function save() {
+    try { localStorage.setItem(key, JSON.stringify(screens)); }
+    catch { notify('Browser storage is off. Changes last until you leave.'); }
+  }
+
+  function action(label, callback, title) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    if (title) button.setAttribute('aria-label', title);
+    button.onclick = callback;
+    return button;
+  }
+
+  function nav() {
+    const tabs = $('#tabs');
+    const restoreFocus = tabs.contains(document.activeElement);
+    tabs.replaceChildren(...screens.map((screen, index) => {
+      const button = action(screen.name, () => select(index));
+      button.setAttribute('aria-pressed', index === active);
+      return button;
+    }), action('+', create, 'Create dashboard'));
+    const selected = tabs.children[active];
+    if (restoreFocus) selected.focus({preventScroll:true});
+    tabs.scrollLeft = selected.offsetLeft - tabs.clientWidth / 2 + selected.clientWidth / 2;
+    ['start','overview','money'].forEach((id, i) => $('#'+id).setAttribute('aria-pressed', i === active));
+  }
+
+  function displayVoice() {
+    const listening = voice.dataset.capturing === 'true';
+    root.classList.toggle('listening', listening);
+    root.classList.toggle('typing', typed && !listening);
+    head.textContent = listening ? 'Listening…' : reading ? 'Conversation' :
+      !visible().length ? 'How can I help?' : temporary ? 'Your widgets' : current().name;
+    subtitle.textContent = listening ? 'Speak your request' : caption || (reading ? 'Ask a follow-up or choose a shortcut.' :
+      visible().length ? 'What would you like to see?' : 'Ask about your project or open a dashboard.');
+    talk.setAttribute('aria-label', voice.hidden ? 'Switch to text' : voice.textContent);
+    talk.title = talk.getAttribute('aria-label');
+    talk.disabled = voice.disabled;
+    talk.innerHTML = icon(voice.hidden ? 'chat' : listening ? 'close' : 'mic');
+    $('#keyboard').setAttribute('aria-pressed', typed);
+    $('#history').setAttribute('aria-pressed', reading);
+  }
+
+  function layout() {
+    const size = policy.choose(visible(), current().layout, innerWidth, innerHeight, reading);
+    const changed = size !== lastLayout;
+    root.dataset.layout = lastLayout = size;
+    root.dataset.reading = reading;
+    reader.hidden = !reading;
+    $('#tiles').hidden = reading;
+    displayVoice();
+    return changed;
+  }
+
+  function tiles() {
+    const target = $('#tiles');
+    const expanded = ['split','stack'].includes(lastLayout);
+    const oldFocus = target.contains(document.activeElement) && document.activeElement.textContent;
+    const widgets = visible().map(id => window.sirWidget(id, facts, period, expanded, mode => {
+      period = mode;
+      tiles();
+    }));
+    target.dataset.count = widgets.length;
+    target.replaceChildren(...widgets);
+    if (oldFocus) [...target.querySelectorAll('button,a')].find(el => el.textContent === oldFocus)?.focus({preventScroll:true});
+  }
+
+  function show() {
+    layout();
+    nav();
+    tiles();
+    const surface = $('#surface');
+    surface.scrollTop = 0;
+    $('.stage').scrollTop = 0;
+    for (const animation of surface.getAnimations()) animation.cancel();
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches && lastLayout !== 'focus') {
+      surface.animate([{opacity:0,transform:'translateY(16px)'},{opacity:1,transform:'none'}],
+        {duration:420, easing:'ease-out'});
+    }
+  }
+
+  function select(index, items = null) {
+    active = index;
+    temporary = items;
+    caption = '';
+    reading = false;
+    period = 'week';
+    show();
+  }
+
+  function open(title, ...nodes) {
+    $('#option-title').textContent = title;
+    choices.replaceChildren(...nodes);
+    if (!menu.open) menu.showModal();
+  }
+  $('#dismiss').onclick = () => menu.close();
+  $('#browse').onclick = () => {
+    const links = oldNav.cloneNode(true);
+    links.hidden = false;
+    open('Project menu', links, action('Open conversation', () => { menu.close(); conversation(); }));
+  };
+
+  function create(proposal) {
+    const items = proposal?.items || [];
+    if (screens.length >= 10) return notify('Remove a custom dashboard to make room.');
+    const input = document.createElement('input');
+    input.maxLength = 22;
+    input.value = proposal?.create || '';
+    input.placeholder = 'Dashboard name';
+    input.setAttribute('aria-label', 'Dashboard name');
+    const confirm = action('Create dashboard', () => {
+      const name = policy.screenName(input.value);
+      if (!name || screens.some(s => s.name.toLowerCase() === name.toLowerCase())) {
+        input.setCustomValidity('Choose a unique dashboard name.');
+        return input.reportValidity();
+      }
+      screens.push({name, items, layout:'auto'});
+      save();
+      select(screens.length - 1);
+      if (items.length) menu.close();
+      else library();
+    });
+    input.oninput = () => input.setCustomValidity('');
+    input.onkeydown = event => { if (event.key === 'Enter') confirm.click(); };
+    const summary = document.createElement('p');
+    summary.textContent = items.length ? items.map(id => policy.names[id]).join(' · ') :
+      'Choose a name, then add your first widget.';
+    open('New dashboard', input, summary, confirm);
+    input.focus();
+  }
+
+  function library() {
+    const entries = Object.entries(policy.names).map(([id, name]) => {
+      const present = current().items.includes(id);
+      const button = action(name + (present ? '  ✓' : '  +'), () => {
+        current().items.push(id);
+        save();
+        select(active);
+        menu.close();
+      });
+      button.disabled = present;
+      return button;
+    });
+    open('Add to ' + current().name, ...entries);
+  }
+
+  function settings() {
+    const screen = current();
+    const group = document.createElement('div');
+    group.className = 'presets';
+    for (const mode of policy.presets) {
+      const button = action({auto:'Auto', shelf:'Shelf', split:'Split', board:'Grid'}[mode], () => {
+        screen.layout = mode;
+        save();
+        select(active);
+        menu.close();
+      });
+      button.setAttribute('aria-pressed', screen.layout === mode);
+      group.append(button);
+    }
+    const rows = screen.items.map((id, index) => {
+      const row = document.createElement('div');
+      row.className = 'manage';
+      const name = policy.names[id];
+      function change(remove) {
+        screen.items.splice(index, 1);
+        if (!remove) screen.items.splice(index - 1, 0, id);
+        save();
+        select(active);
+        settings();
+        $('#dismiss').focus();
+      }
+      const up = action('↑', () => change(false), 'Move '+name+' earlier');
+      up.disabled = index === 0;
+      row.append(name, up, action('Remove', () => change(true), 'Remove '+name));
+      return row;
+    });
+    const help = document.createElement('p');
+    help.textContent = 'Auto adapts to your widgets. Narrow windows stack content. Layouts are saved in this browser.';
+    open('Layout · ' + screen.name, group, help, ...rows, action('Add widget', library));
+    if (active >= 3) choices.append(action('Delete dashboard', () => {
+      open('Delete '+screen.name+'?', action('Cancel', settings), action('Delete', () => {
+        screens.splice(active, 1);
+        save();
+        select(0);
+        menu.close();
+      }));
+    }));
+  }
+
+  function conversation() {
+    reading = true;
+    caption = '';
+    typed = true;
+    show();
+    message.focus({preventScroll:true});
+  }
+
+  function handle(text, reply) {
+    const cmd = policy.command(text, screens);
+    if (!cmd) {
+      dictated = false;
+      conversation();
+      return false;
+    }
+    if (cmd.create !== undefined) {
+      reply.textContent = 'Review the proposed screen before saving.';
+      dictated = false;
+      create(cmd);
+      return true;
+    }
+    if (dictated) {
+      typed = false;
+      status.textContent = 'Dictation sent';
+    }
+    dictated = false;
+    const index = cmd.index ?? active;
+    const needsChart = cmd.finance && !screens[index].items.includes('earnings');
+    select(index, cmd.focus ? [] : needsChart ? policy.defaults()[2].items : cmd.items ?? null);
+    if (cmd.day) {
+      period = 'day';
+      tiles();
+    }
+    caption = text;
+    displayVoice();
+    reply.textContent = cmd.focus ? 'Widgets hidden.' : cmd.items ? 'Here are your widgets.' : 'Opened ' + current().name + '.';
+    const id = cmd.finance ? 'earnings' : cmd.items?.length === 1 ? cmd.items[0] : null;
+    if (id && (!['earnings','today','comparison'].includes(id) || facts?.earnings) && !screens[0].items.includes(id)) {
+      counts.set(id, (counts.get(id) || 0) + 1);
+      if (counts.get(id) === 2) {
+        const description = document.createElement('p');
+        description.textContent = 'You’ve asked for this twice. Keep it on your Home dashboard?';
+        const preview = window.sirWidget(id, facts, 'week', false);
+        preview.inert = true;
+        const pin = action('Add to Home', () => {
+          screens[0].items.push(id);
+          save();
+          select(0);
+          menu.close();
+        });
+        pin.className = 'primary';
+        open('Pin ' + policy.names[id] + '?', description, preview, pin, action('Not now', () => menu.close()));
+      }
+    }
+    return true;
+  }
+
+  function type() {
+    typed = true;
+    dictated = false;
+    displayVoice();
+    message.focus({preventScroll:true});
+  }
+  $('#start').onclick = () => select(0);
+  $('#money').onclick = () => select(2);
+  $('#overview').onclick = () => select(1);
+  $('#new').onclick = create;
+  $('#add').onclick = library;
+  $('#edit').onclick = $('#preferences').onclick = settings;
+  $('#history').onclick = () => {
+    if (!reading) return conversation();
+    reading = false;
+    show();
+  };
+  $('#keyboard').onclick = () => {
+    if (!typed || message.value || voice.hidden) return type();
+    typed = false;
+    displayVoice();
+  };
+  talk.onclick = () => {
+    if (voice.hidden) return type();
+    voice.click();
+  };
+  voice.addEventListener('capturechange', () => {
+    if (!voice.dataset.capturing && message.value) typed = dictated = true;
+    displayVoice();
+  });
+  new MutationObserver(displayVoice).observe(voice, {attributes:true, childList:true});
+  window.addEventListener('resize', () => { if (layout()) tiles(); });
+  window.sirWorkspace = {handle, reveal:() => {
+    if (reading) {
+      $('#surface').scrollTop = Math.max(0, thread.lastElementChild.offsetTop - 95);
+      if (lastLayout === 'stack') thread.lastElementChild.scrollIntoView({block:'nearest'});
+    }
+  }};
+  show();
+
+  let loading = false;
+  async function refresh() {
+    if (loading || document.hidden) return;
+    loading = true;
+    try {
+      const result = await fetch('widgets', {redirect:'error'});
+      if (!result.ok) throw Error();
+      const next = await result.json();
+      const changed = !facts || JSON.stringify(next) !== JSON.stringify(facts);
+      facts = next;
+      if (changed || visible().includes('clock')) tiles();
+    } catch {
+      facts = null;
+      tiles();
+      notify('Project data unavailable. Retrying in a minute.');
+    } finally { loading = false; }
+  }
+  refresh();
+  setInterval(refresh, 60000);
+  document.addEventListener('visibilitychange', refresh);
+
+  // Luminous audio field. No audio samples, permissions or network access.
+  const canvas = $('.aura canvas');
+  const ctx = canvas.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  let frame;
+  let previous = -100;
+  function paint(time) {
+    if (!reduce.matches && !document.hidden) frame = requestAnimationFrame(paint);
+    if (time - previous < 32 && !reduce.matches) return;
+    previous = time;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    const ratio = Math.min(2, devicePixelRatio);
+    if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
+      canvas.width = Math.round(w * ratio);
+      canvas.height = Math.round(h * ratio);
+      ctx.setTransform(ratio,0,0,ratio,0,0);
+    }
+    ctx.clearRect(0,0,w,h);
+    const t = reduce.matches ? 0 : time * (voice.dataset.capturing ? .0029 : .0009);
+    const amplitude = h * (voice.dataset.capturing ? .25 : .16);
+    for (let band = -8; band <= 8; band++) {
+      ctx.fillStyle = Math.abs(band) < 2 ? '#6bcfff' : '#287fff';
+      ctx.globalAlpha = .85 - .092 * Math.abs(band);
+      for (let x = 0; x < w; x += 4) {
+        const a = x/45 + t;
+        const y = h*.5 + amplitude * (.66*Math.sin(a+band*.09) + .27*Math.cos(1.7*a - 2*t+band*.18))
+          + band * (2.7 + 1.8 * Math.cos(a*.5-t));
+        const size = 1.2 + .75 * Math.cos(x*band + t);
+        ctx.fillRect(x,y,size,size);
+      }
+    }
+  }
+  function restart() {
+    if (reduce.matches) {
+      for (const animation of root.getAnimations({subtree:true})) animation.cancel();
+    }
+    cancelAnimationFrame(frame);
+    previous = -100;
+    paint(performance.now());
+  }
+  reduce.addEventListener('change', restart);
+  document.addEventListener('visibilitychange', restart);
+  new ResizeObserver(restart).observe(canvas);
+  restart();
+})();
