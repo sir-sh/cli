@@ -1,9 +1,12 @@
 <?php
 
+use App\Commands\RunWorkflowCommand;
 use App\Services\Context;
 use App\Services\Tasks\BuiltIn\GitHubQuotaTask;
 use App\Services\Tasks\TaskRegistry;
 use Illuminate\Filesystem\Filesystem;
+use Symfony\Component\Console\Input\ArgvInput;
+use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
@@ -35,6 +38,21 @@ it('returns a fixed failure without helper diagnostics', function (string $reply
     }
     expect(fn () => $task->execute([], new Context))->toThrow(RuntimeException::class, 'Quota unavailable. Check the local helper, Keychain and approval.');
 })->with(['', '{"limit":3,"remaining":5}', '{"remaining":"private","limit":5}', 'private diagnostic']);
+
+it('requires an interactive direct terminal even when automation inherits a tty', function () {
+    $gate = new ReflectionMethod(RunWorkflowCommand::class, 'mayPromptForVault');
+    $definition = (new RunWorkflowCommand)->getDefinition();
+    $input = new ArgvInput(['sir', 'quota'], $definition);
+    expect($gate->invoke(null, $input, true))->toBeTrue()
+        ->and($gate->invoke(null, $input, false))->toBeFalse()
+        ->and($gate->invoke(null, new ArrayInput(['workflow' => 'quota'], $definition), true))->toBeFalse();
+    $input->setInteractive(false);
+    expect($gate->invoke(null, $input, true))->toBeFalse();
+    foreach (['--yes', '--non-interactive', '--dry-run'] as $flag) {
+        $automated = new ArgvInput(['sir', 'quota', $flag], $definition);
+        expect($gate->invoke(null, $automated, true))->toBeFalse();
+    }
+});
 
 it('reports network and interaction, permits preview and refuses unattended runs', function () {
     $root = sys_get_temp_dir().'/sir-quota-'.bin2hex(random_bytes(6));

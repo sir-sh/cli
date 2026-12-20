@@ -17,6 +17,7 @@ use App\Services\Workflows\WorkflowRunner;
 use App\Services\Workflows\WorkflowSummary;
 use LaravelZero\Framework\Commands\Command;
 use Symfony\Component\Console\Input\ArgvInput;
+use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Yaml\Yaml;
 
 class RunWorkflowCommand extends Command
@@ -89,9 +90,8 @@ class RunWorkflowCommand extends Command
         }
 
         // Grant access to the native confirmation dialog only for this direct CLI run.
-        if ($this->input instanceof ArgvInput && ! $dryRun && ! $this->option('yes') && ! $this->option('non-interactive') && $this->input->isInteractive()
-            && is_array($workflow['steps'] ?? null) && in_array('vault.github-quota', array_column($workflow['steps'], 'task'), true)
-            && defined('STDIN') && function_exists('stream_isatty') && stream_isatty(STDIN)) {
+        if (is_array($workflow['steps'] ?? null) && in_array('vault.github-quota', array_column($workflow['steps'], 'task'), true)
+            && self::mayPromptForVault($this->input, defined('STDIN') && function_exists('stream_isatty') && stream_isatty(STDIN))) {
             $taskRegistry = clone $taskRegistry;
             $taskRegistry->register('vault.github-quota', GitHubQuotaTask::forWorkflow($workflow));
         }
@@ -129,6 +129,12 @@ class RunWorkflowCommand extends Command
 
             return self::FAILURE;
         }
+    }
+
+    private static function mayPromptForVault(InputInterface $input, bool $terminal): bool
+    {
+        return $terminal && $input instanceof ArgvInput && $input->isInteractive()
+            && ! $input->getOption('dry-run') && ! $input->getOption('yes') && ! $input->getOption('non-interactive');
     }
 
     private function gatherInputs(array $workflow): array
