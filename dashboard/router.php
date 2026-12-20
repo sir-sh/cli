@@ -11,7 +11,7 @@ $project = getenv('SIR_DASHBOARD_PROJECT');
 header('Cache-Control: no-store');
 header('Referrer-Policy: no-referrer');
 header('X-Content-Type-Options: nosniff');
-header("Content-Security-Policy: default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+header("Content-Security-Policy: default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 
 if (! $key || ! $project || ! $address || ($_SERVER['HTTP_HOST'] ?? '') !== $address
     || ($_SERVER['REMOTE_ADDR'] ?? '') !== '127.0.0.1') {
@@ -69,7 +69,15 @@ $app = require $base.'/bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
 
 $route = substr($path, strlen($prefix));
-$assets = ['/local-voice.js' => 'application/javascript; charset=utf-8', '/home.js' => 'application/javascript; charset=utf-8', '/home.css' => 'text/css; charset=utf-8', '/sir.webp' => 'image/webp'];
+if ($method === 'GET' && $route === '/specialist.js') {
+    header("Content-Security-Policy: default-src 'none'; connect-src 'none'; worker-src 'none'; script-src 'none'");
+    header('Content-Type: application/javascript; charset=utf-8');
+    readfile(__DIR__.'/specialist.js');
+
+    return;
+}
+
+$assets = ['/team.js' => 'application/javascript; charset=utf-8', '/local-voice.js' => 'application/javascript; charset=utf-8', '/home.js' => 'application/javascript; charset=utf-8', '/home.css' => 'text/css; charset=utf-8', '/sir.webp' => 'image/webp'];
 if ($method === 'GET' && isset($assets[$route])) {
     header('Content-Type: '.$assets[$route]);
     readfile(__DIR__.$route);

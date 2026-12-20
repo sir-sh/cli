@@ -211,3 +211,18 @@ it('records the outcome of an approved relay check and leaves skipped retries un
     file_put_contents('yarn.lock', '');
     expect($run())->toBe('succeeded')->and($this->queue->followups())->toBe([]);
 });
+
+it('projects only typed check categories and state flags into the worker plan', function () {
+    $this->queue->add('morning', 5);
+    unlink('yarn.lock');
+    $this->queue->tick(time());
+    $page = app(Home::class)->render('csrf', 'Review my project');
+    expect($page)->toContain('data-review=', 'team.js')->not->toContain('private-label', 'private-data');
+    preg_match('/data-review="([^"]+)"/', $page, $match);
+    $input = json_decode(html_entity_decode($match[1]), true, flags: JSON_THROW_ON_ERROR);
+    expect($input)->toBe([
+        'issues' => [['tag' => 'project.lockfiles', 'count' => 1]],
+        'schedules' => [['paused' => false, 'running' => false, 'due' => false]],
+    ]);
+    expect(app(Home::class)->render('csrf', '@operations review my project'))->not->toContain('data-review=');
+});

@@ -10,7 +10,6 @@
 
   function addSpeaker(answer) {
     if (!speech || !answer.textContent.trim()) return;
-    const text = answer.innerText;
     const play = document.createElement('button');
     play.type = 'button';
     play.dataset.playback = 'true';
@@ -30,6 +29,9 @@
         previous.classList.remove('speaking');
       }
       if (stop) return;
+      play.hidden = true;
+      const text = answer.innerText;
+      play.hidden = false;
       const line = new SpeechSynthesisUtterance(text);
       line.voice = voice;
       line.onend = line.onerror = () => {
@@ -74,6 +76,10 @@
     thread.append(question, reply);
     thread.setAttribute('aria-busy','true');
     try {
+      if (window.sirTeam?.recall(question.textContent, reply)) {
+        addSpeaker(reply);
+        return;
+      }
       const result = await fetch(form.action, {method:'POST', body:params, redirect:'error'});
       if (!result.ok) throw new Error();
       const page = new DOMParser().parseFromString(await result.text(), 'text/html');
@@ -82,6 +88,8 @@
       const status = page.querySelector('#attention-status');
       if (status?.textContent.includes('·')) document.querySelector('#attention-status').textContent = status.textContent;
       reply.replaceChildren(...answer.childNodes);
+      const review = reply.querySelector('[data-review]');
+      if (review && window.sirTeam) await window.sirTeam.assign(review);
       addSpeaker(reply);
     } catch {
       reply.textContent = 'Unable to reach Sir. Reopen the local dashboard from your terminal.';

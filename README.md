@@ -468,3 +468,26 @@ Direct catalog queries never load operation receipts. The three routine
 checks require no secret or child process. The general CLI can run shell
 code with the privileges and environment of the launching user. Use a
 clean environment and trusted workflows only.
+
+### Review my project
+
+On Home, type or dictate `Review my project`. Sir starts two dedicated
+browser workers. Triage groups open issue categories and ranks the first
+check. Schedule counts paused, due, running and waiting routines. A third
+worker receives their summaries only after both finish. Expand **Three
+assignments** to see ownership and results, or ask `@triage details`,
+`@schedule details` or `@review details` about the latest page snapshot.
+
+The worker script is fixed. Each assignment receives its own in-memory
+copy of approved fields. Names, file paths, request IDs, credentials,
+logs and raw messages are omitted from the assignment. The script's
+content policy blocks outbound connections, child workers and imports.
+Each worker terminates on return or after five seconds. If the browser
+cannot start a worker the review stops. Use **Needs attention** for
+the underlying issues. No workflow is started by the review.
+
+This is deterministic analysis in browser workers sharing the dashboard
+origin. Use these only for the bundled code. They do not provide an OS
+sandbox for third-party code or model-generated scripts. Reload the page
+to clear the transcript and review, or request a fresh review after a
+new run. Run `node --test tests/team.test.cjs` to test the dispatch contract.
