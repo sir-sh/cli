@@ -89,7 +89,7 @@ class RunWorkflowCommand extends Command
         }
 
         // Grant access to the native confirmation dialog only for this direct CLI run.
-        if ($this->input instanceof ArgvInput && ! $dryRun && ! $this->option('non-interactive') && $this->input->isInteractive()
+        if ($this->input instanceof ArgvInput && ! $dryRun && ! $this->option('yes') && ! $this->option('non-interactive') && $this->input->isInteractive()
             && is_array($workflow['steps'] ?? null) && in_array('vault.github-quota', array_column($workflow['steps'], 'task'), true)
             && defined('STDIN') && function_exists('stream_isatty') && stream_isatty(STDIN)) {
             $taskRegistry = clone $taskRegistry;

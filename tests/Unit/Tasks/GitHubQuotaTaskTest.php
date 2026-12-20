@@ -55,6 +55,9 @@ it('reports network and interaction, permits preview and refuses unattended runs
         $nested->run();
         expect($nested->getExitCode())->toBe(1);
         expect($nested->getOutput().$nested->getErrorOutput())->toContain('Sir Vault requires a direct interactive terminal run.');
+        $yes = $invoke('run', 'quota', '--yes');
+        expect($yes->getExitCode())->toBe(1)
+            ->and($yes->getOutput().$yes->getErrorOutput())->toContain('Sir Vault requires a direct interactive terminal run.');
         $run = $invoke('run', 'quota', '--non-interactive');
         expect($run->getExitCode())->toBe(1)
             ->and($run->getOutput().$run->getErrorOutput())->toContain('Sir Vault requires a direct interactive terminal run.');
@@ -63,7 +66,7 @@ it('reports network and interaction, permits preview and refuses unattended runs
     }
 });
 
-it('binds only the loaded definition in the selected project', function () {
+it('binds only a matching local definition on macOS and refuses other platforms', function () {
     $old = getcwd();
     $root = sys_get_temp_dir().'/sir-binding-'.bin2hex(random_bytes(6));
     mkdir($root.'/.sir/workflows', 0700, true);
@@ -74,19 +77,24 @@ it('binds only the loaded definition in the selected project', function () {
         file_put_contents($source, $yaml);
         $plan = ['steps' => [['task' => 'vault.github-quota']], '_meta' => ['path' => $source]];
         $binding = new ReflectionProperty(GitHubQuotaTask::class, 'binding');
-        expect($binding->getValue(GitHubQuotaTask::forWorkflow($plan)))->toBe(['file' => 'quota.yml', 'revision' => hash('sha256', $yaml)]);
-        $native = $plan;
-        $native['_meta']['path'] = str_replace('/', DIRECTORY_SEPARATOR, $source);
-        expect($binding->getValue(GitHubQuotaTask::forWorkflow($native)))->toBe(['file' => 'quota.yml', 'revision' => hash('sha256', $yaml)]);
+        $task = GitHubQuotaTask::forWorkflow($plan);
+        if (PHP_OS_FAMILY !== 'Darwin') {
+            expect($binding->getValue($task))->toBeNull();
+            expect(fn () => $task->execute([], new Context))->toThrow(RuntimeException::class, 'Only macOS is supported.');
+
+            return;
+        }
+        expect($binding->getValue($task))->toBe(['file' => 'quota.yml', 'revision' => hash('sha256', $yaml)]);
+        $differentProject = $plan;
+        $differentProject['_meta']['path'] = dirname($root).'/elsewhere/.sir/workflows/quota.yml';
+        expect($binding->getValue(GitHubQuotaTask::forWorkflow($differentProject)))->toBeNull();
         file_put_contents($source, "steps: []\n");
         expect($binding->getValue(GitHubQuotaTask::forWorkflow($plan)))->toBeNull();
-        if (PHP_OS_FAMILY !== 'Windows') {
-            unlink($source);
-            file_put_contents($root.'/other.yml', $yaml);
-            symlink($root.'/other.yml', $source);
-            clearstatcache(true);
-            expect($binding->getValue(GitHubQuotaTask::forWorkflow($plan)))->toBeNull();
-        }
+        unlink($source);
+        file_put_contents($root.'/other.yml', $yaml);
+        symlink($root.'/other.yml', $source);
+        clearstatcache(true);
+        expect($binding->getValue(GitHubQuotaTask::forWorkflow($plan)))->toBeNull();
     } finally {
         chdir($old);
         (new Filesystem)->deleteDirectory($root);

@@ -16,13 +16,16 @@ class GitHubQuotaTask implements TaskInterface
 
     public static function forWorkflow(array $workflow): self
     {
+        // Only the macOS broker can approve a binding. Other platforms must
+        // never read a definition on the broker's behalf.
+        if (PHP_OS_FAMILY !== 'Darwin') {
+            return new self;
+        }
         $path = $workflow['_meta']['path'] ?? '';
         if (! is_string($path) || ! preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}\.ya?ml\z/', basename($path))) {
             return new self;
         }
-        // The workflow loader appends forward slashes even on Windows.
-        $path = str_replace('/', DIRECTORY_SEPARATOR, $path);
-        $expected = implode(DIRECTORY_SEPARATOR, [getcwd(), '.sir', 'workflows', basename($path)]);
+        $expected = getcwd().'/.sir/workflows/'.basename($path);
         if ($path !== $expected || realpath($path) !== $expected || is_link($path) || ! is_file($path)) {
             return new self;
         }
@@ -59,7 +62,7 @@ class GitHubQuotaTask implements TaskInterface
             throw new RuntimeException('The quota capability does not accept arguments.');
         }
         if (! $this->binding) {
-            throw new RuntimeException('Sir Vault requires a direct interactive terminal run.');
+            throw new RuntimeException('Sir Vault requires a direct interactive terminal run. Only macOS is supported.');
         }
         try {
             $result = json_decode($this->query(), true, 3, JSON_THROW_ON_ERROR);
