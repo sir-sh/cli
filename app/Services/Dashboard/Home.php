@@ -96,7 +96,7 @@ final class Home
             $review = $review || Connections::projectClause($part);
         }
         // Apply the same guard to explicit and model-selected project reviews.
-        $holdReview = preg_match('/\b(?:don.t|do not|without|avoid|never|draft|write|explain|remind|later|if|unless|schedule)\b/i', $text)
+        $holdReview = preg_match('/\b(?:don.t|not|without|avoid|never|draft|write|explain|remind|later|if|unless|schedule|wait|stop|cancel|before|after|until|instead|next week)\b/i', str_replace('’', "'", $text))
             || (str_contains($choice, 'tomorrow') && ! str_contains($external, '@calendar'));
         if ($holdReview) {
             $review = false;
@@ -122,7 +122,8 @@ final class Home
 
         // Generated text cannot invoke commands, integrations or arbitrary workflows.
         $reply = $this->local->answer($text, $history);
-        if ($holdReview && ($reply['route'] ?? null) === 'review') {
+        if ($holdReview && (($reply['route'] ?? null) === 'review'
+            || ($reply === null && preg_match('/\b(?:review|check) (?:my |the |our |this )?project\b/i', $text)))) {
             return '<p>Project reviews run immediately. Ask “Review my project” when you’re ready.</p>';
         }
         if (preg_match('/^(?:(?:can|could|would) you )?(?:draft|write|explain|remind|how can i|how do i)\b/i', $text) && ($reply['route'] ?? null) !== 'chat') {

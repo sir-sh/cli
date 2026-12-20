@@ -203,3 +203,12 @@ it('scopes calendar dates to their own clause in combined requests', function ()
         ->and($home->render('guard', 'Remind me to send an email and review my project'))->not->toContain('data-review=')
         ->and($home->render('guard', 'Review my project tomorrow'))->not->toContain('data-review=');
 });
+
+it('respects spoken negatives and explains deferrals even offline', function () {
+    $this->local->shouldReceive('answer')->twice()->andReturn(['route' => 'review', 'text' => ''], ['route' => 'review', 'text' => '']);
+    $this->local->shouldReceive('answer')->with('Review my project later', null)->once()->andReturn(null);
+    $home = app(Home::class);
+    expect($home->render('guard', 'Review my project, but not now'))->not->toContain('data-review=')
+        ->and($home->render('guard', 'Don’t review my project'))->not->toContain('data-review=')
+        ->and($home->render('guard', 'Review my project later'))->toContain('Project reviews run immediately.');
+});
