@@ -239,3 +239,22 @@ it('shares team health requests and rejects ambiguous model-selected project ord
     expect($home->render('guard', 'Review my project on Monday'))->not->toContain('data-review=')
         ->and($home->render('guard', 'No project review please'))->not->toContain('data-review=');
 });
+
+it('keeps named specialists scoped and includes the catalog only in the full briefing', function () {
+    $inspection = Mockery::mock(WorkflowInspection::class);
+    $inspection->shouldReceive('listing')->andReturn(['workflows' => [['type' => 'yaml', 'name' => 'nightly']]]);
+    app()->instance(WorkflowInspection::class, $inspection);
+    $this->local->shouldNotReceive('answer');
+    $home = app(Home::class);
+
+    expect($home->render('guard', 'Morning briefing'))->toContain('1 installed workflows', 'Review recent runs')
+        ->and($home->render('guard', '@operations briefing'))->toContain('Review recent runs')->not->toContain('1 installed workflows')
+        ->and($home->render('guard', '@operations review my project'))->toContain('Ask Sir for a project review')->not->toContain('data-review=')
+        ->and($home->render('guard', '@operations list workflows'))->toContain('Ask @catalog for workflows')
+        ->and($home->render('guard', '@operations unknown'))->toContain('Try @operations attention')
+        ->and($home->render('guard', 'Needs attention'))->toContain('<h2>Needs attention</h2>')
+        ->and($home->render('guard', 'Show routines'))->toContain('<h2>Routines</h2>')
+        ->and($home->render('guard', '@catalog find nightly'))->toContain('preview?name=nightly')
+        ->and($home->render('guard', '@catalog run nightly'))->toContain('Try @catalog find')->not->toContain('Request run')
+        ->and($home->render('guard', 'history'))->toContain('href="runs"');
+});
