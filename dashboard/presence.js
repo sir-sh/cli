@@ -8,6 +8,7 @@ window.sirPresence = (canvas, root, load = () => import('./butler.js')) => {
     idle:['#327aff','#7dcaff'], listening:['#248fff','#8cfbff'],
     thinking:['#835bff','#e1baff'], speaking:['#00cacf','#adffeb']
   };
+  let ringStrength = 0;
   let actor, pending, offerAt = -Infinity;
   let mode = 'idle', frame, last = -Infinity, wordAt = -Infinity;
 
@@ -18,6 +19,57 @@ window.sirPresence = (canvas, root, load = () => import('./butler.js')) => {
     ctx.globalAlpha = alpha;
     ctx.fillStyle = glow;
     ctx.fillRect(x-radius, y-radius, radius*2, radius*2);
+  }
+
+  // A glass rim behind the portrait. The same word cue drives Sir's mouth
+  // and the travelling crests. Voices without boundaries use the wave cadence.
+  function voiceRing(s, t, pulse, strength) {
+    ctx.save();
+    ctx.translate(0, .435*s);
+    const radius = s * (.378 + .012*pulse);
+    const tilt = .72*t;
+    const dx = radius*Math.cos(tilt), dy = radius*Math.sin(tilt);
+    const spectrum = ctx.createLinearGradient(-dx, -dy, dx, dy);
+    spectrum.addColorStop(0, '#9efff5');
+    spectrum.addColorStop(.14, '#12ccff');
+    spectrum.addColorStop(.38, '#286aff');
+    spectrum.addColorStop(.62, '#87faff');
+    spectrum.addColorStop(.85, '#299cff');
+    spectrum.addColorStop(1, '#485cff');
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineJoin = 'round';
+    function trace(edge) {
+      ctx.beginPath();
+      for (let i = 0; i < 160; i++) {
+        const a = i*tau/160;
+        const bend = .58*Math.sin(3*a + 2.8*t) + .42*Math.sin(5*a - 2*t);
+        const width = .014 + .011*Math.sin(2*a - 3*t);
+        // Keep the crown clear of Sir's hair and the top of the canvas.
+        const freedom = Math.min(1, .22 + 1.6*(1 + Math.sin(a)));
+        const r = radius + s*freedom*((.013 + .028*pulse)*bend + edge*width);
+        ctx.lineTo(r*Math.cos(a), r*Math.sin(a));
+      }
+      ctx.closePath();
+    }
+    function stroke(width, alpha, color = spectrum) {
+      ctx.lineWidth = Math.max(.7, width*s);
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = alpha*strength;
+      ctx.stroke();
+    }
+    trace(0);
+    // Graduated strokes avoid an expensive full-canvas blur at high DPI.
+    stroke(.104, .04);
+    stroke(.065, .07);
+    stroke(.038, .12);
+    stroke(.018, .22 + pulse*.14);
+    stroke(.008, .85);
+    stroke(.0026, .84, '#d6ffff');
+    trace(-1);
+    stroke(.004, .48);
+    trace(1);
+    stroke(.003, .63);
+    ctx.restore();
   }
 
   // A pair of mirrored wave fronts. Travel toward Sir for input, away for output.
@@ -90,10 +142,11 @@ window.sirPresence = (canvas, root, load = () => import('./butler.js')) => {
     }
   }
 
-  function paint(now) {
+  function paint(now, redraw = false) {
     if (document.hidden) return;
     if (!reduced.matches) frame = requestAnimationFrame(paint);
-    if (now-last < 32) return;
+    if (!redraw && now-last < 32) return;
+    const dt = Number.isFinite(last) ? (now-last)/1000 : 0;
     last = now;
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
@@ -113,6 +166,9 @@ window.sirPresence = (canvas, root, load = () => import('./butler.js')) => {
     if (mode === 'thinking') orbits(s,t,colors[mode]);
     else waves(w,s,t,pulse,colors[mode]);
     particles(s,t,pulse,colors[mode]);
+    const target = mode === 'speaking' ? 1 : 0;
+    ringStrength = reduced.matches ? target : ringStrength + (target-ringStrength)*Math.min(1, dt*12);
+    if (ringStrength > .01) voiceRing(s, t, pulse, ringStrength);
     const hand = actor?.draw(now/1000, reduced.matches, s, ratio);
     const age = (now-offerAt)/1000;
     if (hand && !reduced.matches && mode === 'idle' && age > .28 && age < 1.26) {
@@ -133,8 +189,8 @@ window.sirPresence = (canvas, root, load = () => import('./butler.js')) => {
 
   function restart() {
     cancelAnimationFrame(frame);
-    last = -Infinity;
-    paint(performance.now());
+    // Resize clears the canvas, not the elapsed time since the last frame.
+    paint(performance.now(), true);
   }
   reduced.addEventListener('change', () => {
     if (reduced.matches) {

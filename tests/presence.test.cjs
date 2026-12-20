@@ -64,24 +64,48 @@ test('reduced motion redraws static states, hidden tabs suspend, resume has one 
   const media = Object.assign(new EventTarget(), {matches:true});
   const frames = new Set();
   let draws = 0;
+  let strokes = 0;
+  let now = 0;
+  let resize;
   const ctx = {setTransform(){}, clearRect(){ draws++; }, translate(){}, fillRect(){},
+    save(){}, restore(){}, beginPath(){}, closePath(){}, lineTo(){}, stroke(){ strokes++; },
+    createLinearGradient:() => ({addColorStop(){}}),
     createRadialGradient:() => ({addColorStop(){}})};
   const canvas = {clientWidth:320, clientHeight:225, getContext:() => ctx};
   vm.runInNewContext(source('presence'), {
-    window, document, matchMedia:() => media, performance, devicePixelRatio:3,
-    ResizeObserver:class {observe(){}},
+    window, document, matchMedia:() => media, performance:{now:()=>now}, devicePixelRatio:3,
+    ResizeObserver:class {constructor(callback){ resize = callback; } observe(){}},
     requestAnimationFrame:() => { const id = Symbol(); frames.add(id); return id; },
     cancelAnimationFrame:id => frames.delete(id)
   });
   const field = window.sirPresence(canvas, {getAnimations:() => []});
   assert.equal(canvas.width, 640);
-  for (const phase of ['listening','transcribing','idle','thinking','speaking']) field.set(phase);
+  for (const phase of ['listening','transcribing','idle','thinking']) field.set(phase);
+  assert.equal(strokes, 0);
+  field.set('speaking');
+  assert.ok(strokes > 0);
   field.word();
   assert.equal(draws, 6);
   assert.equal(frames.size, 0);
   media.matches = false;
   media.dispatchEvent(new Event('change'));
   field.set('idle');
+  function transition() {
+    for (let i=0; i<36; i++) {
+      now += 1000/60;
+      canvas.clientWidth++;
+      strokes = 0;
+      resize();
+    }
+  }
+  transition();
+  assert.equal(strokes, 0);
+  field.set('speaking');
+  transition();
+  assert.ok(strokes > 0);
+  field.set('idle');
+  transition();
+  assert.equal(strokes, 0);
   assert.equal(frames.size, 1);
   document.hidden = true;
   document.dispatchEvent(new Event('visibilitychange'));
