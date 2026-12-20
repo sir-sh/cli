@@ -95,11 +95,10 @@ final class Home
         foreach (preg_split('/\s*(?:,|\band\b)\s*/', $choice) as $part) {
             $review = $review || Connections::projectClause($part);
         }
-        if ($external === '' && preg_match('/^(.+) (?:tomorrow|later)$/', $choice, $deferred)
-            && (Connections::projectClause($deferred[1]) || $deferred[1] === 'project review')) {
-            return '<p>Project reviews run immediately. Ask “Review my project” when you’re ready.</p>';
-        }
-        if ($external === '' && preg_match('/\b(?:don.t|do not|without|avoid|never|draft|write|explain|remind|later|if|tomorrow)\b/i', $text)) {
+        // Apply the same guard to explicit and model-selected project reviews.
+        $holdReview = preg_match('/\b(?:don.t|do not|without|avoid|never|draft|write|explain|remind|later|if|unless|schedule)\b/i', $text)
+            || (str_contains($choice, 'tomorrow') && ! str_contains($external, '@calendar'));
+        if ($holdReview) {
             $review = false;
         }
         if ($external !== '' || $review) {
@@ -123,6 +122,9 @@ final class Home
 
         // Generated text cannot invoke commands, integrations or arbitrary workflows.
         $reply = $this->local->answer($text, $history);
+        if ($holdReview && ($reply['route'] ?? null) === 'review') {
+            return '<p>Project reviews run immediately. Ask “Review my project” when you’re ready.</p>';
+        }
         if (preg_match('/^(?:(?:can|could|would) you )?(?:draft|write|explain|remind|how can i|how do i)\b/i', $text) && ($reply['route'] ?? null) !== 'chat') {
             return '<p>Could you rephrase that with the details you want me to include?</p>';
         }

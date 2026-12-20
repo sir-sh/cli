@@ -189,11 +189,17 @@ it('keeps project discussion in chat and searches installed names with spoken pu
 });
 
 it('scopes calendar dates to their own clause in combined requests', function () {
-    $this->local->shouldNotReceive('run', 'answer');
+    $this->local->shouldNotReceive('run');
+    $this->local->shouldReceive('answer')->times(4)->andReturn(['route' => 'review', 'text' => '']);
     $home = app(Home::class);
     foreach (['Get the team to check my project and check my calendar tomorrow', 'Check my calendar tomorrow and please get the team to check my project', 'Review my project and check my calendar tomorrow', 'Check my calendar tomorrow and review my project'] as $request) {
         expect($home->render('guard', $request))->toContain('SIR_APPLE_CALENDAR', 'data-review=');
     }
     expect($home->render('guard', 'Will you review my project and check my inbox?'))->toContain('SIR_APPLE_MAIL', 'data-review=')
+        ->and($home->render('guard', 'Tomorrow, review my project'))->not->toContain('data-review=')
+        ->and($home->render('guard', 'Review my project, tomorrow'))->not->toContain('data-review=')
+        ->and($home->render('guard', 'Give me a project review tomorrow'))->not->toContain('data-review=')
+        ->and($home->render('guard', 'If I approve, send an email and review my project'))->not->toContain('data-review=')
+        ->and($home->render('guard', 'Remind me to send an email and review my project'))->not->toContain('data-review=')
         ->and($home->render('guard', 'Review my project tomorrow'))->not->toContain('data-review=');
 });
