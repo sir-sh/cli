@@ -23,8 +23,14 @@ function fixture(block = false) {
     terminate() { this.stopped = true; }
   }
   const window = {addEventListener(name, fn) { this[name] = fn; }};
-  const document = {createElement: () => ({append() {}})};
-  const view = {append() {}, replaceChildren() {}, dataset:{review:JSON.stringify({
+  const document = {createElement: () => ({append() {}, prepend(face){ this.face = face; }, style:{}, setAttribute(){}})};
+  const view = {
+    lines: [],
+    append(line) {
+      this.lines.push(line);
+      this.textContent += line.textContent || '';
+    },
+    prepend(face){ this.face = face; }, replaceChildren() {}, dataset:{review:JSON.stringify({
     issues:[{tag:'project.lockfiles',count:3}],
     schedules:[{paused:true,running:false,due:true}],
   })}};
@@ -36,23 +42,29 @@ function fixture(block = false) {
 
 test('independent dispatch, bounded input and a dependent reviewer', async () => {
   const {team, view, workers, dispatched} = fixture();
-  const task = team.assign(view);
+  const stages = [];
+  const task = team.assign(view, names => stages.push([...names]));
+  assert.deepEqual(stages.at(-1), ['triage', 'schedule']);
   assert.deepEqual(dispatched.map(x => x.owner), ['triage','schedule']);
   assert.deepEqual(Object.keys(dispatched[0].input[0]), ['tag','count']);
   assert.deepEqual(Object.keys(dispatched[1].input[0]), ['paused','running','due']);
   workers[1].finish();
   await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(stages.at(-1), ['triage']);
   assert.equal(workers.length, 2);
   workers[0].finish();
   await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(stages.at(-1), ['review']);
   assert.equal(dispatched[2].owner, 'review');
   assert.equal(dispatched[2].input.issues.detail, undefined);
   assert.equal(dispatched[2].input.timers.due, 0);
   workers[2].finish();
   await task;
+  assert.deepEqual(stages.at(-1), []);
   assert.ok(workers.every(worker => worker.stopped));
   assert.equal(team.recall('@triage details',view),true);
   assert.match(view.textContent,/3 occurrences/);
+  assert.equal(view.face.style.backgroundPositionX,team.avatar('triage').style.backgroundPositionX);
   assert.equal(team.recall('@review status',view),true);
   assert.match(view.textContent,/matching lockfile/);
   assert.equal(team.recall('@review run',view),false);
@@ -63,6 +75,8 @@ test('missing worker support blocks dispatch without a substitute', async () => 
   await team.assign(view);
   assert.equal(dispatched.length, 0);
   assert.match(view.textContent,/unavailable/);
+  assert.deepEqual(view.lines.map(line => line.face.style.backgroundPositionX),
+    ['triage','schedule','review'].map(name => team.avatar(name).style.backgroundPositionX));
   team.recall('@review details',view);
   assert.match(view.textContent,/Cancelled/);
 });
@@ -140,4 +154,13 @@ test('cached navigation cancels ongoing work and preserves completed snapshots',
   completed.hide({persisted:true});
   completed.team.recall('@triage details',completed.view);
   assert.match(completed.view.textContent,/3 occurrences/);
+});
+
+test('built-in specialists have distinct faces and registry aliases are stable', () => {
+  const {team} = fixture();
+  const face = name => team.avatar(name).style.backgroundPositionX;
+  const builtins = ['triage','schedule','review','catalog','operations','codex','claude','opencode'];
+  assert.equal(new Set(builtins.map(face)).size, builtins.length);
+  assert.equal(face('my-writer'), fixture().team.avatar('my-writer').style.backgroundPositionX);
+  assert.ok(!builtins.map(face).includes(face('my-writer')));
 });

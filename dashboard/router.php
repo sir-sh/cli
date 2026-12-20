@@ -1,7 +1,10 @@
 <?php
 
+use App\Services\Dashboard\Attachments;
+use App\Services\Dashboard\Connections;
 use App\Services\Dashboard\Dashboard;
 use App\Services\Dashboard\DashboardWidgets;
+use App\Services\Dashboard\Home;
 use App\Services\Dashboard\LocalAssistant;
 use App\Services\Dashboard\VoiceSession;
 use App\Services\Pieces\LocalAgents;
@@ -53,7 +56,8 @@ if (! is_string($path) || ! str_starts_with($path, $prefix.'/')
 }
 
 $audio = $path === $prefix.'/transcribe';
-if ($method === 'POST' && ! $audio && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 65536) {
+$upload = $path === $prefix.'/ask-files';
+if ($method === 'POST' && ! $audio && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > (65536 + ($upload ? 1048576 : 0))) {
     http_response_code(413);
 
     return;
@@ -101,6 +105,32 @@ if ($method === 'GET' && $route === '/widgets') {
     return;
 }
 
+if ($method === 'POST' && $upload) {
+    header('Content-Type: application/json; charset=utf-8');
+    try {
+        $parts = $_FILES['attachments'] ?? [];
+        $names = $parts['name'] ?? null;
+        if (! is_array($names) || ! array_is_list($names) || count($names) !== (int) ($_POST['file_count'] ?? 0)) {
+            throw new InvalidArgumentException('Some files did not arrive. Please try again.');
+        }
+        $files = [];
+        foreach ($names as $i => $name) {
+            $tmp = $parts['tmp_name'][$i] ?? null;
+            if (($parts['error'][$i] ?? null) !== UPLOAD_ERR_OK || ! is_string($tmp) || ! is_uploaded_file($tmp)) {
+                throw new InvalidArgumentException('Upload failed. Please choose the file again.');
+            }
+            $files[] = ['name' => $name, 'path' => $tmp];
+        }
+        $reply = Attachments::reply($files, $_POST['message'] ?? '', app(LocalAssistant::class));
+        echo json_encode(['reply' => $reply], JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
+    } catch (InvalidArgumentException $exception) {
+        http_response_code(422);
+        echo json_encode(['error' => $exception->getMessage()]);
+    }
+
+    return;
+}
+
 if ($method === 'POST' && $route === '/delegate') {
     header('Content-Type: application/json; charset=utf-8');
     try {
@@ -128,7 +158,7 @@ if ($method === 'POST' && $audio) {
     return;
 }
 
-$assets = ['/talk.js' => 'application/javascript', '/pcm.js' => 'application/javascript', '/butler.js' => 'application/javascript', '/widgets.js' => 'application/javascript', '/presence.js' => 'application/javascript', '/workspace.js' => 'application/javascript', '/layout.js' => 'application/javascript', '/workspace.css' => 'text/css', '/portrait.webp' => 'image/webp', '/team.js' => 'application/javascript; charset=utf-8', '/local-voice.js' => 'application/javascript; charset=utf-8', '/home.js' => 'application/javascript; charset=utf-8', '/home.css' => 'text/css; charset=utf-8', '/sir.webp' => 'image/webp'];
+$assets = ['/image-preview.js' => 'application/javascript; charset=utf-8', '/agents.webp' => 'image/webp', '/attachments.js' => 'application/javascript; charset=utf-8', '/talk.js' => 'application/javascript', '/pcm.js' => 'application/javascript', '/butler.js' => 'application/javascript', '/widgets.js' => 'application/javascript', '/presence.js' => 'application/javascript', '/workspace.js' => 'application/javascript', '/layout.js' => 'application/javascript', '/workspace.css' => 'text/css', '/portrait.webp' => 'image/webp', '/team.js' => 'application/javascript; charset=utf-8', '/local-voice.js' => 'application/javascript; charset=utf-8', '/home.js' => 'application/javascript; charset=utf-8', '/home.css' => 'text/css; charset=utf-8', '/sir.webp' => 'image/webp'];
 if ($method === 'GET' && isset($assets[$route])) {
     header('Content-Type: '.$assets[$route]);
     readfile(__DIR__.$route);
@@ -146,6 +176,24 @@ if ($method === 'GET' && $route === '/ask-voice.js' && app(VoiceSession::class)-
 if ($method === 'POST' && $route === '/ask-voice') {
     header('Content-Type: application/sdp');
     echo app(VoiceSession::class)->answer($_POST['sdp'] ?? null);
+
+    return;
+}
+
+// A single authenticated request carries progress and the final reply. Ordinary
+// form submissions still get a complete HTML page.
+if ($method === 'POST' && $route === '/ask' && ($_SERVER['HTTP_ACCEPT'] ?? '') === 'application/x-ndjson') {
+    header('Content-Type: application/x-ndjson; charset=utf-8');
+    $progress = static function (string $name): void {
+        echo json_encode(['integration' => $name], JSON_THROW_ON_ERROR)."\n";
+        if (ob_get_level() > 0) {
+            ob_flush();
+        }
+        flush();
+    };
+    $app->instance(Connections::class, new Connections(app(LocalAssistant::class), $progress));
+    $html = app(Home::class)->render($csrf, $_POST['message'] ?? '', $_POST['history'] ?? null);
+    echo json_encode(['html' => $html], JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)."\n";
 
     return;
 }

@@ -35,11 +35,13 @@ structure:
       ConditionEvaluator.php: Unit/ConditionEvaluatorTest.php
       ConfigLoader.php: Unit/ConfigLoaderTest.php
       Context.php: Unit/ContextTest.php
+      Dashboard/Attachments.php: Feature/AttachmentsTest.php
       Dashboard/Catalog.php: Unit/AskSirTest.php
       Dashboard/Operations.php: Feature/RoutineTest.php
       Dashboard/Home.php: Feature/DialogueTest.php
       Dashboard/Connections.php: Feature/DialogueTest.php
       Dashboard/LocalAssistant.php: Feature/DialogueTest.php
+      Pieces/ImagePreview.php: Feature/PiecesTest.php
       Pieces/LocalAgents.php: Feature/PiecesTest.php
       Pieces/Piece.php: Feature/PiecesTest.php
       Pieces/Publisher.php: Feature/PiecesTest.php

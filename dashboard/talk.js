@@ -70,6 +70,8 @@
   function capture(turn, block) {
     if (turn !== active || button.dataset.phase !== 'listening') return;
     const energy = block.reduce((sum, sample) => sum + sample * sample, 0) / block.length;
+    const level = Math.min(1, Math.sqrt(energy) / 3500);
+    button.dispatchEvent(Object.assign(new Event('voicelevel'), {level}));
     turn.samples.set(block, turn.size);
     turn.size += block.length;
     if (energy > 320 ** 2) {

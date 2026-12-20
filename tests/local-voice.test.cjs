@@ -66,3 +66,17 @@ test('sentence punctuation is removed from editable dictation before review', as
     assert.equal(p.input.value, phrase);
   }
 });
+
+test('speech boundaries drive dictation feedback only during an active turn', async () => {
+  const p = page('available');
+  await p.button.click();
+  const recognizer = p.started();
+  recognizer.onspeechstart();
+  assert.equal(p.button.dataset.phase, 'listening');
+  recognizer.onspeechend();
+  assert.equal(p.button.dataset.phase, 'transcribing');
+  await p.button.click();
+  recognizer.onspeechstart();
+  recognizer.onspeechend();
+  assert.equal(p.button.dataset.phase, undefined);
+});

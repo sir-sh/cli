@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Services\Dashboard\Home;
+use App\Services\Pieces\ImagePreview;
 use App\Services\Pieces\LocalAgents;
 use App\Services\Pieces\Piece;
 use App\Services\Pieces\Publisher;
@@ -102,6 +103,8 @@ it('uses only signed, one-use previews and passes tasks through stdin in separat
 set -eu
 if env | grep -q '^SIR_DASHBOARD_KEY='; then exit 5; fi
 cat > "$HOME/input"
+preview=$(grep -Eo 'sir-preview-[a-f0-9]{16}\.png' "$HOME/input" || true)
+if [ -n "$preview" ]; then cp "$HOME/sample.png" "$preview"; fi
 printf '%s\n' "$@" > "$HOME/arguments"
 case "$*" in *workspace-write*|*acceptEdits*|*build*) echo edited > demo.txt ;; esac
 case "$0" in
@@ -148,6 +151,20 @@ SH);
     preg_match('/data-handoff="([^"]+)"/', $html, $matches);
     $result = $agent->delegate($matches[1], 'edit');
     expect(is_file($result['worktree'].'/demo.txt'))->toBeTrue()->and(file_exists('demo.txt'))->toBeFalse();
+    expect($result['image'])->toBeNull();
+    $html = $agent->proposal('@'.$provider.' Create an image of a sunrise', Piece::installed());
+    expect($html)->toContain('data-image', 'PNG preview');
+    preg_match('/data-handoff="([^"]+)"/', $html, $matches);
+    expect($agent->delegate($matches[1], 'review')['image'])->toBeNull()
+        ->and(file_get_contents($this->root.'/input'))->not->toContain('sir-preview-');
+    $sample = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    file_put_contents($this->root.'/sample.png', base64_decode($sample));
+    $html = $agent->proposal('@'.$provider.' Draw a poster', Piece::installed());
+    preg_match('/data-handoff="([^"]+)"/', $html, $matches);
+    $generated = $agent->delegate($matches[1], 'edit');
+    expect($generated['image'])->toBe($sample)
+        ->and(glob($generated['worktree'].'/sir-preview-*.png'))->toHaveCount(1)
+        ->and(glob('sir-preview-*.png'))->toBeEmpty();
     $html = $agent->proposal('@'.$provider.' Another task', Piece::installed());
     preg_match('/data-handoff="([^"]+)"/', $html, $matches);
     unlink(Piece::path($key));
@@ -176,4 +193,63 @@ it('keeps literal handles distinct from spoken aliases and everyday requests', f
         ->and($agents->proposal('@open code a sample', $pieces))->toContain('SIR_CLAUDE_BIN')
         ->and($agents->proposal('Ask agent open to code a sample', $pieces))->toContain('SIR_CLAUDE_BIN')
         ->and($agents->proposal('Ask Open Code to review', $pieces))->toContain('integration/opencode');
+});
+
+it('only previews a bounded, single regular PNG under the expected name', function () {
+    $name = 'sir-preview-0123456789abcdef.png';
+    $sample = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+    file_put_contents('unrelated.png', $sample);
+    expect(ImagePreview::read(getcwd(), 'unrelated.png'))->toBeNull()
+        ->and(ImagePreview::read(getcwd(), $name))->toBeNull();
+    foreach (['Not an image', $sample.str_repeat('a', 5242880), substr_replace($sample, pack('N', 4096), 16, 4)] as $invalid) {
+        file_put_contents($name, $invalid);
+        expect(ImagePreview::read(getcwd(), $name))->toBeNull();
+    }
+    if (PHP_OS_FAMILY !== 'Windows') {
+        unlink($name);
+        symlink('unrelated.png', $name);
+        expect(ImagePreview::read(getcwd(), $name))->toBeNull();
+        unlink($name);
+        link('unrelated.png', $name);
+        expect(ImagePreview::read(getcwd(), $name))->toBeNull();
+    }
+});
+
+it('recognizes drawing requests and excludes container image tasks', function () {
+    expect(ImagePreview::requested('Draw a cat'))->toBeTrue()
+        ->and(ImagePreview::requested('Generate a photo of a cloud'))->toBeTrue()
+        ->and(ImagePreview::requested('Sketch a dog'))->toBeTrue()
+        ->and(ImagePreview::requested('Draw attention to build errors'))->toBeFalse()
+        ->and(ImagePreview::requested('Create a logo'))->toBeTrue()
+        ->and(ImagePreview::requested('Generate a test image of a puppy'))->toBeTrue()
+        ->and(ImagePreview::requested('Create an image like this'))->toBeTrue()
+        ->and(ImagePreview::requested('Draw comparisons between releases'))->toBeFalse()
+        ->and(ImagePreview::requested('Create a poster saying Hello World'))->toBeTrue()
+        ->and(ImagePreview::requested('Generate an image sized 1024x1024'))->toBeTrue()
+        ->and(ImagePreview::requested('Generate a picture where a fish is jumping'))->toBeTrue()
+        ->and(ImagePreview::requested('Create an image, a blue cat'))->toBeTrue()
+        ->and(ImagePreview::requested('Generate an image — a sunset'))->toBeTrue()
+        ->and(ImagePreview::requested('Generate an image 1024x1024'))->toBeTrue()
+        ->and(ImagePreview::requested('Create an image, 16:9, a blue cat'))->toBeTrue()
+        ->and(ImagePreview::requested('Generate a drawing of a bird'))->toBeTrue()
+        ->and(ImagePreview::requested('Make the CI check validate each image'))->toBeFalse()
+        ->and(ImagePreview::requested('Create a test validating the image'))->toBeFalse()
+        ->and(ImagePreview::requested('Create an image: cat'))->toBeTrue()
+        ->and(ImagePreview::requested('Create a 16:9 image of a dog'))->toBeTrue()
+        ->and(ImagePreview::requested('Create an image from the existing Dockerfile'))->toBeFalse()
+        ->and(ImagePreview::requested('Create a Dockerfile and image for my GitHub workflow'))->toBeFalse()
+        ->and(ImagePreview::requested('Generate an AMI image for my EC2 instance'))->toBeFalse()
+        ->and(ImagePreview::requested('Create a landscape image of a lake'))->toBeTrue()
+        ->and(ImagePreview::requested('Make a red logo'))->toBeTrue()
+        ->and(ImagePreview::requested('Make a red, white and blue poster'))->toBeTrue()
+        ->and(ImagePreview::requested('Create a black-and-white photo of a cloud'))->toBeTrue()
+        ->and(ImagePreview::requested('Sketch out a plan for testing our GitHub workflows'))->toBeFalse()
+        ->and(ImagePreview::requested('Illustrate how my earnings changed'))->toBeFalse()
+        ->and(ImagePreview::requested('Create a poster of a GitHub workflow'))->toBeTrue()
+        ->and(ImagePreview::requested('Make sure the image is accessible'))->toBeFalse()
+        ->and(ImagePreview::requested('Generate release notes for the new image upload feature'))->toBeFalse()
+        ->and(ImagePreview::requested('Create a workflow to compress images'))->toBeFalse()
+        ->and(ImagePreview::requested('Create an image uploader'))->toBeFalse()
+        ->and(ImagePreview::requested('Create a Docker image for my GitHub workflow'))->toBeFalse()
+        ->and(ImagePreview::requested('List the image assets'))->toBeFalse();
 });

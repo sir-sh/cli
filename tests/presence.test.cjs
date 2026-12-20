@@ -10,18 +10,40 @@ function player() {
   const microphone = Object.assign(new EventTarget(), {dataset:{}});
   const play = Object.assign(new EventTarget(), {dataset:{}, classList:{add(){}, remove(){}}});
   const answer = {innerText:'Ready', textContent:'Ready', append(){}, cloneNode(){return this}, querySelectorAll:() => []};
-  const form = Object.assign(new EventTarget(), {querySelector:() => ({})});
-  const elements = {'#sir-message':{form}, '#answer':answer, '#sir-voice':microphone,
+  const send = { toggleAttribute(name, state) { this[name] = state; } };
+  const form = Object.assign(new EventTarget(), {after(){}, querySelector:() => send});
+  const elements = {'#sir-message':{form, value:''}, '#answer':answer, '#sir-voice':microphone,
     '#thread':{querySelectorAll:() => [play]}};
   const window = Object.assign(new EventTarget(), {
     speechSynthesis:{getVoices:() => [{localService:true, lang:'en'}],
       speak:line => lines.push(line), cancel(){}},
     sirWorkspace:{playback:value => events.push(value), word:() => events.push('pulse')}
   });
-  const document = Object.assign(new EventTarget(), {querySelector:id => elements[id], querySelectorAll:() => [], createElement:() => play});
+  const document = Object.assign(new EventTarget(), {querySelector:id => elements[id], querySelectorAll:() => [], createElement:tag => tag === 'div' ? {setAttribute(){}, replaceChildren(){}} : play});
   vm.runInNewContext(source('home'), {window, document, SpeechSynthesisUtterance:class {}});
-  return {events, lines, microphone, play, window, click:() => play.dispatchEvent(new Event('click'))};
+  return {events, lines, microphone, play, window, send, message:elements['#sir-message'], click:() => play.dispatchEvent(new Event('click'))};
 }
+
+test('Send highlights only for text or attachments outside voice capture', () => {
+  const {message, microphone, window, send} = player();
+  for (const [value, expected] of [['  ', false], ['Hello', true], ['', false]]) {
+    message.value = value;
+    message.form.dispatchEvent(new Event('input'));
+    assert.equal(send['data-ready'], expected);
+  }
+  window.sirAttachments = {count:1};
+  message.form.dispatchEvent(new Event('attachmentschange'));
+  assert.equal(send['data-ready'], true);
+  microphone.dataset.capturing = 'true';
+  microphone.dispatchEvent(new Event('capturechange'));
+  assert.equal(send['data-ready'], false);
+  delete microphone.dataset.capturing;
+  microphone.dispatchEvent(new Event('capturechange'));
+  assert.equal(send['data-ready'], true);
+  window.sirAttachments.count = 0;
+  message.form.dispatchEvent(new Event('attachmentschange'));
+  assert.equal(send['data-ready'], false);
+});
 
 test('speech starts on playback and ignores callbacks from the cancelled utterance', () => {
   const p = player();
@@ -64,24 +86,48 @@ test('reduced motion redraws static states, hidden tabs suspend, resume has one 
   const media = Object.assign(new EventTarget(), {matches:true});
   const frames = new Set();
   let draws = 0;
+  let strokes = 0;
+  let now = 0;
+  let resize;
   const ctx = {setTransform(){}, clearRect(){ draws++; }, translate(){}, fillRect(){},
+    save(){}, restore(){}, beginPath(){}, closePath(){}, lineTo(){}, stroke(){ strokes++; },
+    createLinearGradient:() => ({addColorStop(){}}),
     createRadialGradient:() => ({addColorStop(){}})};
   const canvas = {clientWidth:320, clientHeight:225, getContext:() => ctx};
   vm.runInNewContext(source('presence'), {
-    window, document, matchMedia:() => media, performance, devicePixelRatio:3,
-    ResizeObserver:class {observe(){}},
+    window, document, matchMedia:() => media, performance:{now:()=>now}, devicePixelRatio:3,
+    ResizeObserver:class {constructor(callback){ resize = callback; } observe(){}},
     requestAnimationFrame:() => { const id = Symbol(); frames.add(id); return id; },
     cancelAnimationFrame:id => frames.delete(id)
   });
   const field = window.sirPresence(canvas, {getAnimations:() => []});
   assert.equal(canvas.width, 640);
-  for (const phase of ['listening','transcribing','idle','thinking','speaking']) field.set(phase);
+  for (const phase of ['listening','transcribing','idle','thinking']) field.set(phase);
+  assert.equal(strokes, 0);
+  field.set('speaking');
+  assert.ok(strokes > 0);
   field.word();
   assert.equal(draws, 6);
   assert.equal(frames.size, 0);
   media.matches = false;
   media.dispatchEvent(new Event('change'));
   field.set('idle');
+  function transition() {
+    for (let i=0; i<36; i++) {
+      now += 1000/60;
+      canvas.clientWidth++;
+      strokes = 0;
+      resize();
+    }
+  }
+  transition();
+  assert.equal(strokes, 0);
+  field.set('speaking');
+  transition();
+  assert.ok(strokes > 0);
+  field.set('idle');
+  transition();
+  assert.equal(strokes, 0);
   assert.equal(frames.size, 1);
   document.hidden = true;
   document.dispatchEvent(new Event('visibilitychange'));
@@ -210,4 +256,97 @@ test('turning motion back on does not replay a handoff from the previous layout'
   assert.ok(actor.pose(1.6).x < -3);
   actor.pose(1.61, true);
   assert.equal(actor.pose(1.68).x, idle.x);
+});
+
+async function askFixture(chunks, streaming = true, checkPending) {
+  const stages = [];
+  let send, reply, status, controller;
+  const button = {scrollIntoView() {}, toggleAttribute(name, state) { this[name] = state; }};
+  const form = {
+    dataset:{}, after(node){ status = node; }, querySelector:() => button,
+    addEventListener(type, fn) { if (type === 'submit') send = fn; },
+  };
+  const thread = {append(_, answer) { reply = answer; }, setAttribute() {}};
+  const elements = {'#sir-message':{form, value:'Check GitHub', focus() {}}, '#thread':thread};
+  const document = Object.assign(new EventTarget(), {
+    querySelector:id => elements[id],
+    // This fixture deliberately runs without team.js.
+    querySelectorAll:selector => selector.includes('li[data-specialist]') ? [{dataset:{specialist:'catalog'}}] : [],
+    createElement() {
+      return {
+        setAttribute(){}, scrollIntoView(){}, matches:() => false, cloneNode(){return this;},
+        querySelectorAll:() => [], querySelector:() => null,
+        replaceChildren(...items) {
+          if (this === status) {
+            this.items = items;
+            stages.push(items.map(item => item.textContent));
+          }
+          else this.textContent = items.join('');
+        },
+      };
+    },
+  });
+  const fetch = async (_, options) => {
+    assert.equal(options.headers.Accept, 'application/x-ndjson');
+    return new Response(new ReadableStream({
+      start(stream) { controller = stream; },
+    }), {headers:{'Content-Type':streaming ? 'application/x-ndjson' : 'text/html'}});
+  };
+  class DOMParser {
+    parseFromString(html) {
+      return {querySelector:id => id === '#answer' ? {textContent:html, childNodes:[html]} : null};
+    }
+  }
+  vm.runInNewContext(source('home'), {window:new EventTarget(), document, fetch, TextDecoderStream,
+    DOMParser, URLSearchParams, FormData:class {}});
+  assert.equal(button['data-ready'], true);
+  const done = send({preventDefault() {}});
+  assert.equal(button['data-ready'], false);
+  for (const chunk of chunks) {
+    if (chunk === null) {
+      await new Promise(resolve => setImmediate(resolve));
+      checkPending(status);
+    } else controller.enqueue(new TextEncoder().encode(chunk));
+  }
+  controller.close();
+  await done;
+  assert.equal(button.disabled, false);
+  return {stages, text:reply.textContent};
+}
+
+test('Ask reads split activity and reply lines and clears the final orb', async () => {
+  const result = await askFixture(['{"integra','tion":"GitHub"}\n{"integration":"Mail"}\n{"html":"Re',null, 'ady"}\n'], true, status => {
+    assert.equal(status.className, 'sir-activity');
+    assert.equal(status.items[0].className, 'sir-work connection');
+    assert.equal(status.items[0].textContent, 'Mail');
+  });
+  assert.deepEqual(result, {stages:[['GitHub'], ['Mail'], []], text:'Ready'});
+});
+
+test('a truncated reply clears activity and reports the interruption', async () => {
+  const result = await askFixture(['{"integration":"Calendar"}\n{"html":']);
+  assert.deepEqual(result.stages, [['Calendar'], []]);
+  assert.match(result.text, /Unable to reach/);
+});
+
+test('a plain HTML response still reaches the reply without an orb', async () => {
+  assert.deepEqual(await askFixture(['Ready'], false), {stages:[], text:'Ready'});
+});
+
+test('a reduced-motion image handoff keeps the preview private and clears a missing output', async () => {
+  const window = {};
+  const elements = [];
+  const document = { createElement(tag) {
+    const node = {tag, dataset:{}, append(){}, setAttribute(){}, remove(){ this.removed = true; }};
+    elements.push(node);
+    return node;
+  }};
+  vm.runInNewContext(source('image-preview'), {
+    window, document, matchMedia:() => ({matches:true, removeEventListener(){}}), clearTimeout,
+  });
+  const result = window.sirImagePreview({append(){}}, 'Studio', 'Draw a bird');
+  assert.equal(result.box.dataset.private, 'true');
+  await result.revealImage(null);
+  assert.equal(elements.find(n => n.tag === 'div').removed, true);
+  assert.match(elements.find(n => n.tag === 'figcaption').textContent, /no supported PNG/);
 });

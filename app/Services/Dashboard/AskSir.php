@@ -28,7 +28,7 @@ class AskSir
         return '<form action="ask" method="post" autocomplete="off">'
             .'<input type="hidden" name="_csrf" value="'.self::escape($csrf).'">'
             .'<label for="sir-message">Message</label>'
-            .'<input id="sir-message" name="message" maxlength="'.$limit.'" required>'
+            .'<span class="ask-field"><input id="sir-message" name="message" maxlength="'.$limit.'" required></span>'
             .'<button type="submit">Ask Sir</button></form>'
             .$this->voiceControls($talk);
     }

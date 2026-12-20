@@ -42,10 +42,10 @@ final class Home
             .'<button data-prompt="Check my inbox">Unread mail</button>'.$buttons.'</div>'
             .'<p class="note">Agent handoffs require confirmation and can use cloud models. Never enter secrets.</p></section>'
             .'<details><summary>Local specialists</summary><p>These are deterministic handlers. Ask one directly with its @name.</p>'
-            .'<ul><li><code>@catalog find release</code> · installed workflows and registry review</li>'
-            .'<li><code>@operations attention</code> · recent requests and recurring checks</li>'
+            .'<ul><li data-specialist="catalog"><code>@catalog find release</code> · installed workflows and registry review</li>'
+            .'<li data-specialist="operations"><code>@operations attention</code> · recent requests and recurring checks</li>'
             .'<li>Read-only connections · @github issues, @calendar tomorrow, @mail</li></ul></details>'
-            .'<script defer src="team.js"></script><script defer src="layout.js"></script><script defer src="widgets.js"></script><script defer src="presence.js"></script><script defer src="workspace.js"></script><script defer src="home.js"></script>';
+            .'<script defer src="team.js"></script><script defer src="layout.js"></script><script defer src="widgets.js"></script><script defer src="presence.js"></script><script defer src="workspace.js"></script><script defer src="attachments.js"></script><script defer src="image-preview.js"></script><script defer src="home.js"></script>';
     }
 
     private function route(mixed $message, ?int &$count, mixed $history, array $pieces): string
@@ -59,8 +59,10 @@ final class Home
         if (str_starts_with($choice, '@catalog ')) {
             $query = trim(substr($text, 9));
 
-            return preg_match('/^(find|list)(?:\s+(.*))?$/i', $query, $matches)
+            $report = preg_match('/^(find|list)(?:\s+(.*))?$/i', $query, $matches)
                 ? $this->catalog->find($matches[2] ?? '') : '<p>Try @catalog find release or @catalog list.</p>';
+
+            return '<strong data-specialist="catalog" data-private>@catalog</strong>'.$report;
         }
         if (! str_starts_with($choice, '@operations ') && ($proposal = $this->agents->proposal($text, $pieces)) !== null) {
             return $proposal;
@@ -78,11 +80,12 @@ final class Home
             default => null,
         };
 
+        $author = $operations ? '<strong data-specialist="operations" data-private>@operations</strong>' : '';
         if ($intent === 'review' && $operations) {
-            return '<p>Ask Sir for a project review to involve the other specialists.</p>';
+            return $author.'<p>Ask Sir for a project review to involve the other specialists.</p>';
         }
         if ($intent === 'catalog') {
-            return $operations ? '<p>Ask @catalog for workflows.</p>' : $this->catalog->find('');
+            return $operations ? $author.'<p>Ask @catalog for workflows.</p>' : $this->catalog->find('');
         }
         if ($intent !== null) {
             [$report, $count] = $this->operations->report($intent);
@@ -90,11 +93,11 @@ final class Home
                 $report .= $this->catalog->summary();
             }
 
-            return $report;
+            return $author.$report;
         }
 
         if ($operations) {
-            return '<p>Try @operations attention or @operations routines.</p>';
+            return $author.'<p>Try @operations attention or @operations routines.</p>';
         }
         if (preg_match('/^(?:(?:can|could|would) you (?:please )?)?(?:ask (?:the|your) team to )?run (?:the )?([\w.-]+?)(?: workflow)?[.!?]*$/i', $text, $match)) {
             return $this->ask->reply('run '.$match[1]);

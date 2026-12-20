@@ -55,11 +55,38 @@ it('uses fixed read-only GitHub arguments, escapes titles and delegates project 
     }
     putenv('SIR_GITHUB_BIN='.PHP_BINARY);
     putenv('SIR_GITHUB_REPO=sir-sh/cli');
+    $events = [];
+    app()->instance(Connections::class, new Connections($this->local, function ($name) use (&$events) {
+        $events[] = $name;
+    }));
     $this->local->shouldReceive('run')->twice()->withArgs(fn ($args) => in_array($args[1], ['pr', 'issue'], true)
         && $args === [PHP_BINARY, $args[1], 'list', '--repo', 'github.com/sir-sh/cli', '--state', 'open', '--limit', '6', '--json', 'number,title'])
         ->andReturn('[{"number":7,"title":"<b>unsafe</b>"}]', '[]');
     expect(app(Home::class)->render('guard', 'Check GitHub PRs and issues, and review my project'))
         ->toContain('data-private', '#7 &lt;b&gt;unsafe&lt;/b&gt;', 'no open issues', 'data-review=');
+    expect($events)->toBe(['GitHub', 'GitHub']);
+});
+
+it('announces only an attempted integration, even if it fails', function () {
+    $activity = [];
+    $connections = new Connections($this->local, function ($name) use (&$activity) {
+        $activity[] = $name;
+    });
+
+    expect($connections->lookup('Check GitHub'))->toContain('SIR_GITHUB_REPO')
+        ->and($connections->lookup('Check my inbox today'))->toContain('across all dates')
+        ->and($connections->lookup('Check my calendar this morning'))->toContain('full day')
+        ->and($connections->lookup('Check open pull requests today'))->toContain('across all dates')
+        ->and($connections->lookup('Check my calendar today and tomorrow'))->toContain('SIR_APPLE_CALENDAR')
+        ->and($activity)->toBe([]);
+
+    if (PHP_OS_FAMILY !== 'Windows') {
+        putenv('SIR_GITHUB_BIN='.PHP_BINARY);
+        putenv('SIR_GITHUB_REPO=sir-sh/cli');
+        $this->local->shouldReceive('run')->once()->andReturn(null);
+        expect($connections->lookup('Check GitHub'))->toContain('couldn’t reach')
+            ->and($activity)->toBe(['GitHub']);
+    }
 });
 
 it('will not fetch private data for write requests or a general discussion', function () {
@@ -90,7 +117,12 @@ it('reports Apple account data separately and handles an unavailable integration
     $local = Mockery::mock(LocalAssistant::class);
     $local->shouldReceive('run')->twice()->withArgs(fn ($command) => $command[0] === '/usr/bin/osascript' && $command[5] === (str_contains($command[4], 'Calendar') ? 'tomorrow' : 'today'))
         ->andReturn('["9 AM — planning <meeting>"]', null);
-    expect((new Connections($local))->lookup('Check my meetings tomorrow and unread email'))->toContain('1 calendar entry starting tomorrow', '&lt;meeting&gt;', 'couldn’t read Mail');
+    $activity = [];
+    $connections = new Connections($local, function ($name) use (&$activity) {
+        $activity[] = $name;
+    });
+    expect($connections->lookup('Check my meetings tomorrow and unread email'))->toContain('1 calendar entry starting tomorrow', '&lt;meeting&gt;', 'couldn’t read Mail')
+        ->and($activity)->toBe(['Calendar', 'Mail']);
 });
 
 it('wraps bounded PCM and enables local voice only with explicit configuration', function () {
@@ -248,13 +280,13 @@ it('keeps named specialists scoped and includes the catalog only in the full bri
     $home = app(Home::class);
 
     expect($home->render('guard', 'Morning briefing'))->toContain('1 installed workflows', 'Review recent runs')
-        ->and($home->render('guard', '@operations briefing'))->toContain('Review recent runs')->not->toContain('1 installed workflows')
+        ->and($home->render('guard', '@operations briefing'))->toContain('<strong data-specialist="operations"', 'Review recent runs')->not->toContain('1 installed workflows')
         ->and($home->render('guard', '@operations review my project'))->toContain('Ask Sir for a project review')->not->toContain('data-review=')
         ->and($home->render('guard', '@operations list workflows'))->toContain('Ask @catalog for workflows')
         ->and($home->render('guard', '@operations unknown'))->toContain('Try @operations attention')
         ->and($home->render('guard', 'Needs attention'))->toContain('<h2>Needs attention</h2>')
         ->and($home->render('guard', 'Show routines'))->toContain('<h2>Routines</h2>')
-        ->and($home->render('guard', '@catalog find nightly'))->toContain('preview?name=nightly')
+        ->and($home->render('guard', '@catalog find nightly'))->toContain('<strong data-specialist="catalog"', 'preview?name=nightly')
         ->and($home->render('guard', '@catalog run nightly'))->toContain('Try @catalog find')->not->toContain('Request run')
         ->and($home->render('guard', 'history'))->toContain('href="runs"');
 });

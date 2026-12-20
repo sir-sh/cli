@@ -49,7 +49,7 @@
         <div class="aura"><canvas aria-hidden="true"></canvas><img alt="" src="portrait.webp"></div>
         <h1 aria-live="polite"></h1>
         <p id="subtitle"></p>
-        <div class="dock">${tool('keyboard','Type a message','keyboard')}${tool('talk','Voice input','mic')}${tool('history','Conversation and shortcuts','chat')}</div>
+        <div class="dock"><span class="voice-light" aria-hidden="true"></span>${tool('keyboard','Type a message','keyboard')}${tool('talk','Voice input','mic')}${tool('history','Conversation and shortcuts','chat')}</div>
         <div id="entry"></div>
       </section>
       <div id="surface"><div id="tiles"></div><div id="reader"></div></div>
@@ -128,9 +128,56 @@
     ['start','overview','money'].forEach((id, i) => $('#'+id).setAttribute('aria-pressed', i === active));
   }
 
+  // Capture the origin before the action changes the layout or closes a dialog.
+  let wave;
+  function ripple(event) {
+    if (!event.isTrusted || event.button !== 0 || event.ctrlKey || event.metaKey ||
+        event.altKey || event.shiftKey || !(event.target instanceof Element)) return;
+    const control = event.target.closest([
+      '#talk', '#entry button[type=submit]', '#tabs button[aria-pressed=false]',
+      '.rail button[aria-pressed=false]', '.shortcuts [data-prompt]', '[data-playback]',
+      '.file-toggle[aria-expanded=false]', '[data-mode]:not([data-mode=cancel])', 'button[data-wave]'
+    ].join(','));
+    if (!control || control.matches(':disabled, [aria-disabled=true]') ||
+        typeof control.animate !== 'function' || matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)').matches) return;
+    if (control instanceof HTMLButtonElement && control.type === 'submit' && control.form?.matches(':invalid')) return;
+    const rect = control.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    // Keyboard activation and implicit form submission have no pointer location.
+    const x = event.detail ? event.clientX : cx;
+    const y = event.detail ? event.clientY : cy;
+    const leanX = Math.max(-28, Math.min(28, x - cx));
+    const leanY = Math.max(-20, Math.min(20, y - cy));
+    wave?.remove();
+    const front = document.createElement('span');
+    wave = front;
+    front.className = 'sir-action-wave';
+    front.setAttribute('aria-hidden', 'true');
+    front.style.left = x + 'px';
+    front.style.top = y + 'px';
+    document.body.append(front);
+    const animation = front.animate([
+      {transform:'translate(-50%,-50%) scale(.12)', opacity:0},
+      {transform:'translate(-50%,-50%) scale(.085)', opacity:.95, offset:.1},
+      {transform:'translate(-50%,-50%) scale(.45)', opacity:.67, offset:.36},
+      {transform:'translate(-50%,-50%) translate(' + leanX + 'px,' + leanY + 'px) scale(1)', opacity:0}
+    ], {duration:680, easing:'cubic-bezier(.32,.48,.41,1)', fill:'forwards'});
+    animation.onfinish = animation.oncancel = () => {
+      front.remove();
+      if (wave === front) wave = undefined;
+    };
+  }
+  document.addEventListener('click', ripple, true);
+
   const presence = window.sirPresence?.($('.aura canvas'), root);
   let speaking = false;
   let openedWidgets = false;
+  const dock = $('.dock');
+  voice.addEventListener('voicelevel', event => {
+    if (voice.dataset.phase === 'listening') dock.style.setProperty('--voice-level', event.level);
+  });
   function displayVoice() {
     const capturing = voice.dataset.capturing === 'true';
     const phase = capturing ? voice.dataset.phase || 'connecting' :
@@ -138,6 +185,10 @@
     const labels = {connecting:'Connecting…', listening:'Listening…', transcribing:'Transcribing…',
       thinking:'Thinking…', speaking:'Speaking…'};
     root.dataset.presence = phase;
+    if (phase !== 'listening') dock.style.removeProperty('--voice-level');
+    if (capturing || (phase === 'thinking' && thread.dataset.spoken === 'true')) {
+      dock.dataset.voiceGlow = phase === 'listening' ? 'listening' : 'processing';
+    } else delete dock.dataset.voiceGlow;
     presence?.set(phase);
     root.classList.toggle('typing', typed && !capturing);
     const title = labels[phase] || (reading ? 'Conversation' :
@@ -253,6 +304,7 @@
         select(active);
         menu.close();
       });
+      button.dataset.wave = '';
       button.disabled = present;
       return button;
     });
@@ -371,6 +423,7 @@
           select(0);
           menu.close();
         });
+        pin.dataset.wave = '';
         pin.className = 'primary';
         open('Pin ' + policy.names[id] + '?', description, preview, pin, action('Not now', () => menu.close()));
       }
@@ -416,17 +469,17 @@
     // Discard a pending or active gesture aimed at the previous layout.
     presence?.present('focus');
   });
-  window.sirWorkspace = {handle, playback(active) {
+  window.sirWorkspace = {handle, conversation, reviewDraft: type, playback(active) {
     speaking = active;
     displayVoice();
-  }, word:() => presence?.word(), reveal:() => {
+  }, word:() => presence?.word(), reveal:(target = thread.lastElementChild) => {
     displayVoice();
     // A reply may finish after the user has left the conversation.
     if (reading || openedWidgets) presence?.present(lastLayout);
     openedWidgets = false;
     if (reading) {
-      $('#surface').scrollTop = Math.max(0, thread.lastElementChild.offsetTop - 95);
-      if (lastLayout === 'stack') thread.lastElementChild.scrollIntoView({block:'nearest'});
+      $('#surface').scrollTop = Math.max(0, target.offsetTop - 95);
+      if (lastLayout === 'stack') target.scrollIntoView({block:'nearest'});
     }
   }};
   show();

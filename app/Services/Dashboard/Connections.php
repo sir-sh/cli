@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Dashboard;
 
+use Closure;
+
 final class Connections
 {
-    public function __construct(private LocalAssistant $local) {}
+    public function __construct(private LocalAssistant $local, private ?Closure $activity = null) {}
 
     public static function projectClause(string $part): bool
     {
@@ -122,6 +124,7 @@ final class Connections
         if (! $repo || ! preg_match('~\A[\w.-]+/[\w.-]+\z~', $repo) || ! $bin || ! str_starts_with($bin, '/') || ! is_executable($bin)) {
             return '<p>@github · Set SIR_GITHUB_REPO and SIR_GITHUB_BIN to connect an authenticated GitHub CLI.</p>';
         }
+        ($this->activity)?->__invoke('GitHub');
         $output = $this->local->run([$bin, $kind, 'list', '--repo', 'github.com/'.$repo, '--state', 'open', '--limit', '6', '--json', 'number,title'], '', 12);
         $rows = json_decode($output ?? '', true);
         if (! is_array($rows) || ! array_is_list($rows)) {
@@ -163,6 +166,7 @@ final class Connections
                 return JSON.stringify(entries.sort((a,b) => a.time-b.time).slice(0,6).map(e => e.title));
             }
             JS;
+        ($this->activity)?->__invoke($app);
         $output = $this->local->run(['/usr/bin/osascript', '-l', 'JavaScript', '-e', $script, $day]);
         $rows = json_decode($output ?? '', true);
         if (! is_array($rows) || ! array_is_list($rows)) {
