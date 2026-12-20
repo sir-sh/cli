@@ -4,6 +4,8 @@
         "app",
         "bootstrap",
         "config",
+        "dashboard",
+        "resources",
         "vendor"
     ],
     "files": [

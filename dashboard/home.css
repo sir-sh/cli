@@ -1,0 +1,36 @@
+html body{background:#f8f6ee;color:#192f2c;font:16px/1.55 system-ui,sans-serif;max-width:62rem;margin:2.5rem auto;padding:0 5vw 4rem;overflow-wrap:anywhere}
+body header{border-bottom:1px solid #b6b9aa}
+header strong{font:italic 600 1.6rem Georgia,serif}
+header p{display:inline;margin-left:1rem;font-size:.85rem}
+body nav{gap:.3rem 1.2rem;font-size:.94rem;margin-top:.7rem}
+body a{color:#16544d;text-underline-offset:.2em}
+body code,body pre{background:#e8e9de;color:#20433d}
+body h1{font:normal clamp(2.4rem,5vw,3.8rem)/1.07 Georgia,serif;margin:.35em 0;letter-spacing:-.04em}
+main{max-width:48rem;margin:auto}
+main textarea{max-width:100%;box-sizing:border-box}
+.intro{display:flex;align-items:center;gap:2rem;margin:clamp(2rem,7vw,5rem) 0 2rem}
+.intro img{object-fit:contain;filter:contrast(1.05);width:25%;height:auto}
+.intro small{font:600 .72rem monospace;letter-spacing:.13em;color:#546459}
+.intro p{margin:0}
+.composer{border-top:1px solid #b6b9aa;padding:1.4rem 0 .4rem}
+.composer form{display:flex;gap:.6rem;align-items:center}
+.composer label{position:absolute;clip-path:inset(50%)}
+.composer input{margin:0;width:100%;min-width:0}
+body button,body input{font:inherit;padding:.75rem 1rem;border:1px solid #77847c;border-radius:.65rem;background:#fffef9;color:#142d29}
+body button{background:#164f46;color:white;white-space:normal}
+body button:hover{background:#0b3730}
+body button:disabled{opacity:.6}
+.composer [type=submit]{flex-shrink:0}
+.shortcuts{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1rem}
+.shortcuts button,#thread button{background:transparent;color:#194942;font-size:.88rem;padding:.55rem .85rem}
+.shortcuts button:hover,#thread button:hover{background:#e3e8de}
+.note{font-size:.84rem;color:#526058}
+summary{cursor:pointer}
+#answer:empty{display:none}
+#thread article{margin:1rem 0 2rem;border-left:3px solid #217867;padding-left:1.3rem}
+#thread h2{font-size:1.35rem}
+.question{margin-left:auto;background:#e4e9db;border-radius:.75rem;padding:.7rem 1rem;width:fit-content;max-width:80%}
+@media(max-width:600px){html body{margin:1rem auto}header p{display:block;margin:0}body nav{gap:.5rem 1rem}.intro{gap:1rem}.intro h1{font-size:2rem}.intro small{font-size:.65rem}.intro img{width:28%}}
+@media(prefers-reduced-motion:no-preference){#thread article{animation:appear .18s ease-out}.intro:has(+ [aria-busy=true]) img{animation:working 1s ease-in-out infinite alternate}}
+@keyframes appear{from{opacity:.3}}
+@keyframes working{to{filter:drop-shadow(0 0 12px #27746755)}}

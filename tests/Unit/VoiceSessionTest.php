@@ -37,3 +37,16 @@ it('rejects unconfigured voice and malformed data without contacting the provide
         ->and(http_response_code())->toBe(400);
     http_response_code(200);
 });
+
+it('respects local-only voice even when provider credentials are configured', function () {
+    $old = getenv('SIR_LOCAL_VOICE_ONLY');
+    try {
+        putenv('SIR_LOCAL_VOICE_ONLY=1');
+        $voice = Mockery::mock(VoiceSession::class)->makePartial()->shouldAllowMockingProtectedMethods();
+        $voice->shouldNotReceive('key', 'exchange');
+        expect($voice->available())->toBeFalse()->and($voice->answer("v=0\r\noffer"))->toBeNull();
+    } finally {
+        http_response_code(200);
+        putenv($old === false ? 'SIR_LOCAL_VOICE_ONLY' : 'SIR_LOCAL_VOICE_ONLY='.$old);
+    }
+});

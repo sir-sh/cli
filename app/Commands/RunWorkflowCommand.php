@@ -3,6 +3,7 @@
 namespace App\Commands;
 
 use App\Services\ConfigLoader;
+use App\Services\Home\Routines;
 use App\Services\LayerResolver;
 use App\Services\Methods\MethodExecutor;
 use App\Services\Methods\MethodRegistry;
@@ -104,15 +105,31 @@ class RunWorkflowCommand extends Command
             $this->warn("\n[DRY RUN MODE]");
         }
 
-        // Run workflow
+        $started = false;
         try {
-            $workflowRunner->run($workflow, $this->gatherInputs($workflow), $dryRun);
+            $inputs = $this->gatherInputs($workflow);
+            $started = ! $dryRun;
+            $report = $workflowRunner->run($workflow, $inputs, $dryRun);
+            $outcome = $dryRun ? null : Routines::outcome($report['steps'], $workflow['steps'] ?? []);
+            if ($outcome !== null) {
+                app(Routines::class)->record('terminal', $workflowName, $outcome);
+            }
 
             $this->newLine();
-            $this->info('✓ Workflow completed successfully');
+            if ($outcome === false) {
+                $this->warn('Workflow finished with a reported step failure. Review the results.');
+            } else {
+                $this->info('✓ Workflow completed successfully');
+            }
 
             return self::SUCCESS;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            if ($started) {
+                app(Routines::class)->record('terminal', $workflowName, false);
+            }
+            if (! ($e instanceof \Exception)) {
+                throw $e;
+            }
             $this->newLine();
             $this->error('✗ Workflow failed: '.$e->getMessage());
             $this->line('Resolve the error, then rerun the original command from the same directory.');

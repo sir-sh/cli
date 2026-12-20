@@ -2,6 +2,7 @@
 
 use App\Services\Approvals\PendingRuns;
 use App\Services\Dashboard\AskSir;
+use App\Services\Dashboard\VoiceSession;
 use App\Services\Workflows\WorkflowInspection;
 
 it('only offers the existing review step for an exact installed yaml workflow', function () {
@@ -35,8 +36,32 @@ it('escapes workflow names and only asks for status in the current project', fun
 });
 
 it('routes registry and creation requests through human review', function () {
-    $ask = new AskSir(Mockery::mock(WorkflowInspection::class), Mockery::mock(PendingRuns::class));
+    $inspection = Mockery::mock(WorkflowInspection::class);
+    $inspection->shouldReceive('listing')->once()->andReturn(['workflows' => [['name' => 'hello', 'type' => 'yaml']]]);
+    $ask = new AskSir($inspection, Mockery::mock(PendingRuns::class));
 
     expect($ask->render('token', 'install hello'))->toContain('href="registry"', 'review the YAML')->not->toContain('registry/install');
-    expect($ask->render('token', 'create hello'))->toContain('Draft and review the workflow YAML');
+    expect($ask->render('token', 'create hello'))->toContain('preview?name=hello', 'Draft and review the workflow YAML');
+});
+
+it('offers local voice without provider configuration', function () {
+    $voice = Mockery::mock(VoiceSession::class);
+    $voice->shouldReceive('available')->once()->andReturn(false);
+    $ask = new AskSir(Mockery::mock(WorkflowInspection::class), Mockery::mock(PendingRuns::class), $voice);
+    expect($ask->form('csrf'))->toContain('local-voice.js')->not->toContain('ask-voice.js', 'OpenAI');
+});
+
+it('rejects invalid input and missing receipts without leaking cross-project details', function () {
+    $id = str_repeat('a', 32);
+    $pending = Mockery::mock(PendingRuns::class);
+    $pending->shouldReceive('status')->once()->with($id, getcwd())->andReturn(['error' => 'private project detail']);
+    $voice = Mockery::mock(VoiceSession::class);
+    $voice->shouldReceive('available')->once()->andReturn(true);
+    $ask = new AskSir(Mockery::mock(WorkflowInspection::class), $pending, $voice);
+
+    expect($ask->reply(['status']))->toContain('240 bytes')
+        ->and($ask->reply(str_repeat('b', 241)))->toContain('240 bytes')
+        ->and($ask->reply('status '.$id))->toContain('unavailable for this project')->not->toContain('private project detail')
+        ->and($ask->reply('history'))->toContain('href="runs"')
+        ->and($ask->render('csrf'))->toContain('ask-voice.js', 'OpenAI')->not->toContain('local-voice.js');
 });

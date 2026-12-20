@@ -68,12 +68,27 @@ The dashboard also lets you browse the Sir registry and review the YAML before
 installing the reviewed revision into your project's `.sir/workflows` directory.
 Installation and execution require separate actions.
 
+Home opens a local conversation. Try `Morning briefing`, `@operations attention`,
+`show routines` or `@catalog find release`. The two specialists are deterministic
+handlers. Messages appear in the current page only. Read aloud uses an
+available local English voice. Text commands and the bundled registry
+suggestions run offline. Use the live registry to review current YAML before
+installing it. Maintainers can refresh the bundled metadata with
+`php scripts/workflow-index.php /path/to/clean/workflows-checkout`.
+
 Open **Ask Sir** to find workflows, open an installed workflow’s run review, or
 look up a request by ID. Try `find release`, `sir please run hello`, or
 `status REQUEST_ID`. The text assistant works locally and uses the same
 terminal approval and registry review as the rest of the dashboard. Use
 `create WORKFLOW` to open an editable YAML draft, review it, and explicitly
 save it to the current project.
+
+Without a provider key, or with `SIR_LOCAL_VOICE_ONLY=1` set before startup,
+**Dictate on device** uses the browser's
+[on-device speech support](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/processLocally)
+when US English is already available. If unsupported or permission is
+denied, type instead. Dictation never submits a message automatically.
+Run the simulated microphone tests with `node --test tests/local-voice.test.cjs`.
 
 For optional OpenAI Realtime voice input, set `SIR_OPENAI_API_KEY` only in the
 environment that launches `sir start`. Start voice input from Ask Sir, grant
@@ -393,3 +408,63 @@ This project is licensed under the MIT License.
 Built with [Laravel Zero](https://laravel-zero.com/) - The Laravel micro-framework for console applications.
 
 [![advertisement](https://ads.servead.net/i/106b36ee-6bb6-4f75-808b-b6c81d9782b3.svg)](https://ads.servead.net/c/106b36ee-6bb6-4f75-808b-b6c81d9782b3)
+
+
+### Recurring project checks
+
+On macOS or Linux with PDO SQLite, place a reviewed workflow such as
+`.sir/workflows/preflight.yml` in your project.
+
+```yaml
+steps:
+  - task: project.manifests
+  - task: project.lockfiles
+  - task: project.capacity
+```
+
+```sh
+sir routine add preflight --every=60
+sir routine tick
+sir routine list --json
+sir routine pause preflight
+sir routine resume preflight
+sir routine preview preflight
+sir routine remove preflight
+```
+
+Invoke `sir routine tick` periodically from this project, for instance every
+minute with an OS scheduler. The first tick is due immediately. Subsequent
+due times use minutes from the last claim. Missed intervals coalesce into
+one check. Each tick exits nonzero for newly failed checks. Check **Needs
+attention** for outstanding failures. Ticks never execute arbitrary YAML
+actions. Only the three input-free built-ins above are allowed, in lists
+of 1–20 steps with optional names. They check root JSON manifests (Node or
+Composer), matching root lockfile presence and at least 1 GiB free disk
+space, respectively. Use the workspace root for shared lockfiles.
+
+The private SQLite state under `~/.sir/routines` tracks project identity,
+interval, plan fingerprint, most recent status, timestamps, attempt count
+and consecutive failures. It contains no workflow output. Review and
+re-add after a definition or CLI revision changes. A tick flags an orphaned
+claim after five minutes and pauses the routine. Verify before resuming.
+Removal deletes the routine's counters. The preview command reconstructs
+shareable YAML using only known task IDs. Compare it with the live registry
+before any manual contribution.
+
+### Local follow-up and privacy
+
+On a supported private profile the dashboard groups outstanding terminal
+and approved relay failures by source and workflow name. Success on the
+same path clears that entry. Dry runs, rejected requests and remote target
+drivers are excluded. Recording is best effort. Only simple workflow IDs
+of up to 80 ASCII letters, numbers, underscores, dots or dashes qualify.
+The profile stores these IDs and counts until resolved. Never put secrets
+in identifiers. Routine incidents stay local. The gateway still receives
+only its existing approved relay data.
+
+The catalog and operations handlers have separate dependencies and work
+in the same trusted application process. A briefing asks both for a report.
+Direct catalog queries never load operation receipts. The three routine
+checks require no secret or child process. The general CLI can run shell
+code with the privileges and environment of the launching user. Use a
+clean environment and trusted workflows only.
