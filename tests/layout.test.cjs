@@ -197,17 +197,24 @@ test('repeated requests leave voice active and suggestions require a current, ex
   writable = false;
   assert.match(ask('Undo pin').text,/this tab only/);
   assert.match(find('#notice').textContent,/storage is off/);
+  count = 0;
+  ask('Show earnings');
+  ask('And today?');
+  assert.match(ask('Pin to Home').text,/this tab only/);
+  assert.match(find('#suggestion').children[0].textContent,/this tab only/);
+  ask('Undo pin');
   writable = true;
+  earnings.week[6] = 100000;
   const serverReply = {querySelector:selector=>selector === '[data-finance]'};
-  for (const [phrase, baseline] of [['What are my earnings today?', /yesterday/],
+  for (const [phrase, baseline] of [['What are my earnings today?', /439.00.*yesterday/],
       ['Read my weekly earnings',/prior seven days/]]) {
     assert.equal(ask(phrase).handled,false);
-    window.sirWorkspace.connected(serverReply,phrase);
+    await window.sirWorkspace.connected(serverReply,phrase);
     assert.match(ask('How much more?').text,baseline);
   }
   for (const phrase of ['What were my earnings yesterday?', 'What are my sales?']) {
     ask(phrase);
-    window.sirWorkspace.connected(serverReply,phrase);
+    await window.sirWorkspace.connected(serverReply,phrase);
     assert.equal(ask('How much more?').handled,false);
   }
   stored = JSON.stringify([{name:'Home',items:['clock']}]);

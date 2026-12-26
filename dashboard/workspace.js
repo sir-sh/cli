@@ -142,7 +142,7 @@
   }
 
   // Keep the live chart, keyboard and voice session in place while the user decides.
-  function showOffer(id, pinned = false) {
+  function showOffer(id, pinned = false, saved = true) {
     offer = {id, pinned};
     const text = document.createElement('span');
     text.setAttribute('role','status');
@@ -161,7 +161,7 @@
     }, 'Dismiss suggestion');
     suggestion.replaceChildren(text, button, close);
     suggestion.hidden = false;
-    text.textContent = pinned ? label + ' pinned to Home' : 'Keep ' + label + ' on Home?';
+    text.textContent = pinned ? label + (saved ? ' pinned to Home' : ' pinned in this tab only') : 'Keep ' + label + ' on Home?';
   }
 
   function applyOffer(command) {
@@ -190,7 +190,7 @@
     }
     if (!home.items.includes(id)) home.items.push(id);
     const saved = save();
-    showOffer(id, true);
+    showOffer(id, true, saved);
     return 'Pinned ' + label + ' to Home' + (saved ? '.' : ' in this tab only.');
   }
 
@@ -724,6 +724,9 @@
     if (reading && answer.querySelector('[data-calendar]') && !answer.querySelector('[data-connection]:not([data-calendar])')) {
       lastTopic = 'calendar';
     }
+    // The local server reads the export on every request. Supersede an older
+    // periodic fetch before accepting a follow-up to its dated reply.
+    if (lastTopic === 'day' || lastTopic === 'week') return refresh(true);
     if (!ids.length) return;
     tiles();
     const card = document.createElement('div');
@@ -748,24 +751,26 @@
   }};
   show();
 
-  let loading = false;
-  async function refresh() {
-    if (loading || document.hidden) return;
-    loading = true;
+  let loading;
+  async function refresh(force = false) {
+    if (force !== true && (loading || document.hidden)) return;
+    const token = loading = {};
     try {
       const result = await fetch('widgets', {redirect:'error'});
       if (!result.ok) throw Error();
       const next = await result.json();
+      if (token !== loading) return;
       const changed = !facts || JSON.stringify(next) !== JSON.stringify(facts);
       if (JSON.stringify(facts?.earnings) !== JSON.stringify(next.earnings)) clearComparison();
       facts = next;
       if (changed || visible().includes('clock')) tiles();
     } catch {
+      if (token !== loading) return;
       clearComparison();
       facts = null;
       tiles();
       notify('Project data unavailable. Retrying in a minute.');
-    } finally { loading = false; }
+    } finally { if (token === loading) loading = null; }
   }
   refresh();
   setInterval(refresh, 60000);
