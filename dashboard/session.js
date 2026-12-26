@@ -21,6 +21,7 @@
     history.length = 0;
     turns = [];
     counts = {};
+    scripts.clear();
     window.sirWorkspace?.forget();
     update();
     hint.textContent = 'History changed elsewhere. Reload to reconnect.';
@@ -33,11 +34,15 @@
   }
   let turns = [];
   let counts = {};
+  let scripts = new Map();
   try {
     revision = localStorage.getItem(key);
     const saved = JSON.parse(revision);
     if (Array.isArray(saved?.turns)) {
       on = true;
+      for (const [code,count] of Object.entries(saved.scripts || {}).slice(-12)) {
+        if (window.sirPlans?.valid(code) && [1,2].includes(count)) scripts.set(code,count);
+      }
       turns = saved.turns.filter(t => typeof t?.user === 'string' && typeof t.sir === 'string' &&
         t.user.length <= 500 && t.sir.length <= 600).slice(-30);
       for (const id of Object.keys(saved.counts || {})) {
@@ -64,7 +69,7 @@
     if (!on) return;
     try {
       if (!unchanged()) return;
-      const next = JSON.stringify({turns, counts});
+      const next = JSON.stringify({turns, counts, scripts:Object.fromEntries(scripts)});
       localStorage.setItem(key, next);
       revision = next;
     } catch {
@@ -79,9 +84,10 @@
         hint.textContent = 'Finish this turn before enabling memory.';
         return;
       }
-      if (!confirm('Save future questions and short replies for this project in this browser? Anyone using this profile can read them. Never enter secrets.')) return;
+      if (!confirm('Save future questions, short replies and repeated checklists for this project in this browser? Anyone using this profile can read them. Never enter secrets.')) return;
       on = true;
       counts = {};
+      scripts.clear();
       update();
       return save();
     } else {
@@ -89,6 +95,7 @@
       catch { hint.textContent = 'Could not remove saved history.'; return; }
       turns = [];
       counts = {};
+      scripts.clear();
       on = false;
     }
     update();
@@ -96,6 +103,7 @@
   function reset() {
     turns = [];
     counts = {};
+    scripts.clear();
     history.length = 0;
     window.dispatchEvent(new Event('sir-clear-chat'));
     window.sirTeam?.forget();
@@ -104,7 +112,7 @@
   }
   clear.onclick = () => {
     if (thread.getAttribute('aria-busy') === 'true') return;
-    if (!confirm('Clear chat, context and widget suggestions for this project? Saved layouts will stay.')) return;
+    if (!confirm('Clear chat, checklists, context and widget suggestions for this project? Saved layouts will stay.')) return;
     if (on) {
       try {
         if (!unchanged()) return;
@@ -129,6 +137,18 @@
   update();
   window.sirSession = {
     history,
+    scripts:() => [...scripts].filter(([,n]) => n === 2).map(([code]) => code).reverse(),
+    removeScript(code) { scripts.delete(code); save(); },
+    learn(code, keep = false) {
+      if (!window.sirPlans?.valid(code)) return false;
+      const prior = scripts.get(code);
+      const count = keep || prior ? 2 : 1;
+      scripts.delete(code);
+      scripts.set(code,count);
+      if (scripts.size > 12) scripts.delete(scripts.keys().next().value);
+      save();
+      return count === 2 && prior !== 2;
+    },
     record(turn) {
       history.push(turn);
       if (history.length > 5) history.shift();

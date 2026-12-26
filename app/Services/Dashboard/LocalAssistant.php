@@ -26,7 +26,7 @@ class LocalAssistant
 
         try {
             $process = new Process($command, '/', $env, $input, $timeout);
-            if ($process->run() === 0 && strlen($process->getOutput()) <= 32768) {
+            if ($this->execute($process) && strlen($process->getOutput()) <= 32768) {
                 return trim($process->getOutput());
             }
         } catch (\Throwable) {
@@ -34,6 +34,11 @@ class LocalAssistant
         }
 
         return null;
+    }
+
+    protected function execute(Process $process): bool
+    {
+        return $process->run() === 0;
     }
 
     private function binary(string $name): ?string

@@ -204,6 +204,50 @@
     });
     return true;
   }
+  const planner = {
+    get csrf() { return form.elements._csrf.value; },
+    begin() {
+      if (busy || capturing()) return false;
+      end();
+      stopPlayback();
+      busy = submit.disabled = true;
+      thread.setAttribute('aria-busy','true');
+      return true;
+    },
+    end() {
+      busy = submit.disabled = false;
+      thread.setAttribute('aria-busy','false');
+      refreshSend();
+    },
+    ask(prompt) {
+      if (window.sirWorkspace) return window.sirWorkspace.askFromBriefing(prompt);
+      if (busy || capturing() || message.value || window.sirAttachments?.count) {
+        message.focus();
+        return;
+      }
+      message.value = prompt;
+      form.requestSubmit();
+    },
+    draft(attention) {
+      if (busy || capturing()) return;
+      const reply = document.createElement('article');
+      const card = document.createElement('section');
+      card.className = 'action-card';
+      card.dataset.action = 'mail';
+      card.dataset.seed = '';
+      const heading = document.createElement('h3');
+      heading.textContent = 'Launch announcement · Email draft';
+      card.append(heading);
+      reply.append(card);
+      thread.append(reply);
+      compose(reply);
+      card.querySelector('[name=title]').value = attention ? 'Launch update' : 'Our upcoming launch';
+      card.querySelector('[name=body]').value = attention
+        ? 'We’re working through the final checks for our launch. I’ll share the confirmed timing once the open items are resolved.'
+        : 'We’re getting ready to launch [product]. Starting [date], you’ll be able to [benefit]. Learn more at [link].';
+      window.sirWorkspace?.reveal(reply);
+    }
+  };
   const initial = document.querySelector('#answer');
   if (!compose(initial)) addSpeaker(initial);
   document.querySelectorAll('[data-prompt]').forEach(button => {
@@ -420,6 +464,11 @@
         return;
       }
       if (window.sirWorkspace?.handle(question.textContent, reply)) return;
+      if (window.sirPlans?.handle(question.textContent,reply,planner)) {
+        end();
+        if (spoken && reply.querySelector('[role=status]')) addSpeaker(reply,true);
+        return;
+      }
       if (reply.dataset?.followup) params.set("message", reply.dataset.followup);
       if (window.sirTeam?.recall(question.textContent, reply)) return;
       const page = new DOMParser().parseFromString(await ask(params), 'text/html');
@@ -435,6 +484,7 @@
       if (assignments?.length) {
         for (const assignment of assignments) bindHandoff(assignment, spoken && !handsFree);
       } else bindHandoff(reply, spoken && !handsFree);
+      window.sirPlans?.observe(reply,planner);
       await window.sirWorkspace?.connected?.(reply, params.get('message'));
       const review = reply.querySelector('[data-review]');
       if (review && window.sirTeam) await window.sirTeam.assign(review, showWork);

@@ -447,3 +447,29 @@ it('uses an opt-in fixed read-only Reminders script and keeps titles private', f
         ->and($connections->lookup('List incomplete reminders'))->toContain('couldn’t read Reminders');
     expect($activity)->toBe(['Reminders', 'Reminders']);
 });
+
+it('separates reusable check IDs from widget support without broadening the calendar scope', function () {
+    $report = new ReflectionMethod(Connections::class, 'report');
+    foreach ([
+        ['actions', 'recent workflow runs', 'builds'],
+        ['releases', 'published releases', 'releases'],
+        ['reminders', 'incomplete reminders', 'reminders'],
+        ['calendar', 'calendar entries starting tomorrow', 'tomorrow'],
+        ['calendar', 'calendar entries starting later today', ''],
+    ] as [$agent, $label, $check]) {
+        expect($report->invoke(app(Connections::class), $agent, $label, []))
+            ->toContain('data-connection=""', 'data-check="'.$check.'"');
+    }
+});
+
+it('isolates ordinary non-batched helpers and rejects failed or oversized output', function () {
+    if (PHP_OS_FAMILY === 'Windows') {
+        $this->markTestSkipped('POSIX helper working directory');
+    }
+    putenv('SIR_GITHUB_REPO=example/test');
+    $assistant = new LocalAssistant;
+    $probe = 'if (getenv("SIR_GITHUB_REPO") !== false || getcwd() !== "/") exit(1); echo trim(stream_get_contents(STDIN));';
+    expect($assistant->run([PHP_BINARY, '-n', '-r', $probe], ' hello '))->toBe('hello')
+        ->and($assistant->run([PHP_BINARY, '-n', '-r', 'echo "partial"; exit(1);']))->toBeNull()
+        ->and($assistant->run([PHP_BINARY, '-n', '-r', 'echo str_repeat("x", 32769);']))->toBeNull();
+});

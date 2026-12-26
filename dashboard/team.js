@@ -159,7 +159,10 @@
       });
       if (current !== generation) return;
       latest = {captured, triage, schedule, approvals, review};
-      if (queue) return briefing(view, latest);
+      if (queue) {
+        briefing(view, latest);
+        return latest;
+      }
       const headline = document.createElement('h2');
       headline.textContent = 'Project review · ' + captured;
       const summary = document.createElement('p');
@@ -220,5 +223,5 @@
     if (working) working.textContent = 'Review cancelled on navigation. Request another review for current results.';
     if (!event.persisted || working) close();
   });
-  window.sirTeam = {assign, recall, avatar, briefingState, forget() { latest = undefined; }};
+  window.sirTeam = {cancel(view) { if (working === view) close(); }, assign, recall, avatar, briefingState, forget() { latest = undefined; }};
 })();

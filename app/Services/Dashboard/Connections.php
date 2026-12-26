@@ -303,13 +303,19 @@ final class Connections
             'mail' => 'mail',
             default => '',
         };
+        $check = match ($agent) {
+            'actions' => 'builds',
+            'releases', 'reminders' => $agent,
+            'calendar' => str_ends_with($label, 'starting tomorrow') ? 'tomorrow' : $tile,
+            default => $tile,
+        };
         $calendar = $agent === 'calendar' ? ' data-calendar' : '';
         $owner = match ($agent) {
             'actions', 'releases' => '@github',
             'reminders' => 'Apple Reminders',
             default => '@'.$agent,
         };
-        $result = '<p data-connection="'.$tile.'" data-count="'.$count.'"'.$calendar.'><b>'.$owner.'</b> · '.$text.$label.'.</p>';
+        $result = '<p data-connection="'.$tile.'" data-count="'.$count.'" data-check="'.$check.'"'.$calendar.'><b>'.$owner.'</b> · '.$text.$label.'.</p>';
         if ($agent === 'actions' && $count) {
             $result .= '<p class="run-outcome">'.($failures ? $failures.' failed' : 'No failures').' in the last '.$count.' checked.</p>';
         }

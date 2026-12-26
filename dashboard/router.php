@@ -2,6 +2,7 @@
 
 use App\Services\Dashboard\ActionApproval;
 use App\Services\Dashboard\Attachments;
+use App\Services\Dashboard\CheckBatch;
 use App\Services\Dashboard\Connections;
 use App\Services\Dashboard\Dashboard;
 use App\Services\Dashboard\DashboardWidgets;
@@ -132,6 +133,28 @@ if ($method === 'POST' && $upload) {
     return;
 }
 
+if ($method === 'POST' && $route === '/checks') {
+    $ids = $_POST['checks'] ?? null;
+    if (! CheckBatch::valid($ids)) {
+        http_response_code(400);
+
+        return;
+    }
+    ignore_user_abort(true);
+    header('Content-Type: application/x-ndjson; charset=utf-8');
+    app(CheckBatch::class)->stream($ids, static function (array $event): bool {
+        echo json_encode($event, JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)."\n";
+        if (ob_get_level()) {
+            ob_flush();
+        }
+        flush();
+
+        return ! connection_aborted();
+    });
+
+    return;
+}
+
 if ($method === 'POST' && $route === '/action') {
     header('Content-Type: application/json; charset=utf-8');
     try {
@@ -194,7 +217,7 @@ if ($method === 'POST' && $audio) {
     return;
 }
 
-$assets = ['/actions.js' => 'application/javascript; charset=utf-8', '/session.js' => 'application/javascript', '/image-preview.js' => 'application/javascript; charset=utf-8', '/agents.webp' => 'image/webp', '/attachments.js' => 'application/javascript; charset=utf-8', '/talk.js' => 'application/javascript', '/pcm.js' => 'application/javascript', '/butler.js' => 'application/javascript', '/widgets.js' => 'application/javascript', '/presence.js' => 'application/javascript', '/workspace.js' => 'application/javascript', '/layout.js' => 'application/javascript', '/workspace.css' => 'text/css', '/portrait.webp' => 'image/webp', '/team.js' => 'application/javascript; charset=utf-8', '/local-voice.js' => 'application/javascript; charset=utf-8', '/home.js' => 'application/javascript; charset=utf-8', '/home.css' => 'text/css; charset=utf-8', '/sir.webp' => 'image/webp'];
+$assets = ['/plans.js' => 'application/javascript; charset=utf-8', '/actions.js' => 'application/javascript; charset=utf-8', '/session.js' => 'application/javascript', '/image-preview.js' => 'application/javascript; charset=utf-8', '/agents.webp' => 'image/webp', '/attachments.js' => 'application/javascript; charset=utf-8', '/talk.js' => 'application/javascript', '/pcm.js' => 'application/javascript', '/butler.js' => 'application/javascript', '/widgets.js' => 'application/javascript', '/presence.js' => 'application/javascript', '/workspace.js' => 'application/javascript', '/layout.js' => 'application/javascript', '/workspace.css' => 'text/css', '/portrait.webp' => 'image/webp', '/team.js' => 'application/javascript; charset=utf-8', '/local-voice.js' => 'application/javascript; charset=utf-8', '/home.js' => 'application/javascript; charset=utf-8', '/home.css' => 'text/css; charset=utf-8', '/sir.webp' => 'image/webp'];
 if ($method === 'GET' && isset($assets[$route])) {
     header('Content-Type: '.$assets[$route]);
     readfile(__DIR__.$route);
