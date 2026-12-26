@@ -167,6 +167,13 @@ SH);
         ->and(array_unique($jobs[1]))->toHaveCount(2)
         ->and($agent->proposal('Ask the team to '.$brief, Piece::installed()))->toContain('two available profiles')
         ->and($agent->proposal($brief, Piece::installed()))->not->toContain('team-plan');
+    foreach (['create docs on images', 'create docs covering logos'] as $docs) {
+        foreach (['Write tests for checkout and '.$docs, $docs.' and create tests on banners'] as $coding) {
+            expect($agent->proposal($coding, $candidates))
+                ->toContain('class="team-plan"', 'data-specialist="checker"', 'data-specialist="writer"')
+                ->not->toContain('data-image', 'PNG preview');
+        }
+    }
     $general = Piece::installed() + ['integration/backup' => [...$this->codex, 'id' => 'backup', 'provider' => $provider]];
     expect($agent->proposal($brief, $general))->toContain('class="team-plan"', 'data-specialist="'.$provider.'"', 'data-specialist="backup"');
     foreach (['Write tests and update docs for checkout', 'Write tests for checkout and update docs based on the new tests',
