@@ -218,6 +218,7 @@ it('keeps project discussion in chat and searches installed names with spoken pu
         ->and($home->render('guard', 'Find my workflows.'))->toContain('preview?name=hello')
         ->and($home->render('guard', 'List installed workflows.'))->toContain('preview?name=hello')
         ->and($home->render('guard', 'Find workflows for hello.'))->toContain('preview?name=hello')
+        ->and($home->render('guard', 'Could you launch the nightly QA workflow?'))->toContain('preview?name=nightly%20QA', 'approve execution')
         ->and($home->render('guard', 'List nightly QA.'))->toContain('preview?name=nightly%20QA');
 });
 

@@ -516,3 +516,38 @@ summary > .agent-avatar + .agent-avatar { margin-left:-12px; }
 .sir-image > div canvas { position:absolute; inset:0; width:100%; height:100%; }
 .sir-image > canvas { width:auto; object-fit:contain; }
 .sir-image figcaption { margin-top:8px; color:#bcd8fa; font-size:.9rem; }
+
+/* Conversation controls stay visible across dashboard changes. */
+.continuity { display:flex; gap:9px; align-items:center; flex-wrap:wrap; border-block:1px solid #91bbf225; padding:11px 0  }
+.continuity small { color:#aac0df; font-size:12px; line-height:1.4 }
+#workspace .continuity button,#workspace #hands-free { font-size:13px; padding:6px 12px; color:#bbd4ff; border:1px solid #5685d259; border-radius:18px; background:#0a2143 }
+#workspace .continuity button[aria-pressed=true],#workspace #hands-free[aria-pressed=true] { border-color:#54decd; color:#89ffdf; background:#08463e88 }
+#workspace #hands-free { margin-top:12px; flex:none }
+#workspace #hands-free:before { content:""; display:inline-block; background:currentColor; border-radius:50%; width:6px; height:6px; margin-right:7px; vertical-align:2px }
+#workspace[data-layout=board] #hands-free { position:absolute; bottom:4px; left:5% }
+#workspace[data-layout=board] #sir-voice-status { max-width:55% }
+#workspace[data-layout=board] .dock { margin-top:0 }
+.daily-bars { display:flex; height:40px; align-items:flex-end; gap:5px; margin-top:16px; flex:none }
+.daily-bars i { flex:1; border-radius:4px; background:linear-gradient(#69e3ff,#216de3a1); min-height:2px }
+.daily-bars .loss { background:#ff8b89 }
+#tiles.sized { grid-template-rows:none; height:auto; grid-auto-flow:row; align-content:start }
+#tiles.sized .tile[data-size=wide] { grid-column:1/-1; min-height:220px }
+#tiles.sized .tile[data-size=wide] .daily-bars { height:84px }
+#tiles.sized .tile[data-size=compact] { grid-column:auto; min-height:122px; padding:16px }
+#tiles.sized .tile[data-size=compact] h2 { font-size:16px; padding-right:0 }
+#tiles.sized .tile[data-size=compact] strong { font-size:26px }
+#tiles.sized .tile[data-size=compact] .daily-bars { height:22px; margin-top:8px }
+#workspace[data-layout=split] #tiles.sized { height:auto; grid-template-rows:none; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:auto }
+#workspace[data-layout=split] #tiles.sized[data-count="1"] { grid-template-columns:1fr }
+#choices { grid-template-columns:minmax(0,1fr) }
+#options #choices pre { color:#bcd7ff; white-space:pre-wrap; max-height:190px; overflow:auto; background:#020b1a; padding:12px }
+#choices code { white-space:pre-wrap; overflow-wrap:anywhere }
+#choices select { font:inherit; font-size:14px; color:#d5e8ff; background:#142649; border:1px solid #34517e; border-radius:9px; padding:7px }
+#choices label { display:grid; gap:6px; margin-top:8px; color:#aac4ef }
+#choices .manage select { margin-left:auto }
+@media(prefers-reduced-motion:no-preference) {
+  .daily-bars i { transform-origin:bottom; animation:grow-bars .48s ease-out }
+  @keyframes grow-bars { from { transform:scaleY(.08) } }
+}
+#workspace .tile button:not(.period button) { width:fit-content; font-size:14px; padding:7px 12px; margin-top:12px; color:#b6dcff; background:#0f294f; border:1px solid #3263a1 }
+#workspace .mail h2:before { background:#bda0ff }

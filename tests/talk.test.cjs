@@ -35,7 +35,7 @@ function microphone() {
     return {ok:true, json:async()=>({text:'Hello Sir'})};
   };
   vm.runInNewContext(source,{window,document,navigator,AudioContext,AudioWorkletNode,Event,AbortController,fetch,setTimeout,clearTimeout});
-  return {input,button,status,events,port,document,click:()=>button.dispatchEvent(new Event('click'))};
+  return {input,button,status,events,port,document,window,click:()=>button.dispatchEvent(new Event('click'))};
 }
 
 test('releases the microphone before submitting one spoken turn after a pause',async()=>{
@@ -76,4 +76,24 @@ test('the microphone reports bounded levels without exposing samples', async () 
   for (const value of [0, -1750, 32000]) m.port.onmessage({data:new Int16Array(512).fill(value)});
   m.click();
   assert.deepEqual(levels, [0, 0.5, 1]);
+});
+
+test('sustained speech interrupts playback, preserves the first syllable and releases on hide', async () => {
+  const m = microphone();
+  m.window.sirConversation = {interrupt:()=>m.events.push('interrupt'),end:()=>m.events.push('end')};
+  await m.window.sirMic.begin(true);
+  for (let i=0;i<4;i++) m.port.onmessage({data:new Int16Array(512).fill(1000)});
+  assert.equal(m.button.dataset.phase,undefined);
+  assert.deepEqual(m.events,[]);
+  m.port.onmessage({data:new Int16Array(512).fill(1000)});
+  assert.equal(m.button.dataset.phase,'listening');
+  for(let i=0;i<30;i++) m.port.onmessage({data:new Int16Array(512)});
+  await settle();
+  assert.deepEqual(m.events,['interrupt','released',['transcribe','guard',35840],['Hello Sir','true']]);
+  m.input.value='';
+  await m.window.sirMic.begin(true);
+  m.document.hidden=true;
+  m.document.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(m.port.onmessage,null);
+  assert.deepEqual(m.events.slice(-2), ['released','end']);
 });

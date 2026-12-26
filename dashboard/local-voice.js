@@ -76,6 +76,7 @@
       if (active === recognizer || !active) stop(unavailable);
     }
   });
+  window.addEventListener('sir-clear-chat', () => { if (button.dataset.capturing) stop('Dictation cancelled.'); });
   window.addEventListener('pagehide', () => stop(''));
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && active) stop('Dictation stopped.');

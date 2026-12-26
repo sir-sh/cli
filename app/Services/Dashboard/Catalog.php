@@ -17,6 +17,20 @@ final class Catalog
         return '<p><b>Catalog</b> · <a href="workflows">'.$count.' installed workflows</a></p>';
     }
 
+    public function spokenName(string $phrase): ?string
+    {
+        $normalize = static fn ($value) => strtolower(preg_replace('/[ _-]+/', ' ', $value));
+        $matches = [];
+        foreach ($this->inspection->listing()['workflows'] as $workflow) {
+            if (in_array($workflow['type'], ['yaml', 'yml'], true)
+                && $normalize($workflow['name']) === $normalize($phrase)) {
+                $matches[] = $workflow['name'];
+            }
+        }
+
+        return count($matches) === 1 ? $matches[0] : null;
+    }
+
     public function hasMatch(string $query): bool
     {
         foreach ($this->inspection->listing()['workflows'] as $workflow) {

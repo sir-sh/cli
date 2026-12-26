@@ -91,9 +91,23 @@ Type or dictate a request, review it and press Send. Try these examples.
   Selecting a tab restores that screen.
 
 Sir uses a local rule set for these commands. A second request for the same
-single widget during this visit can offer to pin it to Home. Nothing is pinned
+single widget during this visit (or across visits with Memory on) can offer to pin it to Home. Nothing is pinned
 without your approval. The widget vocabulary is `earnings`, `today`, `comparison`,
-`workflows`, `routines`, `requests`, `attention` and `clock`.
+`workflows`, `routines`, `requests`, `attention`, `clock`, `mail`, `pulls`, `issues` and
+`calendar`. Connection widgets show counts from explicit lookups in this tab.
+Select a check button to refresh. Installing or opening a layout never queries accounts.
+
+- Try `How is my business doing today?` to prioritize project failures alongside
+  sales and a mail shortcut. Say `Save this` to review and name the layout.
+- Try `Build a Pulse dashboard with earnings, 3-day average and best day`.
+  Or ask `Create a 5-day total earnings widget`. You can also choose
+  **Add widget → Build a metric**. The local calculation uses one to seven
+  days ending today. Change subtracts the preceding period of equal length.
+- In **Edit layout**, set each tile to Auto, Wide or Compact. **Share via registry**
+  exports a schema 2 JSON file with public names you choose, the tile IDs, sizes
+  and layout. Inspect the download and run the displayed `sir piece submit`
+  command to open a PR. No data, free-form code or private dashboard names
+  are included automatically. Check the public title and ID before sharing.
 
 Use **+** for a blank dashboard, **Add widget** to choose a tile and the
 pencil to reorder, remove, or override Auto with Shelf, Split or Grid.
@@ -146,7 +160,16 @@ test writer to check coverage”. Use the exact @name for ambiguous names.
 **Add widget** lists installed presets as new dashboards. Choose a preset,
 review the tile list and name it. A preset shares only built-in tile IDs.
 
+Direct requests like `Write tests for this component`, `Update the README`
+and `Create an image of a glass bow tie` can suggest a runnable profile.
+Sir prefers matching specializations, then Claude for docs and Codex otherwise.
+Use @name to select a different agent. Automatic image routing requires a general Codex profile with image generation available.
 Each coding request previews its task, agent profile, provider and Git HEAD.
+The live status shows the local stage and elapsed seconds. **Stop agent** closes
+the stream and asks Sir to terminate the local CLI on the next heartbeat. This
+cannot undo edits or guarantee remote cancellation. Inspect retained files in
+`~/.sir/agent-runs`. **Ask a follow-up** drafts a new request with the earlier
+task for review, in a fresh worktree. Reports are not forwarded.
 Choose **Ask for review**, **Allow edits in worktree**, or **Cancel**.
 The preview expires after ten minutes and can be used once. Any change to
 HEAD, installed profile or resolved CLI path requires a fresh request.
@@ -255,10 +278,22 @@ preference to other dictation modes. Allow microphone access, speak in English
 and pause for about a second to send. Tap again during recording or transcription
 to cancel. Each tap starts one turn of up to 20 seconds. Audio goes to the local
 server and Whisper via memory. An installed local English browser voice reads
-the answer. Type for silent replies. The last five exchanges in this page
-supply bounded context to the configured helper. Reload to clear them.
+the answer. Type for silent replies. With local Whisper, **Hands-free** asks
+permission to listen during and between replies. Use headphones. Sustained
+sound can interrupt speech, including speaker echo. Tap the microphone to
+interrupt manually. End voice, Escape, typing, hiding the page, silence or
+a confirmation stops the loop. Each question still has a 20-second limit.
+
+The conversation panel offers **Remember chats** for future turns on this
+browser, port and project. It stores up to 30 plain-text question and reply
+excerpts in local storage, readable by anyone with that browser profile.
+The last five exchanges provide context to the local helper. File turns,
+agent handoffs, financial results and private details are excluded or
+summarized. Do not enter secrets. **Clear chat** clears the transcript and
+suggestions. Turning memory off removes the saved copy and leaves the
+current page intact. A shared computer should keep memory off.
 The helper can suggest a project review, workflows, routines or earnings.
-Its generated text is never executed. Workflow runs still require approval.
+Its generated text is never executed. Try “Launch the nightly QA workflow” to resolve a unique installed YAML name like nightly-qa for review. Workflow runs still require approval.
 
 Try “Check GitHub pull requests and issues”, “Check my calendar tomorrow”,
 “Check my inbox” or “Ask the team to review my project”. GitHub uses the

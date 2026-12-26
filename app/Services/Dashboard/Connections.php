@@ -184,7 +184,12 @@ final class Connections
         if ($count === 1) {
             $label = str_replace(['requests in', 'issues in', 'entries starting', 'messages'], ['request in', 'issue in', 'entry starting', 'message'], $label);
         }
-        $result = '<p><b>@'.$agent.'</b> · '.$text.$label.'.</p>';
+        $tile = match ($agent) {
+            'github' => str_starts_with($label, 'open issue') ? 'issues' : 'pulls',
+            'calendar' => str_ends_with($label, 'starting today') ? 'calendar' : '',
+            default => 'mail',
+        };
+        $result = '<p data-connection="'.$tile.'" data-count="'.$count.'"><b>@'.$agent.'</b> · '.$text.$label.'.</p>';
         if (! $count) {
             return $result;
         }

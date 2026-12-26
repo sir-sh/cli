@@ -142,11 +142,27 @@ SH);
     expect(file_exists($this->root.'/input'))->toBeFalse()
         ->and(fn () => $agent->delegate($ticket.'x', 'edit'))->toThrow(RuntimeException::class)
         ->and(fn () => $agent->delegate($ticket, 'other'))->toThrow(RuntimeException::class);
-    $result = $agent->delegate($ticket, 'review');
+    expect($agent->proposal('Write tests for this module', Piece::installed()))->toContain('data-handoff', 'data-specialist="'.$provider.'"')
+        ->and($agent->proposal('Create an image of a cobalt glass bow tie', Piece::installed()))->toContain($provider === 'codex' ? 'data-image' : 'image-capable Codex')
+        ->and($agent->proposal('Check my inbox', Piece::installed()))->toBeNull()
+        ->and($agent->proposal('Do not write tests', Piece::installed()))->toBeNull();
+    $stages = [];
+    $result = $agent->delegate($ticket, 'review', function ($stage) use (&$stages) {
+        $stages[] = $stage;
+    });
+    expect($stages)->toContain('Preparing workspace', 'Reviewing', 'Checking results');
     expect($result['text'])->toBe('Agent answer')->and($result['worktree'])->toBeNull()
         ->and(file_get_contents($this->root.'/arguments'))->not->toContain('Explain')
         ->and(file_get_contents($this->root.'/input'))->toContain('Explain <test> $(false)')
         ->and(fn () => $agent->delegate($ticket, 'edit'))->toThrow(RuntimeException::class);
+    $html = $agent->proposal('@'.$provider.' Check this project', Piece::installed());
+    preg_match('/data-handoff="([^"]+)"/', $html, $matches);
+    expect(fn () => $agent->delegate($matches[1], 'review', static function ($stage) {
+        if ($stage === 'Checking results') {
+            throw new RuntimeException('Client disconnected');
+        }
+    }))->toThrow(RuntimeException::class, 'Client disconnected');
+    expect(glob($this->root.'/.sir/agent-runs/*/project'))->toBeEmpty();
     $html = $agent->proposal('@'.$provider.' Make a change', Piece::installed());
     preg_match('/data-handoff="([^"]+)"/', $html, $matches);
     $result = $agent->delegate($matches[1], 'edit');
@@ -217,6 +233,7 @@ it('only previews a bounded, single regular PNG under the expected name', functi
 
 it('recognizes drawing requests and excludes container image tasks', function () {
     expect(ImagePreview::requested('Draw a cat'))->toBeTrue()
+        ->and(ImagePreview::requested('Create an image based on this previous brief: Draw a cat. Change: make it blue'))->toBeTrue()
         ->and(ImagePreview::requested('Generate a photo of a cloud'))->toBeTrue()
         ->and(ImagePreview::requested('Sketch a dog'))->toBeTrue()
         ->and(ImagePreview::requested('Draw attention to build errors'))->toBeFalse()
@@ -252,4 +269,15 @@ it('recognizes drawing requests and excludes container image tasks', function ()
         ->and(ImagePreview::requested('Create an image uploader'))->toBeFalse()
         ->and(ImagePreview::requested('Create a Docker image for my GitHub workflow'))->toBeFalse()
         ->and(ImagePreview::requested('List the image assets'))->toBeFalse();
+});
+
+it('round trips a dashboard without accepting arbitrary calculations, sizes or secrets', function () {
+    $data = [...$this->widget, 'schema' => 2, 'items' => ['mean-3', 'earnings', 'pulls', 'calendar', 'mail', 'issues'],
+        'layout' => 'auto', 'wide' => ['earnings'], 'compact' => ['mean-3']];
+    Piece::install('widget/pulse', Piece::encode($data));
+    expect(Piece::installed()['widget/pulse'])->toBe($data);
+    foreach ([['items' => ['mean-0']], ['wide' => ['clock']], ['compact' => ['earnings']], ['layout' => 'evil'],
+        ['items' => ['mean-3', 'earnings', 'peak-8']], ['wide' => new stdClass], ['compact' => new stdClass], ['wide' => [[]]], ['token' => 'test'], ['schema' => 1]] as $bad) {
+        expect(fn () => Piece::parse('widget/pulse', Piece::encode([...$data, ...$bad])))->toThrow(RuntimeException::class);
+    }
 });

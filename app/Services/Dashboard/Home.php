@@ -45,7 +45,7 @@ final class Home
             .'<ul><li data-specialist="catalog"><code>@catalog find release</code> · installed workflows and registry review</li>'
             .'<li data-specialist="operations"><code>@operations attention</code> · recent requests and recurring checks</li>'
             .'<li>Read-only connections · @github issues, @calendar tomorrow, @mail</li></ul></details>'
-            .'<script defer src="team.js"></script><script defer src="layout.js"></script><script defer src="widgets.js"></script><script defer src="presence.js"></script><script defer src="workspace.js"></script><script defer src="attachments.js"></script><script defer src="image-preview.js"></script><script defer src="home.js"></script>';
+            .'<script defer src="team.js"></script><script defer src="layout.js"></script><script defer src="widgets.js"></script><script defer src="presence.js"></script><script defer src="workspace.js"></script><script defer src="attachments.js"></script><script defer src="image-preview.js"></script><script defer src="session.js"></script><script defer src="home.js"></script>';
     }
 
     private function route(mixed $message, ?int &$count, mixed $history, array $pieces): string
@@ -63,6 +63,13 @@ final class Home
                 ? $this->catalog->find($matches[2] ?? '') : '<p>Try @catalog find release or @catalog list.</p>';
 
             return '<strong data-specialist="catalog" data-private>@catalog</strong>'.$report;
+        }
+        // Match a whole spoken name, never a partial task or a condition.
+        if (preg_match('/^(?:(?:can|could|would) you (?:please )?)?(?:run|start|launch) (?:my |the )?([\w.-]+(?: [\w.-]+)*?)(?: workflow)?$/i', $choice, $spoken)) {
+            $name = $this->catalog->spokenName($spoken[1]);
+            if ($name !== null) {
+                return $this->ask->reply('run '.$name);
+            }
         }
         if (! str_starts_with($choice, '@operations ') && ($proposal = $this->agents->proposal($text, $pieces)) !== null) {
             return $proposal;

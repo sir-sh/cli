@@ -22,12 +22,13 @@
     turn.context = turn.node = turn.stream = null;
   }
 
-  function stop(reason) {
+  function stop(reason, submitted = false) {
     if (!active) return;
     const turn = active;
     active = null;
     release(turn);
     turn.abort.abort();
+    if (!submitted) window.sirConversation?.end();
     delete button.dataset.capturing;
     delete button.dataset.phase;
     button.textContent = 'Talk to Sir';
@@ -57,7 +58,7 @@
       if (turn !== active || document.hidden) return;
       if (!text) return stop('I didn’t catch that. Tap to try again.');
       if (input.value) return stop('Your draft is still here. Voice cancelled.');
-      stop(idle);
+      stop(idle, true);
       input.value = text;
       form.dataset.spoken = 'true';
       form.requestSubmit();
@@ -67,11 +68,38 @@
     }
   }
 
+  function deadline(turn) {
+    clearTimeout(turn.timer);
+    turn.timer = setTimeout(() => {
+      if (turn === active) stop('Voice timed out. Tap to retry.');
+    }, turn.monitoring ? 120000 : 30000);
+  }
+
   function capture(turn, block) {
-    if (turn !== active || button.dataset.phase !== 'listening') return;
+    if (turn !== active || (!turn.monitoring && button.dataset.phase !== 'listening')) return;
     const energy = block.reduce((sum, sample) => sum + sample * sample, 0) / block.length;
     const level = Math.min(1, Math.sqrt(energy) / 3500);
     button.dispatchEvent(Object.assign(new Event('voicelevel'), {level}));
+    if (turn.monitoring) {
+      // Only interrupt after sustained sound on the echo-cancelled microphone.
+      turn.loud = energy > 750 ** 2 ? turn.loud + 1 : 0;
+      turn.lead.push(block);
+      if (turn.lead.length > 10) turn.lead.shift();
+      if (turn.loud < 5) return;
+      turn.monitoring = false;
+      deadline(turn);
+      // The lead already contains enough voiced samples to qualify as speech.
+      turn.voiced = turn.loud * block.length;
+      turn.last = turn.lead.length * block.length;
+      window.sirConversation.interrupt();
+      phase('listening', 'Listening · Pause to send');
+      for (const sample of turn.lead) {
+        turn.samples.set(sample, turn.size);
+        turn.size += sample.length;
+      }
+      return;
+    }
+    if (turn.size + block.length > turn.samples.length) return stop('Voice limit reached.');
     turn.samples.set(block, turn.size);
     turn.size += block.length;
     if (energy > 320 ** 2) {
@@ -83,16 +111,24 @@
     else if (!turn.voiced && turn.size >= 128000) stop('No speech detected. Tap to retry.');
   }
 
-  button.addEventListener('click', async () => {
+  async function begin(monitoring = false) {
+    if (active?.monitoring && !monitoring) {
+      active.monitoring = false;
+      deadline(active);
+      window.sirConversation.interrupt();
+      phase('listening', 'Pause to send · Tap to cancel');
+      return;
+    }
     if (active) return stop(idle);
     if (input.value) {
+      window.sirConversation?.end();
       status.textContent = 'Send or clear your draft first.';
       return;
     }
     if (form.querySelector('[type=submit]').disabled) return;
-    const turn = active = {abort:new AbortController(), samples:new Int16Array(320000), size:0, voiced:0, last:0};
-    phase('connecting', 'Allow microphone access to speak');
-    turn.timer = setTimeout(() => stop('Voice timed out. Tap to retry.'), 30000);
+    const turn = active = {monitoring, lead:[], loud:0, abort:new AbortController(), samples:new Int16Array(320000), size:0, voiced:0, last:0};
+    if (!monitoring) phase('connecting', 'Allow microphone access to speak');
+    deadline(turn);
     try {
       const context = turn.context = new AudioContext({sampleRate:16000});
       await context.resume();
@@ -105,16 +141,29 @@
       turn.node = new AudioWorkletNode(context, 'sir-pcm');
       turn.node.port.onmessage = event => capture(turn, event.data);
       context.createMediaStreamSource(stream).connect(turn.node).connect(context.destination);
-      phase('listening', 'Pause to send · Tap to cancel');
+      if (!turn.monitoring) phase('listening', 'Pause to send · Tap to cancel');
     } catch {
       if (turn === active) stop('Can’t start voice. Check microphone access or type below.');
     }
-  });
+  }
+  button.addEventListener('click', () => begin());
+  window.sirMic = {
+    begin,
+    finish() { stop(idle); },
+    resume() {
+      if (!active) return begin();
+      if (!active.monitoring) return;
+      active.monitoring = false;
+      deadline(active);
+      phase('listening', 'Listening · Pause to send');
+    }
+  };
   form.addEventListener('submit', () => stop(idle));
   input.addEventListener('input', () => {
     stop(idle);
     status.textContent = idle;
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(idle); });
+  window.addEventListener('sir-clear-chat', () => { if (button.dataset.capturing) stop(idle); });
   window.addEventListener('pagehide', () => stop(idle));
 })();
