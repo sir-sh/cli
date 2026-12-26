@@ -261,9 +261,12 @@ Issue counts can include historical failures and do not imply an active outage.
 #### Paired coding tasks
 
 Try **Write tests for checkout and update the README for checkout**.
-Give each task a single project name or path as its scope. Sir pairs a
-test request with a documentation request, preferring distinct runnable
-specialists. More complex prompts stay together.
+Give each task a single project name or path as its scope. Choose two
+different kinds of work from tests, documentation and general code review
+or explanation. Try **Review the code for checkout and write tests for checkout**
+or **Explain the API for billing and update docs for billing**. A general
+profile handles code review and explanation. Sir prefers a matching
+specialist for tests or docs. More complex prompts stay together.
 Each preview shows the provider, exact task and project revision. Review,
 allow edits or cancel each separately. Approved jobs run one at a time
 in separate worktrees. Neither sees the other’s edits. Review each result
@@ -307,6 +310,7 @@ export SIR_WHISPER_MODEL="$HOME/.cache/whisper/ggml-small.en.bin"
 export SIR_GITHUB_BIN="$(command -v gh)"
 export SIR_GITHUB_REPO=sir-sh/cli
 export SIR_APPLE_MAIL=1 SIR_APPLE_CALENDAR=1
+export SIR_APPLE_REMINDERS=1
 # Change to the project you want Sir to review before starting.
 sir start
 ```
@@ -335,10 +339,20 @@ Its generated text is never executed. Try “Launch the nightly QA workflow” t
 
 Try “Check GitHub pull requests and issues”, “Check my calendar tomorrow”,
 “Check my inbox” or “Ask the team to review my project”. GitHub uses the
-signed-in GitHub CLI for one configured repository. Apple Mail and Calendar
-use accounts configured on this Mac and may ask for Automation access on
-first use. Only enable connections you want available to this dashboard.
-Sir shows up to five results per lookup. Mail includes unread inbox senders
+signed-in GitHub CLI for one configured repository. Apple Mail, Calendar
+and Reminders use accounts configured on this Mac and may ask for Automation
+access on first use. Only enable connections you want available to this dashboard.
+
+For one team report, ask **Check GitHub Actions and releases** or **Ask the
+team to check GitHub Actions, releases, my reminders and review my project**.
+Sir validates the requested sources before making read-only calls. Each
+source returns its own card, so a failed lookup leaves other results visible.
+Actions shows the latest six runs, including their status. The failure count
+covers those runs only. Releases exclude drafts and label pre-releases.
+Reminders lists incomplete titles across lists without dates or notes.
+These checks run on request, never during a proactive briefing.
+
+Sir shows up to five results per lookup except for Actions. Mail includes unread inbox senders
 and subjects only. Calendar checks entries starting today or tomorrow as
 reported by Calendar scripting, which can omit recurring occurrences.
 Open details to read titles on screen. Only counts and labels go into

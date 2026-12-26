@@ -89,6 +89,24 @@ it('creates a contribution from a single validated manifest on a new branch', fu
         ->and($publisher->calls[4][2]['base'])->toBe('main');
 });
 
+it('declines paired assignments before the first commit without issuing partial approval tickets', function () {
+    if (PHP_OS_FAMILY === 'Windows') {
+        $this->markTestSkipped('Local POSIX CLIs');
+    }
+    (new Process(['git', 'init', '-q']))->mustRun();
+    putenv('SIR_CODEX_BIN='.PHP_BINARY);
+    $pieces = [
+        'integration/codex' => $this->codex,
+        'integration/checker' => [...$this->codex, 'id' => 'checker', 'focus' => 'tests'],
+    ];
+    $agent = new LocalAgents;
+    expect($agent->proposal('Review code for checkout and write tests for checkout', $pieces))
+        ->toContain('Git repository with a commit')
+        ->not->toContain('data-handoff=')
+        ->not->toContain('team-plan');
+    expect($agent->proposal('@checker', $pieces))->toContain('Try @checker');
+});
+
 it('uses only signed, one-use previews and passes tasks through stdin in separate Git worktrees', function (string $provider, string $prompt) {
     if (PHP_OS_FAMILY === 'Windows') {
         $this->markTestSkipped('Local POSIX CLIs');
@@ -175,6 +193,19 @@ SH);
                 ->not->toContain('PNG preview');
         }
     }
+    expect($agent->proposal('Ask the team to write tests for checkout and update integration docs for billing', $candidates))
+        ->toContain('class="team-plan"', 'data-specialist="checker"', 'data-specialist="writer"');
+    foreach (['Review the code for checkout and write tests for checkout' => 'checker',
+        'Update docs for billing and explain the API for billing' => 'writer',
+        'Review implementation in app/Payment.php and improve the README for payments' => 'writer'] as $work => $expert) {
+        $cards = $agent->proposal('Ask the team to '.$work, $candidates);
+        expect($cards)->toContain('class="team-plan"', 'data-specialist="'.$provider.'"', 'data-specialist="'.$expert.'"');
+        preg_match_all('/data-handoff="([^"]+)"/', $cards, $tasks);
+        foreach (explode(' and ', $work) as $index => $scoped) {
+            $preview = json_decode(base64_decode(explode('.', $tasks[1][$index])[0]), true);
+            expect($preview['task'])->toBe($scoped);
+        }
+    }
     $general = Piece::installed() + ['integration/backup' => [...$this->codex, 'id' => 'backup', 'provider' => $provider]];
     expect($agent->proposal($brief, $general))->toContain('class="team-plan"', 'data-specialist="'.$provider.'"', 'data-specialist="backup"');
     foreach (['Write tests and update docs for checkout', 'Write tests for checkout and update docs based on the new tests',
@@ -185,6 +216,9 @@ SH);
         'Write tests for checkout and update docs for checkout to match the tests you just wrote',
         'Write tests for checkout and update docs for checkout, no changes to payment code',
         'Write tests for checkout and update tests for billing', 'Write tests for a and update docs for b and review docs for c',
+        'Review code for checkout and modify schemas for billing',
+        'Review code for checkout and explain the API for billing', 'Explain the API and write tests for billing',
+        'Review code for checkout and write tests for checkout if approved',
         'Write tests and update tests', 'Write tests and update the README and run it', 'Write tests and fix this API'] as $single) {
         expect($agent->proposal($single, $candidates))->toContain('<blockquote>'.$single.'</blockquote>')->not->toContain('class="team-plan"');
     }

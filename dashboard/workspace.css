@@ -658,3 +658,20 @@ summary > .agent-avatar + .agent-avatar { margin-left:-12px; }
   .brief-reports details:nth-child(3) {animation-delay:.12s}
   .brief-reports details:nth-child(4) {animation-delay:.18s}
 }
+
+/* Read-only connection reports keep account details collapsed. */
+#reader .connection-report {
+  margin:12px 0; padding:16px 18px; border:1px solid #2c4366; border-radius:18px;
+  background:linear-gradient(112deg,#0e213f88,#07132680); overflow-wrap:anywhere;
+}
+.connection-report h3 {
+  display:flex; flex-wrap:wrap; align-items:center; gap:7px; margin:0;
+  font:550 18px/1.35 system-ui; color:#f0f7ff;
+}
+.connection-report h3 span {margin-left:auto; font:500 13px/1.3 system-ui; color:#ffd196}
+.connection-report:has([data-connection]) h3 span {color:#81e7c7}
+#reader .connection-report p {font-size:15px; color:#c8d7f0; line-height:1.45; margin:7px 0 0}
+#reader .connection-report .run-outcome {color:#a1cbff}
+#reader .connection-report details {margin:8px 0 0}
+.connection-report summary {cursor:pointer; color:#94ccff; padding:8px 0}
+.connection-report li {padding:4px 0; font-size:15px; line-height:1.4}

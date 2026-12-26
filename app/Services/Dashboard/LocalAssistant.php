@@ -8,6 +8,11 @@ use Symfony\Component\Process\Process;
 
 class LocalAssistant
 {
+    public function supportsAppleEvents(): bool
+    {
+        return PHP_OS_FAMILY === 'Darwin' && is_executable('/usr/bin/osascript');
+    }
+
     /** No inherited API keys, dashboard session, shell, or project working directory. */
     public function run(array $command, string $input = '', int $timeout = 20): ?string
     {

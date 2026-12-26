@@ -9,7 +9,7 @@ use App\Services\Workflows\WorkflowInspection;
 
 beforeEach(function () {
     $this->savedEnv = [];
-    foreach (['SIR_CHAT_MODEL', 'SIR_GITHUB_REPO', 'SIR_GITHUB_BIN', 'SIR_WHISPER_BIN', 'SIR_WHISPER_MODEL', 'SIR_APPLE_MAIL', 'SIR_APPLE_CALENDAR'] as $name) {
+    foreach (['SIR_CHAT_MODEL', 'SIR_GITHUB_REPO', 'SIR_GITHUB_BIN', 'SIR_WHISPER_BIN', 'SIR_WHISPER_MODEL', 'SIR_APPLE_MAIL', 'SIR_APPLE_CALENDAR', 'SIR_APPLE_REMINDERS'] as $name) {
         $this->savedEnv[$name] = getenv($name);
         putenv($name);
     }
@@ -109,12 +109,10 @@ it('will not fetch private data for write requests or a general discussion', fun
 });
 
 it('reports Apple account data separately and handles an unavailable integration', function () {
-    if (PHP_OS_FAMILY !== 'Darwin') {
-        $this->markTestSkipped('macOS integrations');
-    }
     putenv('SIR_APPLE_MAIL=1');
     putenv('SIR_APPLE_CALENDAR=1');
     $local = Mockery::mock(LocalAssistant::class);
+    $local->shouldReceive('supportsAppleEvents')->twice()->andReturnTrue();
     $local->shouldReceive('run')->twice()->withArgs(fn ($command) => $command[0] === '/usr/bin/osascript' && $command[5] === (str_contains($command[4], 'Calendar') ? 'tomorrow' : 'today'))
         ->andReturn('["9 AM — planning <meeting>"]', null);
     $activity = [];
@@ -158,11 +156,9 @@ it('uses the rolling export periods and the correct day for yesterday', function
 });
 
 it('preserves multiple calendar days and narrows upcoming appointments', function () {
-    if (PHP_OS_FAMILY !== 'Darwin') {
-        $this->markTestSkipped('macOS integrations');
-    }
     putenv('SIR_APPLE_CALENDAR=1');
     $local = Mockery::mock(LocalAssistant::class);
+    $local->shouldReceive('supportsAppleEvents')->times(6)->andReturnTrue();
     $local->shouldReceive('run')->times(6)->andReturnUsing(fn ($cmd) => json_encode([$cmd[5].' result']));
     $connections = new Connections($local);
     expect($connections->lookup('Check my calendar today and tomorrow'))->toContain('today result', 'tomorrow result')
@@ -330,4 +326,111 @@ it('routes direct briefings to local workers without asking a model or integrati
     foreach (['Sir, brief me.', 'Give me a team briefing', 'What should I focus on?'] as $request) {
         expect(app(Home::class)->render('guard', $request))->toContain('data-review=', '&quot;queue&quot;')->not->toContain('data-handoff=');
     }
+});
+
+it('delegates named GitHub checks once alongside a project review and other connections', function () {
+    if (PHP_OS_FAMILY === 'Windows') {
+        $this->markTestSkipped('Posix executable path');
+    }
+    putenv('SIR_GITHUB_BIN='.PHP_BINARY);
+    putenv('SIR_GITHUB_REPO=sir-sh/cli');
+    $events = [];
+    app()->instance(Connections::class, new Connections($this->local, function ($name) use (&$events) {
+        $events[] = $name;
+    }));
+    $this->local->shouldNotReceive('answer');
+    $this->local->shouldReceive('run')->once()
+        ->with([PHP_BINARY, 'run', 'list', '--repo', 'github.com/sir-sh/cli', '--limit', '6', '--json', 'number,workflowName,status,conclusion'], '', 12)
+        ->andReturn('[{"number":7,"workflowName":"<build>","status":"completed","conclusion":"failure"},{"number":8,"workflowName":"Preview","status":"in_progress","conclusion":null}]');
+    $this->local->shouldReceive('run')->once()
+        ->with([PHP_BINARY, 'release', 'list', '--repo', 'github.com/sir-sh/cli', '--limit', '6', '--exclude-drafts', '--json', 'tagName,isPrerelease'], '', 12)
+        ->andReturn('[{"tagName":"<v2>","isPrerelease":true}]');
+    $reply = app(Home::class)->render('guard', 'Sir, ask the team to check GitHub, Actions, releases, GitHub Actions, my reminders and review my project.');
+    expect($events)->toBe(['GitHub Actions', 'GitHub releases']);
+    expect($reply)->toContain('1 failed in the last 2 checked', '&lt;build&gt; · failure', 'Preview · in progress',
+        '&lt;v2&gt; · Pre-release', 'SIR_APPLE_REMINDERS', 'data-review=')
+        ->not->toContain('<build>')->not->toContain('<v2>');
+    expect(substr_count($reply, 'class="connection-report"'))->toBe(3);
+    $summary = preg_replace('~<details data-private>.*?</details>~s', '', $reply);
+    expect($summary)->not->toContain('&lt;build&gt;')->not->toContain('&lt;v2&gt;');
+});
+
+it('does not contact any provider when a team instruction is ambiguous, qualified or asks for writes', function () {
+    putenv('SIR_GITHUB_BIN='.PHP_BINARY);
+    putenv('SIR_GITHUB_REPO=sir-sh/cli');
+    putenv('SIR_APPLE_REMINDERS=1');
+    putenv('SIR_APPLE_CALENDAR=1');
+    $this->local->shouldNotReceive('run');
+    $connections = app(Connections::class);
+    foreach (['Check GitHub Actions tomorrow', 'Check my calendar and GitHub releases for tomorrow',
+        'Ask the team to check GitHub Actions and my reminders if I approve',
+        'Check my calendar and my reminders, tomorrow', 'Check my calendar and GitHub Actions, tomorrow',
+        'Check GitHub Actions and', 'Check my reminders, and', 'Check GitHub releases,',
+        'Check my reminders tomorrow please', 'Check GitHub Actions tomorrow, please',
+        'Check reminders about GitHub', 'Check my reminders tomorrow', 'Check releases',
+        'Check my workflow runs', 'Check my PRs and workflow runs', 'Check GitHub, my calendar and releases',
+        'Do not check my reminders', 'Explain GitHub Actions',
+        'Check my reminders and send an email', 'Rerun GitHub Actions', 'Mark my reminders complete'] as $request) {
+        $answer = $connections->lookup($request, $recognized);
+        expect($recognized)->toBeFalse();
+        expect($answer)->not->toContain('data-connection=');
+    }
+});
+
+it('carries GitHub across consecutive subjects without confusing other accounts', function () {
+    $this->local->shouldNotReceive('run');
+    $connections = app(Connections::class);
+    foreach (['Check my reminders please', 'Check my reminders, please'] as $request) {
+        expect($connections->lookup($request))->toContain('SIR_APPLE_REMINDERS');
+    }
+    foreach (['Check my reminders please and review my project', 'Check my reminders please, and review my project',
+        'Review my project and check my reminders, please', 'Check my reminders, please and review my project'] as $request) {
+        expect(app(Home::class)->render('guard', $request))->toContain('SIR_APPLE_REMINDERS', 'data-review=');
+    }
+    expect(app(Home::class)->render('guard', 'Check GitHub Actions and review my project please'))
+        ->toContain('SIR_GITHUB_REPO', 'data-review=');
+    foreach (['Check GitHub pull requests, issues, Actions and releases' => 4,
+        'Check GitHub Actions, issues and releases' => 3,
+        'Check GitHub, Actions and releases' => 2,
+        'Check GitHub Actions and releases' => 2,
+        'Check GitHub Actions and releases please' => 2,
+        'Check GitHub Actions and releases, please' => 2,
+        'List GitHub issues, pull requests and workflow runs' => 3] as $request => $count) {
+        expect(substr_count($connections->lookup($request), 'SIR_GITHUB_REPO'))->toBe($count);
+    }
+});
+
+it('keeps independent checks available when another connection is malformed or unreachable', function () {
+    if (PHP_OS_FAMILY === 'Windows') {
+        $this->markTestSkipped('Posix executable path');
+    }
+    putenv('SIR_GITHUB_BIN='.PHP_BINARY);
+    putenv('SIR_GITHUB_REPO=sir-sh/cli');
+    $this->local->shouldReceive('run')->times(6)->andReturn('[{"number":false}]', '[]', '[{"tagName":[]}]', '[null]', '{}',
+        '[{"number":9,"workflowName":"Check","status":"completed","conclusion":null}]');
+    $connections = app(Connections::class);
+    expect($connections->lookup('Check GitHub workflow runs and releases'))->toContain('Unavailable', 'no published releases')
+        ->and($connections->lookup('List recent GitHub releases'))->toContain('Unavailable')
+        ->and($connections->lookup('Check GitHub issues'))->toContain('Unavailable')
+        ->and($connections->lookup('Check GitHub Actions'))->toContain('Unavailable')
+        ->and($connections->lookup('Check GitHub Actions'))->toContain('Unavailable')->not->toContain('No failures');
+});
+
+it('uses an opt-in fixed read-only Reminders script and keeps titles private', function () {
+    expect((new LocalAssistant)->supportsAppleEvents())->toBe(PHP_OS_FAMILY === 'Darwin' && is_executable('/usr/bin/osascript'));
+    $this->local->shouldReceive('supportsAppleEvents')->times(3)->andReturn(false, true, true);
+    $activity = [];
+    $connections = new Connections($this->local, function ($name) use (&$activity) {
+        $activity[] = $name;
+    });
+    expect($connections->lookup('Check my reminders'))->toContain('SIR_APPLE_REMINDERS=1');
+    putenv('SIR_APPLE_REMINDERS=1');
+    expect($connections->lookup('Check my reminders'))->toContain('on a Mac');
+    $this->local->shouldReceive('run')->twice()->withArgs(fn ($args) => array_slice($args, 0, 4) === ['/usr/bin/osascript', '-l', 'JavaScript', '-e']
+        && str_contains($args[4], "Application('Reminders').reminders.whose({completed:false})")
+        && str_contains($args[4], 'slice(0,6)'))->andReturn('["<private>"]', '[null]');
+    expect($connections->lookup('Ask the team to check my Apple reminders'))->toContain('1 incomplete reminder')
+        ->toMatch('~<details data-private>.*&lt;private&gt;.*</details>~s')
+        ->and($connections->lookup('List incomplete reminders'))->toContain('couldn’t read Reminders');
+    expect($activity)->toBe(['Reminders', 'Reminders']);
 });
