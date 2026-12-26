@@ -150,7 +150,7 @@ test('repeated requests leave voice active and suggestions require a current, ex
   }
   find('#sir-message').form = node();
   const document = Object.assign(new EventTarget(), {body:node(),createElement:node,querySelector:find});
-  let saved, stored = null, refresh, count = 0, writable = true;
+  let saved, stored = null, refresh, count = 0, writable = true, deferred;
   const window = Object.assign(new EventTarget(), {
     HTMLDialogElement:class {},sirLayout:require('../dashboard/layout.js'),sirWidget:node,
     sirSession:{repeat:()=>++count===2},sirConversation:{end(){assert.fail('voice stopped')}},
@@ -164,7 +164,11 @@ test('repeated requests leave voice active and suggestions require a current, ex
       stored=value;
       saved=JSON.parse(value);
     }},
-    fetch:async()=>({ok:true,json:async()=>({earnings:structuredClone(earnings)})}),
+    fetch:async()=>{
+      const snapshot = structuredClone(earnings);
+      const wait = deferred;
+      return {ok:true,json:async()=>{ await wait; return {earnings:snapshot}; }};
+    },
   });
   await new Promise(resolve=>setImmediate(resolve));
   function ask(text) {
@@ -229,6 +233,15 @@ test('repeated requests leave voice active and suggestions require a current, ex
     await window.sirWorkspace.connected(serverReply,phrase);
     assert.equal(ask('How much more?').handled,false);
   }
+  let release;
+  deferred = new Promise(resolve => { release = resolve; });
+  const oldPoll = refresh();
+  deferred = null;
+  earnings.week[6] = 123456;
+  await window.sirWorkspace.refreshChecks();
+  release();
+  await oldPoll;
+  assert.match(ask('Check my earnings').text,/1,795.56/);
   stored = JSON.stringify([{name:'Home',items:['clock']}]);
   count = 0;
   ask('Show clock widget');

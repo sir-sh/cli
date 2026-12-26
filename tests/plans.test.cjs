@@ -13,6 +13,7 @@ test('spoken launch, staged plans and follow-ups require complete clauses', () =
   assert.equal(describe('project+calendar>builds'),'Project review + Calendar today → GitHub Actions');
   for (const text of ['Check my calendar tomorrow','Check mail and do not read earnings','Review the project if my inbox is empty',
     'Check GitHub and email my report','Check my project and calendar unless busy','Draft an email to Alex saying check mail and earnings',
+    'Review the code and then document the API', 'Show me how to save, then open a file',
     'Write tests for cart and update docs for cart', 'Prepare my product launch tomorrow without earnings']) {
     assert.equal(parse(text),undefined,text);
   }

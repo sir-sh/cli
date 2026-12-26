@@ -52,7 +52,7 @@
     if (!explicit && !/^(?:check|review|list|show|read|summari[sz]e) /.test(line)) return;
     line = line.replace(/^(?:make a checklist for |team plan[: ]+|checklist(?: for |[: ]+))/,'');
     const stages = line.split(/,? (?:and )?then /).map(stage => stage.split(/, (?:and )?| and /).map(subject));
-    if (!explicit && stages.flat().length < 2) return;
+    if (!explicit && (stages.flat().length < 2 || !stages.flat().some(Boolean))) return;
     const code = stages.map(group => group.join('+')).join('>');
     if (!valid(code)) return explicit || stages.length > 1 ? {error:'Use distinct checks, for example “Checklist for project and builds, then calendar”.'} : undefined;
     return {title:'Team checklist',code};
@@ -334,6 +334,8 @@
       },1000);
       try {
         await execute(code,complete, ids => batch(ids,signal),signal);
+        // Supersede an older periodic snapshot before enabling follow-ups.
+        if (complete.has('project') || complete.has('earnings')) await window.sirWorkspace?.refreshChecks();
       } finally {
         clearInterval(timer);
         active = null;
