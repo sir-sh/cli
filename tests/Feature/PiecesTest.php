@@ -171,7 +171,8 @@ SH);
         foreach (['Write tests for checkout and '.$docs, $docs.' and create tests on banners'] as $coding) {
             expect($agent->proposal($coding, $candidates))
                 ->toContain('class="team-plan"', 'data-specialist="checker"', 'data-specialist="writer"')
-                ->not->toContain('data-image', 'PNG preview');
+                ->not->toContain('data-image')
+                ->not->toContain('PNG preview');
         }
     }
     $general = Piece::installed() + ['integration/backup' => [...$this->codex, 'id' => 'backup', 'provider' => $provider]];
