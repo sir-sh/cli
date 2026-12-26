@@ -15,7 +15,8 @@
   const names = new Map([
     ['project','project'],['project review','project'],['builds','builds'],['github actions','builds'],
     ['releases','releases'],['github releases','releases'],['pull requests','pulls'],['prs','pulls'],
-    ['github pull requests','pulls'],['github issues','issues'],['calendar','calendar'],
+    ['github pull requests','pulls'],['github prs','pulls'],['github issues','issues'],
+    ['github workflow runs','builds'],['workflow runs','builds'],['actions','builds'],['issues','issues'],['calendar','calendar'],
     ['calendar today','calendar'],['calendar tomorrow','tomorrow'],['mail','mail'],['unread mail','mail'],
     ['email','mail'],['inbox','mail'],['reminders','reminders'],['earnings','earnings'],
     ['stripe earnings','earnings'],['sales','earnings'],['weekly earnings','earnings'],
@@ -29,10 +30,12 @@
   function remove(code,id) {
     return code.split('>').map(group => group.split('+').filter(key => key !== id).join('+')).filter(Boolean).join('>');
   }
-  const subject = part => names.get(part.replace(/^(?:(?:check|show|list|review|read|summari[sz]e) )?(?:(?:my|our|the) )?/, ''));
+  const subject = part => names.get(part.replace(/^(?:(?:check|show(?: me)?|give me|list|review|read|summari[sz]e) )?(?:(?:my|our|the) )?/, ''));
   function parse(text, morning = [], previous) {
     let line = text.trim().toLowerCase().replace(/[.!?]+$/, '').replace(/\s+/g,' ')
-      .replace(/^(?:sir[, ]+)?(?:(?:can|could|would) you )?(?:please )?(?:ask (?:the|your) team to )?/,'');
+      .replace(/(?:, *| +)please(?=,| and | then |$)/g,'')
+      .replace(/\bgit ?hub,? (?=actions|workflow runs|releases|issues|prs|pull requests)/g,'github ')
+      .replace(/^(?:sir[, ]+)?(?:(?:can|could|would|will) you )?(?:please )?(?:ask (?:the|your) team to )?/,'');
     if (/^(?:prepare|plan) (?:my |our |the |a )?(?:product )?launch(?: (?:for )?(?:tomorrow|today))?$/.test(line)) {
       return {title:'Launch preparation',launch:true,code:'project+builds+releases+' + (line.endsWith(' tomorrow') ? 'tomorrow' : 'calendar') + '+earnings'};
     }
@@ -49,7 +52,7 @@
       return valid(code) ? {...previous,code} : {error:'That check is already included.'};
     }
     const explicit = /^(?:make a checklist for |team plan[: ]+|checklist(?: for |[: ]+))/.test(line);
-    if (!explicit && !/^(?:check|review|list|show|read|summari[sz]e) /.test(line)) return;
+    if (!explicit && !/^(?:check|review|list|show|give me|read|summari[sz]e) /.test(line)) return;
     line = line.replace(/^(?:make a checklist for |team plan[: ]+|checklist(?: for |[: ]+))/,'');
     const stages = line.split(/,? (?:and )?then /).map(stage => stage.split(/, (?:and )?| and /).map(subject));
     if (!explicit && (stages.flat().length < 2 || !stages.flat().some(Boolean))) return;
@@ -291,7 +294,8 @@
         }
         status.textContent = (cancelled ? 'Stopped. ' : 'Some checks need attention. ') + complete.size + ' of ' + rows.size + ' checked.';
         final.textContent = 'Sir · ' + (advice[0] || 'Review incomplete. Expand the flagged checks for next steps.');
-        actions.append(button(cancelled ? 'Resume checks' : 'Retry unfinished',run));
+        actions.append(button(cancelled ? 'Resume checks' : 'Retry unfinished',run),
+          button('Edit checks', () => open(plan,view,controls)));
       } else {
         status.textContent = 'All ' + rows.size + ' checks returned.';
         final.textContent = 'Sir · ' + (advice.join(' ') || 'No failures flagged in these checks.');

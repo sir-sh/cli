@@ -111,3 +111,12 @@ test('finishing a complete run removes Stop before refreshing widgets', async ()
   assert.equal(refreshed,true);
   assert.equal(view.button('Resume checks'),undefined);
 });
+
+test('editing a blocked run reopens its preview without starting a read', async () => {
+  const {view,reads} = await run({offline:true});
+  view.button('Edit checks').onclick();
+  assert.ok(view.button('Run checks'));
+  view.button('×').onclick({preventDefault(){}});
+  assert.equal(view.button('×'),undefined);
+  assert.deepEqual(reads,['project']);
+});

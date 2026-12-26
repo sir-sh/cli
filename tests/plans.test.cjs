@@ -77,3 +77,13 @@ test('standalone learning is independent of widgets and ignores partial multi-so
     assert.equal(standalone(reply),undefined);
   }
 });
+
+test('polite spoken forms preview the same checks and never ignore conditions', () => {
+  for (const prompt of ['Check GitHub Actions and releases, please.', 'Check GitHub Actions and releases please',
+    'Could you please check GitHub, Actions and releases?', 'Show me GitHub Actions and releases']) {
+    assert.equal(parse(prompt).code,'builds+releases');
+  }
+  assert.equal(parse('Show me my inbox and calendar').code,'mail+calendar');
+  assert.equal(parse('List GitHub issues, pull requests and workflow runs').code,'issues+pulls+builds');
+  assert.equal(parse('Show me my inbox and calendar, please, only if free'),undefined);
+});
