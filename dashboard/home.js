@@ -219,9 +219,14 @@
       thread.setAttribute('aria-busy','false');
       refreshSend();
     },
-    issue() {
-      if (busy || capturing()) return;
-      window.sirWorkspace?.askFromBriefing('Create a GitHub issue titled Investigate recent GitHub Actions failures');
+    ask(prompt) {
+      if (window.sirWorkspace) return window.sirWorkspace.askFromBriefing(prompt);
+      if (busy || capturing() || message.value || window.sirAttachments?.count) {
+        message.focus();
+        return;
+      }
+      message.value = prompt;
+      form.requestSubmit();
     },
     draft(attention) {
       if (busy || capturing()) return;
@@ -479,7 +484,7 @@
       if (assignments?.length) {
         for (const assignment of assignments) bindHandoff(assignment, spoken && !handsFree);
       } else bindHandoff(reply, spoken && !handsFree);
-      window.sirPlans?.observe(reply);
+      window.sirPlans?.observe(reply,planner);
       await window.sirWorkspace?.connected?.(reply, params.get('message'));
       const review = reply.querySelector('[data-review]');
       if (review && window.sirTeam) await window.sirTeam.assign(review, showWork);

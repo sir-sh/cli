@@ -209,10 +209,11 @@
     function progress() {
       status.textContent = complete.size + ' of ' + rows.size + ' checked';
     }
-    function fail(id, reason) {
+    function fail(id, reason, preserve = false) {
       mark(id,'failed','Follow up');
       const {result,row} = rows.get(id);
-      result.replaceChildren(make('p',reason));
+      if (!preserve) result.replaceChildren();
+      result.append(make('p',reason));
       row.open = true;
     }
     async function report(packet,signal) {
@@ -238,7 +239,10 @@
             if (names.length && !signal.aborted) mark(id,'running',names.join(' + '));
           }).finally(() => signal.removeEventListener('abort',cancel));
           if (signal.aborted) return;
-          if (!reports) return fail(id,'Project workers unavailable. Check this browser and retry.');
+          if (!reports) return fail(id,'Project workers unavailable. Check this browser and retry.',true);
+          if (reports.triage.unavailable || reports.schedule.due === null) {
+            return fail(id,'Schedule unavailable. Check the local profile and SQLite before retrying.',true);
+          }
           advice = reports.review.target ? reports.review.detail : '';
           label = advice ? 'Follow up' : 'Clear';
         } else {
@@ -255,7 +259,7 @@
       }
       complete.set(id,{advice,label});
       mark(id,advice ? 'alert' : 'done',label);
-      result.append(button('Ask about ' + sources[id][0], () => window.sirWorkspace?.askFromBriefing(sources[id][3])));
+      result.append(button('Ask about ' + sources[id][0], () => controls.ask(sources[id][3])));
       progress();
     }
     async function batch(ids,signal) {
@@ -301,10 +305,10 @@
         }
         if (launch) actions.append(button('Draft announcement', () => controls.draft(advice.length > 0)));
         if (complete.get('builds')?.advice) {
-          actions.append(button('Draft follow-up issue', () => controls.issue()));
+          actions.append(button('Draft follow-up issue', () => controls.ask('Create a GitHub issue titled Investigate recent GitHub Actions failures')));
         }
       }
-      if (widgets.length) {
+      if (widgets.length && window.sirWorkspace) {
         actions.append(button('View widgets', () => window.sirWorkspace?.showChecks(widgets)),
           button('Pin widgets…', () => window.sirWorkspace?.propose(widgets)));
       }
@@ -343,12 +347,12 @@
       body.replaceChildren();
     }));
   }
-  function observe(reply) {
+  function observe(reply,controls) {
     const id = standalone(reply);
     if (!id || !window.sirSession?.learn(id)) return;
     const hint = make('div','I saved this repeated check in My checklists. ');
     hint.dataset.private = '';
-    hint.append(button('My checklists', () => window.sirWorkspace?.askFromBriefing('My checklists')));
+    hint.append(button('My checklists', () => controls.ask('My checklists')));
     reply.append(hint);
   }
   window.sirPlans = {handle,valid,sources,observe};

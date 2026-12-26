@@ -1,0 +1,92 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const fs = require('node:fs');
+const source = name => fs.readFileSync(__dirname + '/../dashboard/' + name + '.js','utf8');
+
+// Basic chat, no adaptive workspace. Execute the actual worker handlers in isolated contexts.
+async function run({offline = false, failReview = false} = {}) {
+  class Element {
+    constructor(tag) {
+      this.tag = tag;
+      this.children = [];
+      this.dataset = {};
+      this.style = {};
+      this.isConnected = true;
+    }
+    append(...nodes) { this.children.push(...nodes); }
+    prepend(node) { this.children.unshift(node); }
+    replaceChildren(...nodes) { this.children = nodes; this.textContent = ''; }
+    setAttribute() {}
+    all() { return [this,...this.children.flatMap(n => n.all?.() || [])]; }
+    querySelector(selector) {
+      if (selector === '[data-review]') return this.all().find(n => n.dataset.review);
+      if (selector === '[data-connection]') return this.all().find(n => n.dataset.connection);
+    }
+    button(label) { return this.all().find(n => n.tag === 'button' && n.textContent === label); }
+  }
+  class Worker {
+    terminate() {}
+    postMessage(data) {
+      queueMicrotask(() => {
+        if (failReview && data.owner === 'review') return this.onerror();
+        const self = {postMessage:result => this.onmessage({data:result})};
+        vm.runInNewContext(source('specialist'),{self});
+        self.onmessage({data});
+      });
+    }
+  }
+  class DOMParser {
+    parseFromString(html) {
+      const row = new Element('div');
+      if (html === 'project') row.dataset.review = JSON.stringify({
+        issues:[{tag:offline ? 'storage_unavailable' : 'history',count:1}],
+        schedules:[],queue:{pending:1,active:0},
+      });
+      else Object.assign(row.dataset,{connection:'mail',count:'1'});
+      return {body:{childNodes:[row]}};
+    }
+  }
+  const reads = [], followups = [];
+  const window = new EventTarget();
+  const context = {
+    window,document:{createElement:tag => new Element(tag)},Worker,DOMParser,
+    AbortController,URLSearchParams,TextDecoder,setTimeout,clearTimeout,setInterval,clearInterval,
+    fetch:async (path,{body}) => {
+      const [id] = body.getAll('checks[]');
+      reads.push(id);
+      return new Response(JSON.stringify({id,html:id})+'\n');
+    },
+  };
+  for (const script of ['team','plans']) vm.runInNewContext(source(script),context);
+  const view = new Element('article');
+  window.sirPlans.handle('Check my project then my inbox',view,{
+    begin:()=>true,end(){},ask:prompt => followups.push(prompt),
+  });
+  await view.button('Run checks').onclick();
+  return {view,reads,followups,text:view.all().map(el => el.textContent).join(' ')};
+}
+
+test('storage unavailable blocks the next account while preserving a retry', async () => {
+  const {view,reads,text} = await run({offline:true});
+  assert.deepEqual(reads,['project']);
+  assert.ok(view.button('Retry unfinished'));
+  assert.match(text,/Schedule unavailable/);
+  assert.match(text,/Blocked/);
+});
+
+test('failed reviewer keeps partial specialist reports', async () => {
+  const {view,reads,text} = await run({failReview:true});
+  assert.deepEqual(reads,['project']);
+  assert.ok(view.button('Retry unfinished'));
+  assert.match(text,/1 awaiting approval/);
+  assert.match(text,/Project workers unavailable/);
+});
+
+test('historical alerts allow follow-ups in basic chat without inert widget controls', async () => {
+  const {view,reads,followups} = await run();
+  assert.deepEqual(reads,['project','mail']);
+  assert.equal(view.button('View widgets'),undefined);
+  view.button('Ask about Unread mail').onclick();
+  assert.deepEqual(followups,['Check my inbox']);
+});
