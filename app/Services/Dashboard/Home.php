@@ -71,8 +71,9 @@ final class Home
                 return $this->ask->reply('run '.$name);
             }
         }
-        if (preg_match('/^(create|draft)\s+[\w.-]+$/i', $text)) {
-            return $this->ask->reply($text);
+        $shortcut = rtrim($text, '.?!');
+        if (preg_match('/^(create|draft)\s+[\w.-]+$/i', $shortcut)) {
+            return $this->ask->reply($shortcut);
         }
         if (! str_starts_with($choice, '@operations ') && ($proposal = $this->agents->proposal($text, $pieces)) !== null) {
             return $proposal;
@@ -144,8 +145,8 @@ final class Home
         // Financial amounts can be spoken aloud. Only a direct request may disclose them.
         $finance = str_replace('’', "'", $choice);
         $finance = preg_replace('/^(?:(?:can|could|would) you )?(?:please )?/', '', $finance);
-        $finance = preg_replace('/ (?:today|yesterday|this week|in the last seven days|for the last seven days)$/', '', $finance);
-        if (preg_match('/^(?:check|show(?: me)?|read|compare|give me|tell me|what (?:is|was|are|were)|what\'s) (?:my |our |the )?(?:(?:today|yesterday|this week)\'s |daily |weekly )?(?:stripe )?(?:earnings|revenue)$/', $finance)
+        $finance = preg_replace('/,? (?:today|yesterday|this week|in the last seven days|for the last seven days)$/', '', $finance);
+        if (preg_match('/^(?:check|show(?: me)?|read|compare|give me|tell me|what (?:is|was|are|were)|what\'s) (?:my |our |the )?(?:(?:today|yesterday|this week)\'s |daily |weekly )?(?:stripe )?(?:earnings|revenue|sales)$/', $finance)
             || preg_match('/^how much (?:did (?:i|we) (?:earn|make)|(?:have i|have we) (?:earned|made))$/', $finance)) {
             return $this->earnings($choice);
         }

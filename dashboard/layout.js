@@ -111,16 +111,13 @@
     if (/^(?:show|display|give) (?:me )?(?:my |the )?(?:stripe(?: earnings)?|earnings|sales|revenue),? today$/.test(text)) {
       return {index:2, finance:true, day:true};
     }
-    if (/^(?:show|display|give) (?:me )?(?:my |the )?calendar widgets?,? today$/.test(text)) {
+    if (/^(?:show|display|give) (?:me )?(?:my |the )?calendar(?: widgets?,? today|,? today widgets?)$/.test(text)) {
       return {items:['calendar']};
     }
     const display = /^(?:show|display|compare|give) (?:me )?(?:my )?(.+)$/.exec(text);
     if (display) {
       const items = widgetList(display[1]);
-      // A calendar widget alone does not authorize financial tiles.
-      const explicit = /\b(?:earnings|stripe|sales|revenue)\b/.test(text) ||
-        (/\bwidgets?\b/.test(text) && !items?.includes('calendar'));
-      if (!explicit && items?.includes('calendar') && items.some(id => ['today','comparison'].includes(id) || metric(id))) return null;
+      const explicit = /\b(?:earnings|stripe|sales|revenue)\b| widgets?$/.test(text);
       if (items && (explicit || !items.some(id => ['today','comparison','earnings'].includes(id) || metric(id))) &&
           !items.every(id => ['pulls','issues','mail','calendar'].includes(id)) &&
           (items.length > 1 || items.some(metric))) return {items};
@@ -128,7 +125,7 @@
     if (/^(?:how (?:is|are) (?:my|our|the) business doing|(?:show me |give me )?(?:a |my |the )?business (?:overview|briefing))(?: today)?$/.test(text)) return {business:true};
     if (/^(focus( mode)?|hide (all )?widgets|clear (the )?screen)$/.test(text)) return {focus:true};
     if (/^(?:show|check) (?:me )?(?:my )?(?:daily |today['’]s )(?:stripe )?earnings$/.test(text)) return {index:2, finance:true, day:true};
-    if (/^(?:compare (?:this week (?:to|with) last week|(?:my )?(?:stripe )?earnings)|(?:show|check) (?:me )?(?:my )?(?:(?:this week[’']?s? |weekly )?(?:stripe|stripe earnings|earnings)(?: this week)?))$/.test(text)) return {index:2, finance:true};
+    if (/^(?:compare (?:this week (?:to|with) last week|(?:my )?(?:stripe )?earnings)|(?:show|check) (?:me )?(?:my )?(?:(?:this week[’']?s? |weekly )?(?:stripe|stripe earnings|earnings|sales|revenue)(?: this week)?))$/.test(text)) return {index:2, finance:true};
     const match = /^(?:show|display) (?:me )?(?:my )?(.+?) widgets?$/.exec(text);
     if (match) {
       const items = widgetList(match[1].replace(/'/g, '’'));

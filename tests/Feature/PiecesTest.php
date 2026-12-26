@@ -148,7 +148,9 @@ SH);
         ->and($agent->proposal('Do not write tests', Piece::installed()))->toBeNull();
     foreach (['docs', 'tests', 'api'] as $workflow) {
         expect(app(Home::class)->render('guard', 'create '.$workflow))
-            ->toContain('draft?name='.$workflow)->not->toContain('data-handoff=');
+            ->toContain('draft?name='.$workflow)->not->toContain('data-handoff=')
+            ->and(app(Home::class)->render('guard', 'Create '.$workflow.'?'))->toContain('draft?name='.$workflow.'"')
+            ->and(app(Home::class)->render('guard', 'Create '.$workflow.'.'))->toContain('draft?name='.$workflow.'"');
     }
     $stages = [];
     $result = $agent->delegate($ticket, 'review', function ($stage) use (&$stages) {

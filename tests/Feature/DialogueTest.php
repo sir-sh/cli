@@ -148,6 +148,8 @@ it('uses the rolling export periods and the correct day for yesterday', function
         putenv('SIR_DASHBOARD_EARNINGS_FILE='.$file);
         $home = app(Home::class);
         expect($home->render('guard', 'What were my earnings yesterday?'))->toContain('Sample data. Yesterday’s earnings were $1.00.')
+            ->and($home->render('guard', 'Check my earnings, today'))->toContain('Today’s earnings are $2.00')
+            ->and($home->render('guard', 'What are my earnings, today?'))->toContain('Today’s earnings are $2.00')
             ->and($home->render('guard', 'What are my earnings today?'))->toContain('Today’s earnings are $2.00', 'last seven days total $3.00', '$7.00 in the prior seven days');
     } finally {
         unlink($file);
