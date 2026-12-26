@@ -43,11 +43,11 @@
     if (sample) card.querySelector('h2').append(' · Sample');
     const before = sum(previous);
     const total = sum(week);
-    const diff = before > 0 ? Math.round((total - before) / before * 100) : null;
+    const {difference, percent, previous:baseline} = window.sirLayout.comparison(totals, period);
     const value = id === 'comparison' ? before : id === 'today' || period === 'day' ? week[6] : total;
     const caption = {
       comparison: 'Prior 7 days', today: 'Today',
-      earnings: period === 'day' ? 'Today · daily trend' : 'Last 7 days',
+      earnings: period === 'day' ? 'Today vs yesterday' : 'Last 7 days',
     }[id];
     card.insertAdjacentHTML('beforeend', `<strong>${dollars(value)}</strong><small>${caption}</small>`);
     if (id !== 'earnings') return;
@@ -55,9 +55,11 @@
       card.querySelector('small').append(' · Today ' + dollars(week[6]));
     }
     const big = expanded && period === 'week';
-    if (diff !== null && period === 'week') {
-      card.querySelector('small').insertAdjacentHTML('beforeend', `<b class="${diff < 0 ? 'negative' : 'positive'}">${diff > 0 ? '+' : ''}${diff}%</b>`);
-    }
+    const delta = document.createElement('b');
+    delta.className = difference < 0 ? 'negative' : 'positive';
+    const rate = percent ? ' (' + percent + '%)' : '';
+    delta.textContent = difference ? (difference > 0 ? '+' : '−') + dollars(Math.abs(difference)) + rate : 'No change';
+    card.querySelector('small').append(delta);
     if (expanded) {
       const group = document.createElement('div');
       group.className = 'period';
@@ -77,7 +79,8 @@
         d.setDate(d.getDate() - 6 + i);
         return `<span>${d.toLocaleDateString('en-US', {weekday:'short'})}</span>`;
       });
-      card.insertAdjacentHTML('beforeend', `<div class="days">${days.join('')}</div>${big ? '<small class="legend">Cumulative earnings · Dotted line shows prior week</small>' : ''}`);
+      const legend = big ? 'Cumulative earnings · Dotted line shows prior week' : 'Daily earnings · Yesterday ' + dollars(baseline);
+      card.insertAdjacentHTML('beforeend', '<div class="days">' + days.join('') + '</div><small class="legend">' + legend + '</small>');
     }
   }
 

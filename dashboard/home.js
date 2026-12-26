@@ -381,7 +381,7 @@
       const specialist = reply.querySelector('strong[data-specialist]');
       addFace(specialist, specialist?.dataset.specialist);
       bindHandoff(reply, spoken && !handsFree);
-      window.sirWorkspace?.connected?.(reply);
+      await window.sirWorkspace?.connected?.(reply, params.get('message'));
       const review = reply.querySelector('[data-review]');
       if (review && window.sirTeam) await window.sirTeam.assign(review, showWork);
     } catch {
