@@ -258,6 +258,44 @@ Review recommends a next step from those reports. Expand any result or ask
 No external account lookup, model call, approval or workflow start is needed.
 Issue counts can include historical failures and do not imply an active outage.
 
+#### Team checklists
+
+Try these by voice or text on the local dashboard.
+
+- **Prepare my product launch for tomorrow** offers a project review, GitHub
+  Actions and releases, tomorrow’s calendar and local earnings. Remove any
+  sources you don’t want. Once all reports return, open an editable announcement
+  template. Resolve the placeholders and review the recipient and text before
+  approving an unsent Mail draft.
+- **Check my project and GitHub Actions, then check my earnings** runs the first
+  two independently. Only after both report does the earnings check begin.
+  **Add my inbox to the plan** creates a revised preview. Use **Checklist for**
+  before any combination of project, GitHub Actions, GitHub releases, pull
+  requests, GitHub issues, calendar today or tomorrow, inbox, reminders and
+  weekly earnings. Join independent reads with **and**, stages with **then**.
+- **Morning briefing** starts with a preview of the project and any sources
+  you chose under **Edit layout → Briefings**. The daily Home prompt uses
+  those choices. Home never fetches connected accounts on a timer.
+  **Brief me** remains a quick project-only report.
+
+Select **Run checks** to allow the listed reads. **Stop checks** cancels
+outstanding work and prevents later stages. An account request already sent
+may still complete. **Retry unfinished** or **Resume checks** retains earlier
+results. Start over for a fresh snapshot. A failed build is a successful
+lookup with a follow-up flag. A missing provider blocks subsequent steps.
+Expand reports for details, inspect suggested fixes, open widgets or draft
+a follow-up issue. Writes always have their own editor and approval.
+
+After two completed runs Sir turns the sequence into a reusable checklist.
+You can also save after one run. **My checklists** shows these local workflows.
+They are fixed read-only instructions with no generated code, model calls or
+background execution. The dashboard keeps up to twelve recent sequences
+(including one-off candidates), in the tab unless **Remember chats** is on.
+It saves check IDs and repetition counts, never report contents or approval
+tickets in the checklist. Use **Forget** or **Clear chat** to remove them.
+The existing chat memory policy still applies to ordinary single questions.
+Checklist replay repeats checks only. Drafts and approvals are never replayed.
+
 #### Paired coding tasks
 
 Try **Write tests for checkout and update the README for checkout**.

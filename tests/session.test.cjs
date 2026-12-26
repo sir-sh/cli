@@ -10,7 +10,7 @@ function page(store, project = 'local') {
     querySelector: id => id === '#thread' ? thread : {dataset:{workspace:project}},
     createElement: () => ({append(...items){controls.push(...items)},setAttribute(k,v){this[k]=v}}),
   };
-  const window = Object.assign(new EventTarget(),{sirLayout:require('../dashboard/layout.js')});
+  const window = Object.assign(new EventTarget(),{sirPlans:require('../dashboard/plans.js'),sirLayout:require('../dashboard/layout.js')});
   const localStorage = {getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
   vm.runInNewContext(source,{window,document,Event,localStorage,confirm:()=>true});
   return {session:window.sirSession, thread, remember:controls[0], clear:controls[1], window};
@@ -77,4 +77,23 @@ test('opt-in never includes an already submitted question and opt-out is immedia
   a.thread.getAttribute = ()=>'true';
   a.remember.onclick();
   assert.equal(store.size,0);
+});
+
+test('only opt-in, validated, repeated checklists survive reload, forget and clear', () => {
+  const store = new Map();
+  const a = page(store);
+  a.session.learn('project+builds',true);
+  assert.equal(store.size,0);
+  a.remember.onclick();
+  assert.equal(a.session.learn('project>mail'),false);
+  const b = page(store);
+  assert.equal(b.session.learn('project>mail'),true);
+  assert.equal(b.session.learn('send personal message',true),false);
+  assert.equal(b.session.scripts().join(),'project>mail');
+  assert.equal(page(store,'other').session.scripts().length,0);
+  b.session.removeScript('project>mail');
+  assert.equal(page(store).session.scripts().length,0);
+  b.session.learn('earnings',true);
+  b.clear.onclick();
+  assert.equal(page(store).session.scripts().length,0);
 });

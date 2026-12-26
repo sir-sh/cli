@@ -326,11 +326,28 @@
     mode.onchange();
     const note = document.createElement('p');
     note.textContent = 'Sir checks this project while Home is open. No notifications, model calls or account access. Saving clears any snooze.';
-    open('Briefings', field, label, note, action('Save preferences', () => {
+    const choices = document.createElement('fieldset');
+    const legend = document.createElement('legend');
+    legend.textContent = 'Morning briefing · Review before reading';
+    choices.append(legend);
+    for (const [id,[title]] of Object.entries(window.sirPlans?.sources || {})) {
+      if (id === 'project') continue;
+      const row = document.createElement('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.value = id;
+      box.checked = morning().includes(id);
+      row.append(box,title);
+      choices.append(row);
+    }
+    open('Briefings', field, label, note, choices, action('Save preferences', () => {
       if (mode.value === 'daily' && !time.value) return time.focus();
       menu.close();
-      setBriefing({mode:mode.value, time:time.value || prefs.time, until:0});
+      setBriefing({mode:mode.value, time:time.value || prefs.time, until:0, checks:[...choices.querySelectorAll('input:checked')].map(box => box.value)});
     }));
+  }
+  function morning() {
+    return Array.isArray(prefs.checks) ? prefs.checks : [];
   }
   function briefState() {
     return active === 0 && !temporary && !reading && window.sirTeam?.briefingState?.(facts, prefs);
@@ -364,7 +381,8 @@
     }
     const actions = document.createElement('div');
     actions.className = 'brief-actions';
-    const ask = action('Brief me', () => askFromBriefing('Brief me'));
+    const prompt = state.daily && morning().length ? 'Morning briefing' : 'Brief me';
+    const ask = action(prompt, () => askFromBriefing(prompt));
     ask.dataset.wave = '';
     function delay(until) {
       setBriefing({...prefs, until});
@@ -755,6 +773,9 @@
       displayVoice();
     }
     const id = cmd.finance ? 'earnings' : cmd.items?.length === 1 ? cmd.items[0] : null;
+    if (cmd.finance && facts?.earnings && !cmd.day && !cmd.prior && !compare && window.sirSession?.learn?.('earnings')) {
+      reply.textContent += ' Your weekly check is in My checklists.';
+    }
     if (id && ((!policy.metric(id) && !['earnings','today','comparison'].includes(id)) || facts?.earnings) && !screens[0].items.includes(id)) {
       if (window.sirSession?.repeat(id)) {
         showOffer(id);
@@ -832,7 +853,7 @@
     if (keep) card.append(action('Keep on Home', () => { active = 0; addWidgets(ids); }));
     answer.append(card);
   }
-  window.sirWorkspace = {askFromBriefing, connected, forget:clearTopic, resetTopic() { dismissOffer(); lastTopic = null; }, handle, conversation, reviewDraft: type, playback(active) {
+  window.sirWorkspace = {morning, propose, showChecks:ids => select(active,ids), askFromBriefing, connected, forget:clearTopic, resetTopic() { dismissOffer(); lastTopic = null; }, handle, conversation, reviewDraft: type, playback(active) {
     speaking = active;
     displayVoice();
   }, word:() => presence?.word(), reveal:(target = thread.lastElementChild) => {

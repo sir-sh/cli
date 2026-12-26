@@ -40,6 +40,7 @@ structure:
       Dashboard/Catalog.php: Unit/AskSirTest.php
       Dashboard/Operations.php: Feature/RoutineTest.php
       Dashboard/Home.php: Feature/DialogueTest.php
+      Dashboard/CheckBatch.php: Feature/CheckBatchTest.php
       Dashboard/Connections.php: Feature/DialogueTest.php
       Dashboard/LocalAssistant.php: Feature/DialogueTest.php
       Pieces/ImagePreview.php: Feature/PiecesTest.php
