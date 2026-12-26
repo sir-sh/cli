@@ -146,6 +146,10 @@ SH);
         ->and($agent->proposal('Create an image of a cobalt glass bow tie', Piece::installed()))->toContain($provider === 'codex' ? 'data-image' : 'image-capable Codex')
         ->and($agent->proposal('Check my inbox', Piece::installed()))->toBeNull()
         ->and($agent->proposal('Do not write tests', Piece::installed()))->toBeNull();
+    foreach (['docs', 'tests', 'api'] as $workflow) {
+        expect(app(Home::class)->render('guard', 'create '.$workflow))
+            ->toContain('draft?name='.$workflow)->not->toContain('data-handoff=');
+    }
     $stages = [];
     $result = $agent->delegate($ticket, 'review', function ($stage) use (&$stages) {
         $stages[] = $stage;

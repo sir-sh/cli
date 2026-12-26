@@ -107,11 +107,20 @@
       const items = widgetList(pin[1] || pin[2]);
       if (items) return {pin:items};
     }
+    // A dictated pause before a date qualifies the subject, not a second widget.
+    if (/^(?:show|display|give) (?:me )?(?:my |the )?(?:stripe(?: earnings)?|earnings|sales|revenue),? today$/.test(text)) {
+      return {index:2, finance:true, day:true};
+    }
+    if (/^(?:show|display|give) (?:me )?(?:my |the )?calendar widgets?,? today$/.test(text)) {
+      return {items:['calendar']};
+    }
     const display = /^(?:show|display|compare|give) (?:me )?(?:my )?(.+)$/.exec(text);
     if (display) {
       const items = widgetList(display[1]);
-      // Dictation can turn “calendar today” into “calendar, today”.
-      const explicit = /\b(?:widgets?|earnings|stripe|sales|revenue)\b/.test(text);
+      // A calendar widget alone does not authorize financial tiles.
+      const explicit = /\b(?:earnings|stripe|sales|revenue)\b/.test(text) ||
+        (/\bwidgets?\b/.test(text) && !items?.includes('calendar'));
+      if (!explicit && items?.includes('calendar') && items.some(id => ['today','comparison'].includes(id) || metric(id))) return null;
       if (items && (explicit || !items.some(id => ['today','comparison','earnings'].includes(id) || metric(id))) &&
           !items.every(id => ['pulls','issues','mail','calendar'].includes(id)) &&
           (items.length > 1 || items.some(metric))) return {items};
@@ -137,7 +146,7 @@
   }
 
   // A dashboard navigation shortcut alone is not consent to speak amounts.
-  const asksForAmounts = text => /\b(?:earnings|stripe)\b/i.test(text);
+  const asksForAmounts = text => /\b(?:earnings|stripe|sales|revenue)\b/i.test(text);
   const policy = {measure, title, metric, share, asksForAmounts, screenName, names, presets, defaults, restore, choose, command};
   if (typeof module !== 'undefined') module.exports = policy;
   else window.sirLayout = policy;

@@ -71,6 +71,9 @@ final class Home
                 return $this->ask->reply('run '.$name);
             }
         }
+        if (preg_match('/^(create|draft)\s+[\w.-]+$/i', $text)) {
+            return $this->ask->reply($text);
+        }
         if (! str_starts_with($choice, '@operations ') && ($proposal = $this->agents->proposal($text, $pieces)) !== null) {
             return $proposal;
         }
@@ -112,7 +115,7 @@ final class Home
         if (preg_match('/^find\b(?! (?:my |installed )?workflows?\b)/i', $text)) {
             return $this->ask->reply(rtrim($text, '.?!'));
         }
-        if (preg_match('/^(run|status|history|install|download)\b|^(create|draft)\s+[\w.-]+$/i', $text)) {
+        if (preg_match('/^(run|status|history|install|download)\b/i', $text)) {
             return $this->ask->reply($text);
         }
 

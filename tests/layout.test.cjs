@@ -78,6 +78,13 @@ test('spoken screen requests compose bounded rolling metrics and read-only conne
   assert.equal(route('Show GitHub and mail'),null);
   assert.equal(route('Show me the last 5 days'),null);
   assert.equal(route('Show my calendar, today'),null);
+  assert.deepEqual(route('Show my calendar widget, today'), {items:['calendar']});
+  assert.deepEqual(route('Show my calendar and earnings widgets'), {items:['calendar','earnings']});
+  for (const subject of ['sales','earnings','revenue']) {
+    const phrase = 'Show my '+subject+', today';
+    assert.deepEqual(route(phrase), {index:2, finance:true, day:true});
+    assert.equal(asksForAmounts(phrase), true);
+  }
   assert.equal(route('Show me today and last week'),null);
   assert.deepEqual(route('Show today and last week widgets'), {items:['today','comparison']});
   assert.deepEqual(route('Show sales for the last 3 days'), {items:['total-3']});
