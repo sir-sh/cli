@@ -447,3 +447,17 @@ it('uses an opt-in fixed read-only Reminders script and keeps titles private', f
         ->and($connections->lookup('List incomplete reminders'))->toContain('couldn’t read Reminders');
     expect($activity)->toBe(['Reminders', 'Reminders']);
 });
+
+it('separates reusable check IDs from widget support without broadening the calendar scope', function () {
+    $report = new ReflectionMethod(Connections::class, 'report');
+    foreach ([
+        ['actions', 'recent workflow runs', 'builds'],
+        ['releases', 'published releases', 'releases'],
+        ['reminders', 'incomplete reminders', 'reminders'],
+        ['calendar', 'calendar entries starting tomorrow', 'tomorrow'],
+        ['calendar', 'calendar entries starting later today', ''],
+    ] as [$agent, $label, $check]) {
+        expect($report->invoke(app(Connections::class), $agent, $label, []))
+            ->toContain('data-connection=""', 'data-check="'.$check.'"');
+    }
+});

@@ -152,6 +152,7 @@ test('cached navigation cancels ongoing work and preserves completed snapshots',
   await new Promise(resolve => setImmediate(resolve));
   completed.workers[2].finish();
   await review;
+  completed.team.cancel(completed.view);
   completed.hide({persisted:true});
   completed.team.recall('@triage details',completed.view);
   assert.match(completed.view.textContent,/3 occurrences/);

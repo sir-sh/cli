@@ -48,3 +48,31 @@ test('removing an unavailable source collapses empty stages without merging para
   assert.equal(remove('project+calendar>builds>issues','builds'),'project+calendar>issues');
   assert.equal(remove('project+calendar>builds>issues','calendar'),'project>builds>issues');
 });
+
+test('a provider stream releases the server before project workers request their scripts', async () => {
+  const {collect} = require('../dashboard/plans.js');
+  const controller = new AbortController();
+  const events = [];
+  const read = async send => {
+    send({id:'project'});
+    send({id:'mail'});
+    events.push('stream closed');
+  };
+  await collect(read, event => events.push(event.id),controller.signal);
+  assert.deepEqual(events,['mail','stream closed','project']);
+  await collect(async send => {
+    send({id:'project'});
+    controller.abort();
+  },event => assert.fail(event.id),controller.signal);
+});
+
+test('standalone learning is independent of widgets and ignores partial multi-source results', () => {
+  const {standalone} = require('../dashboard/plans.js');
+  for (const check of ['builds','tomorrow','releases','reminders']) {
+    const reply = {querySelector:()=>null, querySelectorAll: selector =>
+      selector === '[data-check]' ? [{dataset:{connection:'',check}}] : [{}]};
+    assert.equal(standalone(reply),check);
+    reply.querySelector = () => ({});
+    assert.equal(standalone(reply),undefined);
+  }
+});

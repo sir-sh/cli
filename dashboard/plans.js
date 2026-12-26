@@ -69,8 +69,26 @@
     }
     return true;
   }
+  // The single PHP server cannot serve uncached specialist.js during a stream.
+  // Keep the snapshot and start its workers only once the socket is free.
+  async function collect(read, receive, signal) {
+    let snapshot;
+    try {
+      await read(event => {
+        if (event.id === 'project') snapshot = event;
+        else receive(event);
+      });
+    } finally {
+      if (snapshot && !signal.aborted) receive(snapshot);
+    }
+  }
+  function standalone(reply) {
+    const rows = reply.querySelectorAll('[data-check]');
+    if (rows.length === 1 && !reply.querySelector('[data-review]') &&
+        reply.querySelectorAll('.connection-report').length === 1) return rows[0].dataset.check;
+  }
   if (typeof module !== 'undefined') {
-    module.exports = {valid,parse,execute,describe,remove};
+    module.exports = {valid,parse,execute,describe,remove,collect,standalone};
     return;
   }
 
@@ -214,9 +232,11 @@
         if (id === 'project') {
           const review = result.querySelector('[data-review]');
           if (!review) throw Error();
+          const cancel = () => window.sirTeam.cancel(review);
+          signal.addEventListener('abort',cancel,{once:true});
           const reports = await window.sirTeam.assign(review, names => {
             if (names.length && !signal.aborted) mark(id,'running',names.join(' + '));
-          });
+          }).finally(() => signal.removeEventListener('abort',cancel));
           if (signal.aborted) return;
           if (!reports) return fail(id,'Project workers unavailable. Check this browser and retry.');
           advice = reports.review.target ? reports.review.detail : '';
@@ -243,13 +263,13 @@
       const jobs = [];
       ids.forEach(id => mark(id,'queued','Queued'));
       try {
-        await stream(ids,controls.csrf,signal,event => {
+        await collect(receive => stream(ids,controls.csrf,signal,receive), event => {
           if (pending.has(event.started)) mark(event.started,'running','Checking…');
           if (!pending.delete(event.id)) return;
           jobs.push(report(event,signal).catch(() => {
             if (!signal.aborted) fail(event.id,'Couldn’t read this report. Retry this check.');
           }));
-        });
+        },signal);
       } catch { /* Missing results below are retryable. */ }
       await Promise.all(jobs);
       if (!signal.aborted) pending.forEach(id => fail(id,'Connection lost. Reopen Sir if the problem persists.'));
@@ -295,7 +315,6 @@
       previous = plan;
       const controller = active = new AbortController();
       const {signal} = controller;
-      signal.addEventListener('abort', () => window.sirTeam.cancel());
       actions.replaceChildren(button('Stop checks', () => controller.abort()));
       for (const [id,{row,result}] of rows) {
         if (complete.has(id)) continue;
@@ -325,8 +344,8 @@
     }));
   }
   function observe(reply) {
-    const ids = [...reply.querySelectorAll('[data-connection]')].map(entry => entry.dataset.connection);
-    if (ids.length !== 1 || !ids[0] || !window.sirSession?.learn(ids[0])) return;
+    const id = standalone(reply);
+    if (!id || !window.sirSession?.learn(id)) return;
     const hint = make('div','I saved this repeated check in My checklists. ');
     hint.dataset.private = '';
     hint.append(button('My checklists', () => window.sirWorkspace?.askFromBriefing('My checklists')));
