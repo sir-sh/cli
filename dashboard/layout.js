@@ -88,7 +88,7 @@
         .replace(/\s+/g,' ').trim();
       const op = new Map([['daily average','mean'],['average','mean'],['average daily','mean'],['best day','peak'],
         ['peak','peak'],['change','change'],['growth','change'],['total','total']]).get(intent);
-      if (op || (!intent && span)) return (op || 'total') + '-' + (span?.[1] || 7);
+      if (op || (!intent && span && /\b(?:stripe|earnings|revenue|sales)\b/.test(clean))) return (op || 'total') + '-' + (span?.[1] || 7);
     });
     return ids.every(Boolean) ? [...new Set(ids)] : null;
   }
@@ -110,7 +110,10 @@
     const display = /^(?:show|display|compare|give) (?:me )?(?:my )?(.+)$/.exec(text);
     if (display) {
       const items = widgetList(display[1]);
-      if (items && !items.every(id => ['pulls','issues','mail','calendar'].includes(id)) &&
+      // Dictation can turn “calendar today” into “calendar, today”.
+      const explicit = /\b(?:widgets?|earnings|stripe|sales|revenue)\b/.test(text);
+      if (items && (explicit || !items.some(id => ['today','comparison','earnings'].includes(id) || metric(id))) &&
+          !items.every(id => ['pulls','issues','mail','calendar'].includes(id)) &&
           (items.length > 1 || items.some(metric))) return {items};
     }
     if (/^(?:how (?:is|are) (?:my|our|the) business doing|(?:show me |give me )?(?:a |my |the )?business (?:overview|briefing))(?: today)?$/.test(text)) return {business:true};

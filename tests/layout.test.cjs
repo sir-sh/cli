@@ -76,6 +76,12 @@ test('spoken screen requests compose bounded rolling metrics and read-only conne
   assert.deepEqual(route('Create an 8-day average widget'),null);
   assert.equal(route('Show my inbox and calendar'),null);
   assert.equal(route('Show GitHub and mail'),null);
+  assert.equal(route('Show me the last 5 days'),null);
+  assert.equal(route('Show my calendar, today'),null);
+  assert.equal(route('Show me today and last week'),null);
+  assert.deepEqual(route('Show today and last week widgets'), {items:['today','comparison']});
+  assert.deepEqual(route('Show sales for the last 3 days'), {items:['total-3']});
+  assert.deepEqual(route('Show my earnings for the last 5 days'), {items:['total-5']});
   assert.deepEqual(route('Show my inbox and calendar widgets'),{items:['mail','calendar']});
   assert.deepEqual(route('How is my business doing today?'),{business:true});
   const income={week:[5,6,7,8,90,120,90],previous:[1,2,3,4,5,6,7]};

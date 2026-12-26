@@ -189,7 +189,8 @@ final class Connections
             'calendar' => str_ends_with($label, 'starting today') ? 'calendar' : '',
             default => 'mail',
         };
-        $result = '<p data-connection="'.$tile.'" data-count="'.$count.'"><b>@'.$agent.'</b> · '.$text.$label.'.</p>';
+        $calendar = $agent === 'calendar' ? ' data-calendar' : '';
+        $result = '<p data-connection="'.$tile.'" data-count="'.$count.'"'.$calendar.'><b>@'.$agent.'</b> · '.$text.$label.'.</p>';
         if (! $count) {
             return $result;
         }

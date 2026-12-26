@@ -165,7 +165,7 @@ it('preserves multiple calendar days and narrows upcoming appointments', functio
     $connections = new Connections($local);
     expect($connections->lookup('Check my calendar today and tomorrow'))->toContain('today result', 'tomorrow result')
         ->and($connections->lookup('Check my calendar tomorrow and my calendar today'))->toContain('today result', 'tomorrow result')
-        ->and($connections->lookup('Check my calendar, tomorrow?'))->toContain('tomorrow result')->not->toContain('today result')
+        ->and($connections->lookup('Check my calendar, tomorrow?'))->toContain('tomorrow result', 'data-calendar', 'data-connection=""')->not->toContain('today result')
         ->and($connections->lookup('When is my next meeting?'))->toContain('later today result');
 });
 

@@ -463,7 +463,7 @@
         conversation();
         return false;
       }
-      else if (phrase.endsWith('last week')) cmd = {items:['comparison']};
+      else if (phrase.endsWith('last week')) cmd = {items:['comparison'], prior:true};
       else cmd = {index:2, finance:true, day:phrase.endsWith('today')};
     }
     if (!cmd && /^(save (?:this|that)(?: as a dashboard)?|pin (?:this|that))$/.test(phrase) && !reading && visible().length) {
@@ -476,6 +476,7 @@
       };
     }
     if (!cmd && lastTopic === 'calendar' && /^(?:and |what about |how about )(tomorrow|today)$/.test(phrase)) {
+      lastTopic = null;
       reply.dataset.followup = 'Check my calendar ' + phrase.split(' ').pop();
       conversation();
       return false;
@@ -517,7 +518,7 @@
     caption = text;
     displayVoice();
     reply.textContent = cmd.focus ? 'Widgets hidden.' : cmd.items ? 'Here are your widgets.' : 'Opened ' + current().name + '.';
-    if (cmd.finance && (policy.asksForAmounts(text) || /^(?:(?:and|what about|how about) )?(?:today|this week)$/.test(phrase))) {
+    if (cmd.prior || cmd.finance && (policy.asksForAmounts(text) || /^(?:(?:and|what about|how about) )?(?:today|this week)$/.test(phrase))) {
       reply.dataset.finance = 'true';
       const income = facts?.earnings;
       if (!facts) reply.textContent = 'The dashboard hasn’t loaded the figures. Please try again in a moment.';
@@ -526,15 +527,17 @@
         lastTopic = 'finance';
         const usd = cents => (cents / 100).toLocaleString('en-US', {style:'currency', currency:'USD'});
         const sum = week => usd(week.reduce((a,b) => a+b, 0));
-        reply.textContent = (income.sample ? 'Sample data. ' : '') + (cmd.day ?
+        reply.textContent = (income.sample ? 'Sample data. ' : '') + (cmd.prior ?
+          'The prior seven days total ' + sum(income.previous) + '.' : cmd.day ?
           'Today’s earnings are ' + usd(income.week[6]) + '.' :
           'The last seven days total ' + sum(income.week) + ', compared with ' + sum(income.previous) + ' in the prior seven days.');
       }
     }
-    if (cmd.items?.length && facts?.earnings) {
+    if (!cmd.prior && cmd.items?.length && facts?.earnings) {
       const label = cmd.items.map(policy.title).join(', ');
       reply.textContent = 'Showing ' + label + '.';
-      if (!cmd.business && cmd.items.some(id => policy.metric(id)) && /\b(?:earnings|revenue|stripe)\b/i.test(text)) {
+      if (!cmd.business && cmd.items.some(id => policy.metric(id)) && /\b(?:earnings|revenue|stripe|sales)\b/i.test(text)) {
+        lastTopic = 'finance';
         reply.dataset.finance = 'true';
         reply.textContent = (facts.earnings.sample ? 'Sample data. ' : '') +
           cmd.items.filter(id => policy.metric(id)).map(id => policy.title(id) + ' is ' +
@@ -563,7 +566,10 @@
         });
         pin.dataset.wave = '';
         pin.className = 'primary';
+        // A suggestion belongs to this reply. Dismissing it isn't a new turn.
+        const topic = lastTopic;
         open('Pin ' + policy.title(id) + '?', description, preview, pin, action('Not now', () => menu.close()));
+        lastTopic = topic;
       }
     }
     return true;
@@ -610,7 +616,9 @@
   function connected(answer) {
     const ids = window.sirConnections?.capture(answer) || [];
     if (reading && answer.querySelector('[data-finance]')) lastTopic = 'finance';
-    if (reading && ids.length === 1 && ids[0] === 'calendar') lastTopic = 'calendar';
+    if (reading && answer.querySelector('[data-calendar]') && !answer.querySelector('[data-connection]:not([data-calendar])')) {
+      lastTopic = 'calendar';
+    }
     if (!ids.length) return;
     tiles();
     const card = document.createElement('div');
