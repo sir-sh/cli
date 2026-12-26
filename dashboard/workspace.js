@@ -120,15 +120,17 @@
     noticeTimer = setTimeout(() => { $('#notice').textContent = ''; }, 4300);
   }
 
+  function persist(layouts) {
+    const next = JSON.stringify(layouts);
+    localStorage.setItem(key, next);
+    revision = next;
+  }
+
   function save() {
     try {
-      const next = JSON.stringify(screens);
-      localStorage.setItem(key, next);
-      revision = next;
-      return true;
+      persist(screens);
     } catch {
       notify('Browser storage is off. Changes last until you leave.');
-      return false;
     }
   }
 
@@ -142,7 +144,7 @@
   }
 
   // Keep the live chart, keyboard and voice session in place while the user decides.
-  function showOffer(id, pinned = false, saved = true) {
+  function showOffer(id, pinned = false, warning = null) {
     offer = {id, pinned};
     const text = document.createElement('span');
     text.setAttribute('role','status');
@@ -161,7 +163,7 @@
     }, 'Dismiss suggestion');
     suggestion.replaceChildren(text, button, close);
     suggestion.hidden = false;
-    text.textContent = pinned ? label + (saved ? ' pinned to Home' : ' pinned in this tab only') : 'Keep ' + label + ' on Home?';
+    text.textContent = warning || (pinned ? label + ' pinned to Home' : 'Keep ' + label + ' on Home?');
   }
 
   function applyOffer(command) {
@@ -169,29 +171,31 @@
     comparing = false;
     dismissOffer();
     if (command === 'dismiss') return 'Suggestion dismissed.';
-    // A storage event can arrive before the suggestion was created, or after a click.
+    const undo = command === 'undo';
+    const home = screens[0];
+    const label = policy.title(id);
+    // Commit the proposed layout first. A failed edit must never leak into a later save.
+    const items = undo ? home.items.filter(item => item !== id) : [...new Set([...home.items, id])];
     try {
       if (localStorage.getItem(key) !== revision) {
         const warning = 'Layout changed in another tab. Reload before editing Home.';
         notify(warning);
         return warning;
       }
+      persist([{...home, items}, ...screens.slice(1)]);
     } catch {
-      // As elsewhere in the editor, unavailable storage permits tab-only changes.
+      const warning = 'Could not save ' + label + '. Home is unchanged. Try again.';
+      showOffer(id, undo, warning);
+      return warning;
     }
-    const home = screens[0];
-    const label = policy.title(id);
-    if (command === 'undo') {
-      home.items = home.items.filter(item => item !== id);
-      const saved = save();
-      if (active === 0 && !temporary) tiles();
-      if (saved) notify('Pin undone.');
-      return 'Removed ' + label + ' from Home' + (saved ? '.' : ' in this tab only.');
+    home.items = items;
+    if (active === 0 && !temporary) tiles();
+    if (undo) {
+      notify('Pin undone.');
+      return 'Removed ' + label + ' from Home.';
     }
-    if (!home.items.includes(id)) home.items.push(id);
-    const saved = save();
-    showOffer(id, true, saved);
-    return 'Pinned ' + label + ' to Home' + (saved ? '.' : ' in this tab only.');
+    showOffer(id, true);
+    return 'Pinned ' + label + ' to Home.';
   }
 
   function nav() {

@@ -195,15 +195,19 @@ test('repeated requests leave voice active and suggestions require a current, ex
   ask('And today?');
   ask('Pin to Home');
   writable = false;
-  assert.match(ask('Undo pin').text,/this tab only/);
-  assert.match(find('#notice').textContent,/storage is off/);
+  assert.match(ask('Undo pin').text,/Home is unchanged/);
+  assert.equal(find('#suggestion').children[1].textContent,'Undo pin');
   count = 0;
-  ask('Show earnings');
-  ask('And today?');
-  assert.match(ask('Pin to Home').text,/this tab only/);
-  assert.match(find('#suggestion').children[0].textContent,/this tab only/);
-  ask('Undo pin');
+  ask('Show clock widget');
+  ask('Show clock widget');
+  assert.match(ask('Pin to Home').text,/Home is unchanged/);
+  assert.match(find('#suggestion').children[0].textContent,/Try again/);
   writable = true;
+  count = 0;
+  ask('Show workflows widget');
+  ask('Show workflows widget');
+  assert.match(ask('Pin to Home').text,/Pinned/);
+  assert.deepEqual(saved[0].items,['earnings','workflows']);
   earnings.week[6] = 100000;
   const serverReply = {querySelector:selector=>selector === '[data-finance]'};
   for (const [phrase, baseline] of [['What are my earnings today?', /439.00.*yesterday/],
@@ -219,8 +223,8 @@ test('repeated requests leave voice active and suggestions require a current, ex
   }
   stored = JSON.stringify([{name:'Home',items:['clock']}]);
   count = 0;
-  ask('Show earnings');
-  ask('And today?');
+  ask('Show clock widget');
+  ask('Show clock widget');
   assert.match(ask('Pin to Home').text,/another tab/);
   assert.deepEqual(JSON.parse(stored)[0].items,['clock']);
 });
