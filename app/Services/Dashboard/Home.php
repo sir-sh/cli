@@ -91,6 +91,7 @@ final class Home
             'review my project', 'project review', 'review this project' => 'review',
             'morning briefing','briefing','how are my projects doing','give me a briefing','status','summary' => 'briefing',
             'attention','needs attention','what needs attention','what failed','failures' => 'attention',
+            'request summary' => 'requests',
             'routines','show routines','list routines','schedule' => 'routines',
             'list workflows','show workflows','find a workflow' => 'catalog',
             default => null,

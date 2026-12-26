@@ -100,17 +100,13 @@
     note.textContent = 'Local checks at ' + reports.captured + '. No model calls or workflow starts. Expand a report or ask for approval details.';
     note.setAttribute('data-private', '');
     view.replaceChildren(headline, advice, list, note);
-    if (review.target === 'routines') {
+    if (review.target) {
+      const prompts = {attention:'What needs attention?', runs:'Request summary', routines:'List routines'};
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent = 'Show routines';
-      button.onclick = () => window.sirWorkspace.askFromBriefing('Show routines');
+      button.textContent = prompts[review.target];
+      button.onclick = () => window.sirWorkspace.askFromBriefing(prompts[review.target]);
       view.append(button);
-    } else if (review.target) {
-      const link = document.createElement('a');
-      link.href = review.target;
-      link.textContent = {attention:'See what needs attention', runs:'Review requests'}[review.target];
-      view.append(link);
     }
   }
 

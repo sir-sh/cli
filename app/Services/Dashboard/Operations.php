@@ -21,6 +21,7 @@ final class Operations
         $html = match ($view) {
             'review', 'team' => $this->assignment($data, $view === 'team'),
             'briefing' => $this->summary($data).$this->attention($data).$this->routines($data),
+            'requests' => $this->summary($data),
             'attention' => $this->attention($data),
             'routines' => $this->routines($data),
         };

@@ -172,6 +172,7 @@ SH);
     foreach (['Write tests and update docs for checkout', 'Write tests for checkout and update docs based on the new tests',
         'Write tests for checkout and update docs for the same feature', 'Write tests for checkout and update the README',
         'Write tests and update the README after deployment', 'Write tests and update docs for them',
+        'Write tests for checkout and update docs for this.', 'Write tests for this and update docs for checkout',
         'Write tests for checkout and update docs for checkout when the tests pass',
         'Write tests for checkout and update docs for checkout to match the tests you just wrote',
         'Write tests for checkout and update docs for checkout, no changes to payment code',

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Services\Dashboard\DashboardWidgets;
 use App\Services\Dashboard\Home;
+use App\Services\Home\Routines;
+use Illuminate\Filesystem\Filesystem;
 
 it('loads the adaptive workspace alongside the existing accessible conversation', function () {
     expect(app(Home::class)->render('guard'))->toContain('presence.js', 'workspace.js', 'id="thread"', 'id="sir-message"', 'value="guard"', 'data-workspace');
@@ -37,7 +39,7 @@ it('counts only actionable routines without sharing names with the proactive car
         chdir($dir);
         putenv('HOME='.$dir);
         file_put_contents('.sir/workflows/check.yml', "steps:\n  - task: project.manifests\n");
-        $routines = app(\App\Services\Home\Routines::class);
+        $routines = app(Routines::class);
         $routines->add('check', 5);
         $widgets = app(DashboardWidgets::class);
         expect($widgets->snapshot()['due'])->toBe(1);
@@ -48,6 +50,6 @@ it('counts only actionable routines without sharing names with the proactive car
     } finally {
         chdir($cwd);
         putenv($before === false ? 'HOME' : 'HOME='.$before);
-        (new \Illuminate\Filesystem\Filesystem)->deleteDirectory($dir);
+        (new Filesystem)->deleteDirectory($dir);
     }
 });

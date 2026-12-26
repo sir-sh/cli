@@ -185,6 +185,8 @@ test('briefing runs local checks in parallel, then reviews scoped counters only'
   assert.equal(workers[3].result.target,'runs');
   workers[3].finish();
   await job;
+  view.lines.at(-1).onclick();
+  assert.equal(view.prompt,'Request summary');
   assert.ok(team.recall('Approval details',view));
   assert.match(view.textContent,/3 awaiting approval and 1 active/);
   assert.ok(team.recall('Review details',view));
@@ -197,17 +199,18 @@ test('briefing runs local checks in parallel, then reviews scoped counters only'
   assert.match(view.textContent,/briefing first/);
 });
 
-test('routine advice opens routines in the current conversation', async () => {
-  for (const paused of [true,false]) {
+test('issue and routine advice open in the current conversation', async () => {
+  for (const paused of [true,false,null]) {
+    const issues = paused === null ? [{tag:'project.lockfiles',count:1}] : [];
     const {team,view,workers} = fixture();
-    view.dataset.review = JSON.stringify({issues:[],schedules:[{paused,due:true,running:false}],queue:{pending:0,active:0}});
+    view.dataset.review = JSON.stringify({issues,schedules:[{paused,due:true,running:false}],queue:{pending:0,active:0}});
     const job = team.assign(view);
     workers.forEach(worker=>worker.finish());
     await new Promise(resolve=>setImmediate(resolve));
     workers[3].finish();
     await job;
     view.lines.at(-1).onclick();
-    assert.equal(view.prompt,'Show routines');
+    assert.equal(view.prompt,issues.length ? 'What needs attention?' : 'List routines');
   }
 });
 

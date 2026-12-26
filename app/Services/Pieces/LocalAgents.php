@@ -96,7 +96,7 @@ class LocalAgents
     /** Split independent test and documentation briefs only. Never infer execution consent. */
     private function teamPlan(string $text, array $pieces): ?string
     {
-        if (preg_match('/\b(?:if|unless|then|after|before|once|without|not|never|avoid|except|instead|but|it|them|that|those|these|their|its|don.t|based|using|following|from|above|previous|same|both|only|either|resulting|new tests|new docs)\b/iu', $text)
+        if (preg_match('/\b(?:if|unless|then|after|before|once|without|not|never|avoid|except|instead|but|it|them|this|that|those|these|their|its|here|there|both|either|neither|each|everything|anything|nothing|one|another|other|others|former|latter|below|above|same|previous|following|don.t)\b/iu', $text)
             || preg_match('/[;:\r\n"@]|[.!?]\s/u', $text) || ImagePreview::requested($text)) {
             return null;
         }
