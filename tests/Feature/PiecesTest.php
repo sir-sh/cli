@@ -144,6 +144,8 @@ SH);
         ->and(fn () => $agent->delegate($ticket, 'other'))->toThrow(RuntimeException::class);
     expect($agent->proposal('Write tests for this module', Piece::installed()))->toContain('data-handoff', 'data-specialist="'.$provider.'"')
         ->and($agent->proposal('Create an image of a cobalt glass bow tie', Piece::installed()))->toContain($provider === 'codex' ? 'data-image' : 'image-capable Codex')
+        ->and($agent->proposal('Update the README', Piece::installed()))->toContain('data-handoff')
+        ->and($agent->proposal('Fix this API endpoint', Piece::installed()))->toContain('data-handoff')
         ->and($agent->proposal('Check my inbox', Piece::installed()))->toBeNull()
         ->and($agent->proposal('Do not write tests', Piece::installed()))->toBeNull();
     foreach (['docs', 'tests', 'api'] as $workflow) {

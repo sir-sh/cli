@@ -88,3 +88,18 @@ it('matches installed names and distinguishes the bundled index from unknown req
         ->and($catalog->hasMatch('release-notes'))->toBeTrue()
         ->and($catalog->hasMatch('definitely-missing-workflow'))->toBeFalse();
 });
+
+it('resolves a unique spoken workflow name but rejects collisions and executable scripts', function () {
+    $inspection = Mockery::mock(WorkflowInspection::class);
+    $inspection->shouldReceive('listing')->andReturn(['workflows' => [
+        ['name' => 'Nightly-QA', 'type' => 'yml'],
+        ['name' => 'export_daily', 'type' => 'yaml'],
+        ['name' => 'export-daily', 'type' => 'yaml'],
+        ['name' => 'clean', 'type' => 'sh'],
+    ]]);
+    $catalog = new Catalog($inspection);
+    expect($catalog->spokenName('nightly qa'))->toBe('Nightly-QA')
+        ->and($catalog->spokenName('export daily'))->toBeNull()
+        ->and($catalog->spokenName('clean'))->toBeNull()
+        ->and($catalog->spokenName('nightly'))->toBeNull();
+});

@@ -293,3 +293,30 @@ it('keeps named specialists scoped and includes the catalog only in the full bri
         ->and($home->render('guard', '@catalog run nightly'))->toContain('Try @catalog find')->not->toContain('Request run')
         ->and($home->render('guard', 'history'))->toContain('href="runs"');
 });
+
+it('keeps private Apple details out of widget counts on every platform', function () {
+    // Exercise the report boundary without requiring an Apple account or osascript.
+    $report = new ReflectionMethod(Connections::class, 'report');
+    $connections = app(Connections::class);
+    $mail = $report->invoke($connections, 'mail', 'unread inbox messages', ['<private>']);
+    expect($mail)->toContain('data-connection="mail" data-count="1"', '<details data-private>', '&lt;private&gt;')
+        ->not->toContain('data-calendar', '<private>');
+    foreach (['today', 'later today', 'tomorrow'] as $period) {
+        $tile = $period === 'today' ? 'calendar' : '';
+        expect($report->invoke($connections, 'calendar', 'calendar entries starting '.$period, []))
+            ->toContain('data-connection="'.$tile.'" data-count="0"', 'data-calendar')
+            ->not->toContain('<details');
+    }
+});
+
+it('answers a missing sales export without inventing totals or delegating the request', function () {
+    $old = getenv('SIR_DASHBOARD_EARNINGS_FILE');
+    try {
+        putenv('SIR_DASHBOARD_EARNINGS_FILE');
+        $this->local->shouldNotReceive('answer');
+        expect(app(Home::class)->render('guard', 'Check my sales, today'))
+            ->toContain('Connect an earnings export')->not->toContain('data-finance');
+    } finally {
+        putenv($old === false ? 'SIR_DASHBOARD_EARNINGS_FILE' : 'SIR_DASHBOARD_EARNINGS_FILE='.$old);
+    }
+});
