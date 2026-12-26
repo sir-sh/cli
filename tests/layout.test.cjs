@@ -106,3 +106,114 @@ test('spoken screen requests compose bounded rolling metrics and read-only conne
     items:['mean-3','today','issues'],layout:'board',wide:['today'],compact:['mean-3']});
   assert.equal(share(saved,'-secret','private'),null);
 });
+
+test('day and rolling-week changes use the correct baseline including refunds and zero', () => {
+  const {comparison, compareRequest, pinAction} = require('../dashboard/layout.js');
+  const income = {week:[0,0,0,0,0,56100,84200], previous:[0,0,0,0,0,0,0]};
+  assert.deepEqual(comparison(income,'day'), {current:84200,previous:56100,difference:28100,percent:50.1});
+  assert.deepEqual(comparison(income,'week'), {current:140300,previous:0,difference:140300,percent:null});
+  income.week[5] = -500;
+  assert.equal(comparison(income,'day').percent,null);
+  income.week[5] = 100000;
+  assert.equal(comparison(income,'day').difference,-15800);
+  assert.equal(compareRequest('what’s the difference','day'),'day');
+  assert.equal(compareRequest('compare that with yesterday','week'),null);
+  for (const topic of ['calendar','finance',null]) assert.equal(compareRequest('how much more',topic),null);
+  for (const text of ['yes','pin nothing','never pin to home','pin to home and run tests']) {
+    assert.equal(pinAction(text,false),null);
+  }
+  assert.equal(pinAction('undo pin',false),null);
+  assert.equal(pinAction('pin to home',true),null);
+});
+
+test('repeated requests leave voice active and suggestions require a current, explicit decision', async () => {
+  const nodes = new Map();
+  function node() {
+    return Object.assign(new EventTarget(), {
+      classList:{add(){},toggle(){}},style:{removeProperty(){}},dataset:{},textContent:'',
+      contains:()=>false, setAttribute(){},getAttribute(){return null},focus(){},append(){},
+      replaceChildren(...children){this.children=children},getAnimations:()=>[],
+      querySelector:find, showModal(){assert.fail('automatic suggestions cannot interrupt voice')},
+    });
+  }
+  function find(key) {
+    if (!nodes.has(key)) nodes.set(key,node());
+    return nodes.get(key);
+  }
+  find('#sir-message').form = node();
+  const document = Object.assign(new EventTarget(), {body:node(),createElement:node,querySelector:find});
+  let saved, stored = null, refresh, count = 0, writable = true;
+  const window = Object.assign(new EventTarget(), {
+    HTMLDialogElement:class {},sirLayout:require('../dashboard/layout.js'),sirWidget:node,
+    sirSession:{repeat:()=>++count===2},sirConversation:{end(){assert.fail('voice stopped')}},
+  });
+  const earnings = {week:[0,0,0,0,0,56100,84200],previous:[0,0,0,0,0,0,0]};
+  require('node:vm').runInNewContext(require('node:fs').readFileSync(__dirname+'/../dashboard/workspace.js','utf8'),{
+    document,window,innerWidth:1280,innerHeight:900,matchMedia:()=>({matches:true}),
+    MutationObserver:class {observe(){}},setTimeout(){},clearTimeout(){},setInterval(fn){refresh=fn},
+    localStorage:{getItem:()=>stored,setItem:(key,value)=>{
+      if (!writable) throw new Error('Storage disabled');
+      stored=value;
+      saved=JSON.parse(value);
+    }},
+    fetch:async()=>({ok:true,json:async()=>({earnings:structuredClone(earnings)})}),
+  });
+  await new Promise(resolve=>setImmediate(resolve));
+  function ask(text) {
+    const reply = node();
+    const handled = window.sirWorkspace.handle(text,reply);
+    return {handled, ...reply.dataset, text:reply.textContent};
+  }
+  assert.match(ask('Show my sales').text,/1,403/);
+  assert.match(ask('And today?').text,/842/);
+  assert.equal(find('#suggestion').hidden,false);
+  assert.equal(saved,undefined);
+  assert.equal(ask('Pin it to Home').handled,true);
+  assert.deepEqual(saved[0].items,['earnings']);
+  assert.equal(ask('Undo pin').handled,true);
+  assert.deepEqual(saved[0].items,[]);
+  assert.match(ask('How much more?').text,/281.00.*yesterday/);
+  earnings.week[6] = 90000;
+  await refresh();
+  assert.doesNotMatch(find('#subtitle').textContent,/281/);
+  assert.equal(ask('And yesterday?').followup,'What were my earnings yesterday?');
+  assert.equal(ask('How much more?').handled,false);
+  count = 0;
+  ask('Show earnings');
+  ask('And today?');
+  ask('Show the clock widget');
+  assert.equal(ask('Pin to Home').handled,false);
+  assert.deepEqual(saved[0].items,[]);
+  count = 0;
+  ask('Show earnings');
+  ask('And today?');
+  ask('Pin to Home');
+  find('#suggestion').children[1].onclick();
+  assert.match(find('#subtitle').textContent,/Removed Stripe earnings/);
+  count = 0;
+  ask('Show earnings');
+  ask('And today?');
+  ask('Pin to Home');
+  writable = false;
+  assert.match(ask('Undo pin').text,/this tab only/);
+  assert.match(find('#notice').textContent,/storage is off/);
+  writable = true;
+  const serverReply = {querySelector:selector=>selector === '[data-finance]'};
+  for (const [phrase, baseline] of [['What are my earnings today?', /yesterday/],
+      ['Read my weekly earnings',/prior seven days/]]) {
+    assert.equal(ask(phrase).handled,false);
+    window.sirWorkspace.connected(serverReply,phrase);
+    assert.match(ask('How much more?').text,baseline);
+  }
+  for (const phrase of ['What were my earnings yesterday?', 'What are my sales?']) {
+    ask(phrase);
+    window.sirWorkspace.connected(serverReply,phrase);
+    assert.equal(ask('How much more?').handled,false);
+  }
+  stored = JSON.stringify([{name:'Home',items:['clock']}]);
+  count = 0;
+  ask('Show earnings');
+  ask('And today?');
+  assert.match(ask('Pin to Home').text,/another tab/);
+  assert.deepEqual(JSON.parse(stored)[0].items,['clock']);
+});

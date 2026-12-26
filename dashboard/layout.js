@@ -142,9 +142,34 @@
     return null;
   }
 
+  // Compare exact cents. A percentage has no useful baseline for zero or negative sales.
+  function comparison(income, range) {
+    const total = values => values.reduce((a,b) => a+b, 0);
+    const day = range === 'day';
+    const current = day ? income.week[6] : total(income.week);
+    const previous = day ? income.week[5] : total(income.previous);
+    const difference = current - previous;
+    const percent = previous > 0 ? Math.round(Math.abs(difference) / previous * 1000) / 10 : null;
+    return {current, previous, difference, percent};
+  }
+
+  function compareRequest(phrase, topic) {
+    if (topic !== 'day' && topic !== 'week') return null;
+    if (/^(?:what(?:'s|’s| is) the difference|how much (?:more|less|higher|lower)|how (?:does that|do they) compare|what changed)$/.test(phrase)) return topic;
+    if (/^compare (?:that|today) (?:to|with) yesterday$/.test(phrase)) return topic === 'day' ? topic : null;
+    if (/^compare that (?:to|with) last week$/.test(phrase)) return topic === 'week' ? topic : null;
+    return null;
+  }
+
+  function pinAction(phrase, pinned) {
+    if (/^(?:dismiss suggestion|not now|no thanks|no, thanks)$/.test(phrase)) return 'dismiss';
+    if (pinned) return /^(?:undo pin|undo that pin|unpin (?:it|that|this) from home)$/.test(phrase) ? 'undo' : null;
+    return /^(?:pin|add) (?:(?:that|this|it|this widget) )?to (?:my )?home(?: dashboard)?$/.test(phrase) ? 'pin' : null;
+  }
+
   // A dashboard navigation shortcut alone is not consent to speak amounts.
   const asksForAmounts = text => /\b(?:earnings|stripe|sales|revenue)\b/i.test(text);
-  const policy = {measure, title, metric, share, asksForAmounts, screenName, names, presets, defaults, restore, choose, command};
+  const policy = {comparison, compareRequest, pinAction, measure, title, metric, share, asksForAmounts, screenName, names, presets, defaults, restore, choose, command};
   if (typeof module !== 'undefined') module.exports = policy;
   else window.sirLayout = policy;
 })();

@@ -97,6 +97,14 @@ without your approval. The widget vocabulary is `earnings`, `today`, `comparison
 `calendar`. Connection widgets show counts from explicit lookups in this tab.
 Select a check button to refresh. Installing or opening a layout never queries accounts.
 
+- Ask “Show my weekly earnings”, then “And today?” and “What’s the difference?”
+  Sir compares today with yesterday, or the last seven days with the seven before.
+  The comparison uses the local export. When the earlier total is zero or negative,
+  Sir gives the dollar change without a percentage.
+- On a repeat request, an inline suggestion leaves hands-free mode running.
+  Say or type “Pin to Home” while the suggestion is visible. You can also click it.
+  Say “Undo pin” or use the undo button before the next request. Ignoring the
+  suggestion leaves Home unchanged.
 - Try `How is my business doing today?` to prioritize project failures alongside
   sales and a mail shortcut. Say `Save this` to review and name the layout.
 - Try `Build a Pulse dashboard with earnings, 3-day average and best day`.

@@ -5,7 +5,11 @@
   if (!policy || !window.sirWidget || !intro || !window.HTMLDialogElement) return;
   const key = 'sir.screens.v1.' + intro.dataset.workspace;
   let screens = policy.defaults();
-  try { screens = policy.restore(JSON.parse(localStorage.getItem(key))); } catch {}
+  let revision = null;
+  try {
+    revision = localStorage.getItem(key);
+    screens = policy.restore(JSON.parse(revision));
+  } catch {}
   const thread = $('#thread');
   const message = $('#sir-message');
   const voice = $('#sir-voice');
@@ -53,7 +57,7 @@
         <div class="dock"><span class="voice-light" aria-hidden="true"></span>${tool('keyboard','Type a message','keyboard')}${tool('talk','Voice input','mic')}${tool('history','Conversation and shortcuts','chat')}</div>
         <div id="entry"></div>
       </section>
-      <div id="surface"><div id="tiles"></div><div id="reader"></div></div>
+      <div id="surface"><div id="suggestion" hidden></div><div id="tiles"></div><div id="reader"></div></div>
     </div>
     <div id="notice" role="status"></div>`;
   menu.id = 'options';
@@ -92,7 +96,21 @@
   let noticeTimer;
   let lastLayout;
   let lastTopic;
-  const clearTopic = () => { lastTopic = null; window.sirConnections?.clear(); tiles(); };
+  let comparing = false;
+  function clearComparison() {
+    if (!comparing) return;
+    comparing = false;
+    caption = '';
+    displayVoice();
+  }
+  const suggestion = $('#suggestion');
+  let offer;
+  function dismissOffer() {
+    offer = null;
+    suggestion.hidden = true;
+    suggestion.replaceChildren();
+  }
+  const clearTopic = () => { clearComparison(); dismissOffer(); lastTopic = null; window.sirConnections?.clear(); tiles(); };
   const current = () => screens[active];
   const visible = () => temporary ?? current().items;
 
@@ -103,8 +121,15 @@
   }
 
   function save() {
-    try { localStorage.setItem(key, JSON.stringify(screens)); }
-    catch { notify('Browser storage is off. Changes last until you leave.'); }
+    try {
+      const next = JSON.stringify(screens);
+      localStorage.setItem(key, next);
+      revision = next;
+      return true;
+    } catch {
+      notify('Browser storage is off. Changes last until you leave.');
+      return false;
+    }
   }
 
   function action(label, callback, title) {
@@ -114,6 +139,59 @@
     if (title) button.setAttribute('aria-label', title);
     button.onclick = callback;
     return button;
+  }
+
+  // Keep the live chart, keyboard and voice session in place while the user decides.
+  function showOffer(id, pinned = false) {
+    offer = {id, pinned};
+    const text = document.createElement('span');
+    text.setAttribute('role','status');
+    const label = policy.title(id);
+    const button = action(pinned ? 'Undo pin' : 'Pin to Home', () => {
+      if (!offer || offer.id !== id || offer.pinned !== pinned) return;
+      caption = applyOffer(pinned ? 'undo' : 'pin');
+      displayVoice();
+      if (!suggestion.hidden) suggestion.querySelector('button').focus({preventScroll:true});
+      else $('#history').focus({preventScroll:true});
+    });
+    button.dataset.wave = '';
+    const close = action('×', () => {
+      dismissOffer();
+      (typed ? message : talk).focus({preventScroll:true});
+    }, 'Dismiss suggestion');
+    suggestion.replaceChildren(text, button, close);
+    suggestion.hidden = false;
+    text.textContent = pinned ? label + ' pinned to Home' : 'Keep ' + label + ' on Home?';
+  }
+
+  function applyOffer(command) {
+    const {id} = offer;
+    comparing = false;
+    dismissOffer();
+    if (command === 'dismiss') return 'Suggestion dismissed.';
+    // A storage event can arrive before the suggestion was created, or after a click.
+    try {
+      if (localStorage.getItem(key) !== revision) {
+        const warning = 'Layout changed in another tab. Reload before editing Home.';
+        notify(warning);
+        return warning;
+      }
+    } catch {
+      // As elsewhere in the editor, unavailable storage permits tab-only changes.
+    }
+    const home = screens[0];
+    const label = policy.title(id);
+    if (command === 'undo') {
+      home.items = home.items.filter(item => item !== id);
+      const saved = save();
+      if (active === 0 && !temporary) tiles();
+      if (saved) notify('Pin undone.');
+      return 'Removed ' + label + ' from Home' + (saved ? '.' : ' in this tab only.');
+    }
+    if (!home.items.includes(id)) home.items.push(id);
+    const saved = save();
+    showOffer(id, true);
+    return 'Pinned ' + label + ' to Home' + (saved ? '.' : ' in this tab only.');
   }
 
   function nav() {
@@ -231,7 +309,11 @@
     const widgets = visible().map(id => {
       const size = temporary ? 'auto' : screen.wide?.includes(id) ? 'wide' : screen.compact?.includes(id) ? 'compact' : 'auto';
       const card = window.sirWidget(id, facts, period, size === 'wide' || (expanded && size !== 'compact'), mode => {
+        if (lastTopic === 'day' || lastTopic === 'week') lastTopic = mode;
         period = mode;
+        comparing = false;
+        caption = '';
+        displayVoice();
         tiles();
       });
       card.dataset.size = size;
@@ -258,6 +340,8 @@
   }
 
   function select(index, items = null) {
+    comparing = false;
+    dismissOffer();
     lastTopic = null;
     active = index;
     temporary = items;
@@ -268,6 +352,7 @@
   }
 
   function open(title, ...nodes) {
+    dismissOffer();
     lastTopic = null;
     window.sirConversation?.end();
     $('#option-title').textContent = title;
@@ -444,6 +529,8 @@
   }
 
   function conversation() {
+    comparing = false;
+    dismissOffer();
     reading = true;
     caption = '';
     typed = true;
@@ -452,11 +539,23 @@
   }
 
   function handle(text, reply) {
+    clearComparison();
     openedWidgets = false;
     if (dictated) status.textContent = '';
     const phrase = text.trim().toLowerCase().replace(/[.!?]+$/, '');
-    let cmd = policy.command(text, screens);
-    if (!cmd && lastTopic === 'finance' && /^(?:and |what about |how about )(today|this week|last week|yesterday)$/.test(phrase)) {
+    const decision = offer && policy.pinAction(phrase.replace(/^please /,''), offer.pinned);
+    if (decision) {
+      reply.textContent = applyOffer(decision);
+      if (dictated) typed = false;
+      dictated = false;
+      caption = reply.textContent;
+      displayVoice();
+      return true;
+    }
+    dismissOffer();
+    const compare = policy.compareRequest(phrase, lastTopic);
+    let cmd = compare ? {index:2, finance:true, day:compare === 'day'} : policy.command(text, screens);
+    if (!cmd && ['finance','day','week'].includes(lastTopic) && /^(?:and |what about |how about )(today|this week|last week|yesterday)$/.test(phrase)) {
       if (phrase.endsWith('yesterday')) {
         lastTopic = null;
         reply.dataset.followup = 'What were my earnings yesterday?';
@@ -518,19 +617,31 @@
     caption = text;
     displayVoice();
     reply.textContent = cmd.focus ? 'Widgets hidden.' : cmd.items ? 'Here are your widgets.' : 'Opened ' + current().name + '.';
-    if (cmd.prior || cmd.finance && (policy.asksForAmounts(text) || /^(?:(?:and|what about|how about) )?(?:today|this week)$/.test(phrase))) {
+    if (compare || cmd.prior || cmd.finance && (policy.asksForAmounts(text) || /^(?:(?:and|what about|how about) )?(?:today|this week)$/.test(phrase))) {
       reply.dataset.finance = 'true';
       const income = facts?.earnings;
       if (!facts) reply.textContent = 'The dashboard hasn’t loaded the figures. Please try again in a moment.';
       else if (!income) reply.textContent = 'Connect an earnings export to see the figures.';
       else {
-        lastTopic = 'finance';
+        lastTopic = cmd.prior ? 'finance' : period;
         const usd = cents => (cents / 100).toLocaleString('en-US', {style:'currency', currency:'USD'});
-        const sum = week => usd(week.reduce((a,b) => a+b, 0));
-        reply.textContent = (income.sample ? 'Sample data. ' : '') + (cmd.prior ?
-          'The prior seven days total ' + sum(income.previous) + '.' : cmd.day ?
-          'Today’s earnings are ' + usd(income.week[6]) + '.' :
-          'The last seven days total ' + sum(income.week) + ', compared with ' + sum(income.previous) + ' in the prior seven days.');
+        const {current, previous, difference, percent} = policy.comparison(income, period);
+        const sample = income.sample ? 'Sample data. ' : '';
+        if (compare) {
+          const earlier = cmd.day ? 'yesterday' : 'the prior seven days';
+          const rate = percent ? ' (' + percent + '%)' : '';
+          reply.textContent = sample + (difference ?
+            usd(Math.abs(difference)) + rate + (difference > 0 ? ' more' : ' less') + ' than ' + earlier + '.' :
+            'No change from ' + earlier + '.') + ' ' + usd(current) + ' versus ' + usd(previous) + '.';
+          comparing = true;
+          caption = reply.textContent;
+          displayVoice();
+        } else {
+          reply.textContent = sample + (cmd.prior ?
+            'The prior seven days total ' + usd(previous) + '.' : cmd.day ?
+            'Today’s earnings are ' + usd(current) + '.' :
+            'The last seven days total ' + usd(current) + ', compared with ' + usd(previous) + ' in the prior seven days.');
+        }
       }
     }
     if (!cmd.prior && cmd.items?.length && facts?.earnings) {
@@ -554,22 +665,8 @@
     const id = cmd.finance ? 'earnings' : cmd.items?.length === 1 ? cmd.items[0] : null;
     if (id && ((!policy.metric(id) && !['earnings','today','comparison'].includes(id)) || facts?.earnings) && !screens[0].items.includes(id)) {
       if (window.sirSession?.repeat(id)) {
-        const description = document.createElement('p');
-        description.textContent = 'You’ve asked for this twice. Keep it on your Home dashboard?';
-        const preview = window.sirWidget(id, facts, 'week', false);
-        preview.inert = true;
-        const pin = action('Add to Home', () => {
-          screens[0].items.push(id);
-          save();
-          select(0);
-          menu.close();
-        });
-        pin.dataset.wave = '';
-        pin.className = 'primary';
-        // A suggestion belongs to this reply. Dismissing it isn't a new turn.
-        const topic = lastTopic;
-        open('Pin ' + policy.title(id) + '?', description, preview, pin, action('Not now', () => menu.close()));
-        lastTopic = topic;
+        showOffer(id);
+        reply.textContent += ' Say “Pin to Home” to keep ' + policy.title(id) + '.';
       }
     }
     return true;
@@ -613,9 +710,17 @@
     // Discard a pending or active gesture aimed at the previous layout.
     presence?.present('focus');
   });
-  function connected(answer) {
+  window.addEventListener('storage', event => {
+    if (event.key === key || event.key === null) dismissOffer();
+  });
+  function connected(answer, request = '') {
     const ids = window.sirConnections?.capture(answer) || [];
-    if (reading && answer.querySelector('[data-finance]')) lastTopic = 'finance';
+    if (reading && answer.querySelector('[data-finance]')) {
+      // The server can return both day and week totals. Only carry an explicit range forward.
+      const day = /\b(?:today|daily)\b/i.test(request);
+      const week = /\b(?:this week|weekly|last seven days)\b/i.test(request);
+      lastTopic = day === week || /\byesterday\b/i.test(request) ? 'finance' : day ? 'day' : 'week';
+    }
     if (reading && answer.querySelector('[data-calendar]') && !answer.querySelector('[data-connection]:not([data-calendar])')) {
       lastTopic = 'calendar';
     }
@@ -628,7 +733,7 @@
     if (keep) card.append(action('Keep on Home', () => { active = 0; addWidgets(ids); }));
     answer.append(card);
   }
-  window.sirWorkspace = {connected, forget:clearTopic, resetTopic() { lastTopic = null; }, handle, conversation, reviewDraft: type, playback(active) {
+  window.sirWorkspace = {connected, forget:clearTopic, resetTopic() { dismissOffer(); lastTopic = null; }, handle, conversation, reviewDraft: type, playback(active) {
     speaking = active;
     displayVoice();
   }, word:() => presence?.word(), reveal:(target = thread.lastElementChild) => {
@@ -652,9 +757,11 @@
       if (!result.ok) throw Error();
       const next = await result.json();
       const changed = !facts || JSON.stringify(next) !== JSON.stringify(facts);
+      if (JSON.stringify(facts?.earnings) !== JSON.stringify(next.earnings)) clearComparison();
       facts = next;
       if (changed || visible().includes('clock')) tiles();
     } catch {
+      clearComparison();
       facts = null;
       tiles();
       notify('Project data unavailable. Retrying in a minute.');
