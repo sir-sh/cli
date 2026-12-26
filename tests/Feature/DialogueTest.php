@@ -51,6 +51,17 @@ it('only delegates allowlisted local routes from the model and preserves direct 
         ->and($home->render('guard', ['bad']))->toContain('1000 bytes');
 });
 
+it('keeps single-token workflow commands separate from account editors', function () {
+    $this->local->shouldNotReceive('run', 'answer');
+    $home = app(Home::class);
+    foreach (['create meeting-notes' => 'meeting-notes', 'create meeting.summary' => 'meeting.summary', 'draft email' => 'email'] as $command => $name) {
+        expect($home->render('guard', $command))->toContain('draft?name='.$name)->not->toContain('data-action=');
+    }
+    expect($home->render('guard', 'Draft an email'))->toContain('data-action="mail"')
+        ->and($home->render('guard', 'Schedule a meeting'))->toContain('data-action="event"')
+        ->and($home->render('guard', 'Create a GitHub issue'))->toContain('data-action="issue"');
+});
+
 it('uses fixed read-only GitHub arguments, escapes titles and delegates project work alongside it', function () {
     if (PHP_OS_FAMILY === 'Windows') {
         $this->markTestSkipped('Posix executable path');

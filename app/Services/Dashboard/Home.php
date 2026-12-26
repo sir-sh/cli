@@ -61,9 +61,6 @@ final class Home
 
         $text = trim(preg_replace('/^(?:sir[, ]+)?(?:please +)?/i', '', trim($message)));
         $choice = preg_replace('/,\s*please$/', '', strtolower(rtrim($text, '.?!')));
-        if (($editor = ActionApproval::editor($text)) !== null) {
-            return $editor;
-        }
         if (str_starts_with($choice, '@catalog ')) {
             $query = trim(substr($text, 9));
 
@@ -87,6 +84,9 @@ final class Home
         $shortcut = rtrim($text, '.?!');
         if (preg_match('/^(create|draft)\s+[\w.-]+$/i', $shortcut)) {
             return $this->ask->reply($shortcut);
+        }
+        if (($editor = ActionApproval::editor($text)) !== null) {
+            return $editor;
         }
         if (! str_starts_with($choice, '@operations ') && ($proposal = $this->agents->proposal($text, $pieces)) !== null) {
             return $proposal;
