@@ -299,8 +299,11 @@ it('keeps private Apple details out of widget counts on every platform', functio
     $report = new ReflectionMethod(Connections::class, 'report');
     $connections = app(Connections::class);
     $mail = $report->invoke($connections, 'mail', 'unread inbox messages', ['<private>']);
-    expect($mail)->toContain('data-connection="mail" data-count="1"', '<details data-private>', '&lt;private&gt;')
-        ->not->toContain('data-calendar', '<private>');
+    expect($mail)->toContain('data-connection="mail" data-count="1"')
+        ->not->toContain('data-calendar')
+        ->not->toContain('<private>')
+        ->and(substr_count($mail, '&lt;private&gt;'))->toBe(1)
+        ->and($mail)->toMatch('~<details data-private>.*&lt;private&gt;.*</details>~s');
     foreach (['today', 'later today', 'tomorrow'] as $period) {
         $tile = $period === 'today' ? 'calendar' : '';
         expect($report->invoke($connections, 'calendar', 'calendar entries starting '.$period, []))

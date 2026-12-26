@@ -142,10 +142,16 @@ SH);
     expect(file_exists($this->root.'/input'))->toBeFalse()
         ->and(fn () => $agent->delegate($ticket.'x', 'edit'))->toThrow(RuntimeException::class)
         ->and(fn () => $agent->delegate($ticket, 'other'))->toThrow(RuntimeException::class);
+    $candidates = [
+        ...Piece::installed(),
+        'integration/writer' => [...$this->codex, 'provider' => $provider, 'id' => 'writer', 'focus' => 'docs'],
+        'integration/checker' => [...$this->codex, 'provider' => $provider, 'id' => 'checker', 'focus' => 'tests'],
+    ];
     expect($agent->proposal('Write tests for this module', Piece::installed()))->toContain('data-handoff', 'data-specialist="'.$provider.'"')
         ->and($agent->proposal('Create an image of a cobalt glass bow tie', Piece::installed()))->toContain($provider === 'codex' ? 'data-image' : 'image-capable Codex')
-        ->and($agent->proposal('Update the README', Piece::installed()))->toContain('data-handoff')
-        ->and($agent->proposal('Fix this API endpoint', Piece::installed()))->toContain('data-handoff')
+        ->and($agent->proposal('Write tests for this module', $candidates))->toContain('data-specialist="checker"')
+        ->and($agent->proposal('Update the README', $candidates))->toContain('data-specialist="writer"')
+        ->and($agent->proposal('Fix this API endpoint', $candidates))->toContain('data-specialist="'.$provider.'"')
         ->and($agent->proposal('Check my inbox', Piece::installed()))->toBeNull()
         ->and($agent->proposal('Do not write tests', Piece::installed()))->toBeNull();
     foreach (['docs', 'tests', 'api'] as $workflow) {
