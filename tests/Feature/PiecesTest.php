@@ -89,6 +89,24 @@ it('creates a contribution from a single validated manifest on a new branch', fu
         ->and($publisher->calls[4][2]['base'])->toBe('main');
 });
 
+it('declines paired assignments before the first commit without issuing partial approval tickets', function () {
+    if (PHP_OS_FAMILY === 'Windows') {
+        $this->markTestSkipped('Local POSIX CLIs');
+    }
+    (new Process(['git', 'init', '-q']))->mustRun();
+    putenv('SIR_CODEX_BIN='.PHP_BINARY);
+    $pieces = [
+        'integration/codex' => $this->codex,
+        'integration/checker' => [...$this->codex, 'id' => 'checker', 'focus' => 'tests'],
+    ];
+    $agent = new LocalAgents;
+    expect($agent->proposal('Review code for checkout and write tests for checkout', $pieces))
+        ->toContain('Git repository with a commit')
+        ->not->toContain('data-handoff=')
+        ->not->toContain('team-plan');
+    expect($agent->proposal('@checker', $pieces))->toContain('Try @checker');
+});
+
 it('uses only signed, one-use previews and passes tasks through stdin in separate Git worktrees', function (string $provider, string $prompt) {
     if (PHP_OS_FAMILY === 'Windows') {
         $this->markTestSkipped('Local POSIX CLIs');
@@ -198,6 +216,7 @@ SH);
         'Write tests for checkout and update docs for checkout to match the tests you just wrote',
         'Write tests for checkout and update docs for checkout, no changes to payment code',
         'Write tests for checkout and update tests for billing', 'Write tests for a and update docs for b and review docs for c',
+        'Review code for checkout and modify schemas for billing',
         'Review code for checkout and explain the API for billing', 'Explain the API and write tests for billing',
         'Review code for checkout and write tests for checkout if approved',
         'Write tests and update tests', 'Write tests and update the README and run it', 'Write tests and fix this API'] as $single) {

@@ -12,6 +12,7 @@ final class Connections
 
     public static function projectClause(string $part): bool
     {
+        $part = preg_replace('/,?\s+please$/i', '', trim($part));
         $part = preg_replace('/^(?:(?:can|could|would|will) you )?(?:please )?/i', '', trim($part));
         if (preg_match('/^(?:give me |show me |do |perform |ask (?:your|the) team for )?(?:a )?project (?:health check|review)$/', strtolower(trim($part)))) {
             return true;
@@ -35,7 +36,7 @@ final class Connections
 
         // Match the object of each request, never a keyword inside a search or a discussion.
         $request = preg_replace('/^(?:(?:can|could|would|will) you )?(?:please )?/', '', $request);
-        $request = preg_replace('/,\s*please$/', '', $request);
+        $request = preg_replace('/(?:,\s*|\s+)please(?=\s*(?:,|\band\b|$))/', '', $request);
         $request = preg_replace('/^what(?:\'s| time is| is) (my (?:next |upcoming )?(?:appointment|meeting))\b/', 'when is $1', $request);
         if (preg_match('/(?:\band|,)\s*$/', $request)) {
             return '';
@@ -233,7 +234,7 @@ final class Connections
     private function apple(string $agent, string $day = 'today'): string
     {
         $app = ucfirst($agent);
-        if (getenv('SIR_APPLE_'.strtoupper($agent)) !== '1' || ! is_executable('/usr/bin/osascript')) {
+        if (getenv('SIR_APPLE_'.strtoupper($agent)) !== '1' || ! $this->local->supportsAppleEvents()) {
             return '<p>'.$app.' · Enable SIR_APPLE_'.strtoupper($agent).'=1 on a Mac with '.$app.' set up.</p>';
         }
         $script = match ($agent) {
