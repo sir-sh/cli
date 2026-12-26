@@ -14,6 +14,14 @@ test('auto prioritizes content and falls back to one column for constrained wind
   assert.equal(choose([], 'auto', 1440, 900, true), 'split');
 });
 
+test('briefing opens empty Home and respects saved layouts with widgets', () => {
+  for (const style of ['shelf','board','split']) {
+    assert.equal(choose(['clock'],style,1440,900,false,true),style);
+    assert.equal(choose([],style,1440,900,false,true),'split');
+    assert.equal(choose([],style,390,780,false,true),'stack');
+  }
+});
+
 test('overrides do not force widgets onto an empty or narrow screen', () => {
   assert.equal(choose([], 'board', 1200, 740), 'focus');
   assert.equal(choose(['routines'], 'split', 1200, 740), 'split');

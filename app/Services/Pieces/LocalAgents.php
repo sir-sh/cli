@@ -64,13 +64,13 @@ class LocalAgents
     }
 
     /** Suggest only an installed, runnable profile. The user still chooses whether to send. */
-    private function recommend(string $task, array $pieces): ?string
+    private function ranked(string $task, array $pieces, ?string $specialty = null): array
     {
         $art = ImagePreview::requested($task);
-        if (! $art && ! preg_match('/^(?:fix|debug|implement|refactor|write|update|add|review|explain|document|generate|create|build)\b.*\b(?:tests?|coverage|code|codebase|bug|docs?|documentation|readme|function|component|implementation|class|api|endpoint|module|repository|pull request #\d+|unit tests?|\.php|\.tsx?|\.py|\.js)\b/is', $task)) {
-            return null;
+        if (! $art && ! preg_match('/^(?:fix|debug|implement|refactor|write|update|add|review|explain|document|generate|create|build|improve)\b.*\b(?:tests?|coverage|code|codebase|bug|docs?|documentation|readme|function|component|implementation|class|api|endpoint|module|repository|pull request #\d+|unit tests?|\.php|\.tsx?|\.py|\.js)\b/is', $task)) {
+            return [];
         }
-        $focus = match (true) {
+        $focus = $specialty ?? match (true) {
             $art => 'general',
             (bool) preg_match('/\b(?:tests?|coverage)\b/i', $task) => 'tests',
             (bool) preg_match('/\b(?:docs?|documentation|readme)\b/i', $task) => 'docs',
@@ -88,12 +88,61 @@ class LocalAgents
                 + ($piece['provider'] === $preferred ? 2 : 0)
                 + ($piece['id'] === $piece['provider'] ? 1 : 0);
         }
-        if (! $rank) {
-            return null;
-        }
         arsort($rank);
 
-        return array_key_first($rank);
+        return $rank;
+    }
+
+    /** Split independent test and documentation briefs only. Never infer execution consent. */
+    private function teamPlan(string $text, array $pieces): ?string
+    {
+        if (preg_match('/\b(?:if|unless|then|after|before|once|without|not|never|avoid|except|instead|but|it|them|that|those|these|their|its|don.t|based|using|following|from|above|previous|same|both|only|either|resulting|new tests|new docs)\b/iu', $text)
+            || preg_match('/[;:\r\n"@]|[.!?]\s/u', $text) || ImagePreview::requested($text)) {
+            return null;
+        }
+        $parts = preg_split('/,?\s+and\s+/i', preg_replace('/^ask (?:the|your) team to /i', '', $text));
+        if (count($parts) !== 2) {
+            return null;
+        }
+        $candidates = [];
+        foreach ($parts as $part) {
+            if (! preg_match('/^(?:write|create|add|update|review|improve) (?:the )?(?:unit |integration )?(tests?|readme|documentation|docs?) (?:for|covering|on|about|in|of) [_.\/-]*[\pL\pN][\pL\pN_.\/-]{0,100}[!?]?$/iu', $part, $match)) {
+                return null;
+            }
+            $focus = str_starts_with(strtolower($match[1]), 'test') ? 'tests' : 'docs';
+            if (isset($candidates[$focus])) {
+                return null;
+            }
+            // Only one candidate can be taken by the other task.
+            $candidates[$focus] = array_slice($this->ranked($part, $pieces, $focus), 0, 2, true);
+        }
+        [$left, $right] = array_values($candidates);
+        $owners = [];
+        $best = -1;
+        foreach ($left as $first => $a) {
+            foreach ($right as $second => $b) {
+                if ($first !== $second && $a + $b > $best) {
+                    $owners = [$first, $second];
+                    $best = $a + $b;
+                }
+            }
+        }
+        if (! $owners) {
+            return preg_match('/^ask (?:the|your) team to /i', $text)
+                ? '<p>Two independent agents need two available profiles. Check the <a href="registry">registry</a> or ask one agent directly with @name.</p>'
+                : null;
+        }
+        $cards = '';
+        foreach ($owners as $index => $id) {
+            $card = $this->proposal('@'.$id.' '.$parts[$index], $pieces);
+            if (! str_contains($card ?? '', 'data-handoff=')) {
+                return $card;
+            }
+            $cards .= '<div class="assignment">'.$card.'</div>';
+        }
+
+        return '<div class="team-plan"><strong data-plan-status role="status">2 awaiting a decision</strong><p>Two independent assignments. Approve each separately. Each starts from the committed project, without the other agent’s edits.</p>'
+            .$cards.'</div>';
     }
 
     public function proposal(string $text, array $pieces): ?string
@@ -122,7 +171,9 @@ class LocalAgents
         } elseif (preg_match('/^(?:at |ask |have |tell |delegate to |use )(open ?code|claude(?: code)?|codex)(?:[,:]?\s+(?:to )?(.+))?$/is', $text, $match)) {
             $id = str_replace(' ', '', strtolower($match[1]));
             $id = $id === 'claudecode' ? 'claude' : $id;
-        } elseif (($id = $this->recommend($text, $pieces)) !== null) {
+        } elseif (stripos($text, ' and ') !== false && ($plan = $this->teamPlan($text, $pieces)) !== null) {
+            return $plan;
+        } elseif (($id = array_key_first($this->ranked($text, $pieces))) !== null) {
             $match = [2 => $text];
         } elseif (ImagePreview::requested($text)) {
             return '<p>For automatic image routing, install an image-capable Codex profile from the <a href="registry">registry</a> and sign in to its CLI.</p>';

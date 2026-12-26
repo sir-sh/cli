@@ -57,7 +57,7 @@
         <div class="dock"><span class="voice-light" aria-hidden="true"></span>${tool('keyboard','Type a message','keyboard')}${tool('talk','Voice input','mic')}${tool('history','Conversation and shortcuts','chat')}</div>
         <div id="entry"></div>
       </section>
-      <div id="surface"><div id="suggestion" hidden></div><div id="tiles"></div><div id="reader"></div></div>
+      <div id="surface"><section id="home-brief" aria-label="Project briefing" hidden></section><div id="suggestion" hidden></div><div id="tiles"></div><div id="reader"></div></div>
     </div>
     <div id="notice" role="status"></div>`;
   menu.id = 'options';
@@ -276,11 +276,13 @@
     presence?.set(phase);
     root.classList.toggle('typing', typed && !capturing);
     const title = labels[phase] || (reading ? 'Conversation' :
+      briefState() && !visible().length ? 'Your briefing' :
       !visible().length ? 'How can I help?' : temporary ? 'Your widgets' : current().name);
     if (head.textContent !== title) head.textContent = title;
     const hints = {connecting:'Preparing voice input', listening:'Speak your request',
       transcribing:'Preparing your transcript', thinking:'Waiting for a reply', speaking:'Reading aloud'};
     subtitle.textContent = hints[phase] || caption || (reading ? 'Ask a follow-up or choose a shortcut.' :
+      briefState() ? 'Say “Brief me” to hear from the team.' :
       visible().length ? 'What would you like to see?' : 'Ask about your project or open a dashboard.');
     talk.setAttribute('aria-label', voice.hidden ? 'Switch to text' : voice.textContent);
     talk.title = talk.getAttribute('aria-label');
@@ -290,16 +292,102 @@
     $('#history').setAttribute('aria-pressed', reading);
   }
 
+  const briefKey = 'sir.brief.v1.' + intro.dataset.workspace;
+  const panel = $('#home-brief');
+  function loadBriefing() {
+    try {
+      const value = JSON.parse(localStorage.getItem(briefKey));
+      if (['alerts','daily','off'].includes(value?.mode) && /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value.time) && Number.isFinite(value.until)) return value;
+    } catch {}
+    return {mode:'alerts', time:'08:00', until:0};
+  }
+  let prefs = loadBriefing();
+  function setBriefing(next) {
+    prefs = next;
+    try { localStorage.setItem(briefKey, JSON.stringify(prefs)); }
+    catch { notify('Briefing preferences apply to this tab only.'); }
+    show();
+  }
+  function briefSettings() {
+    const field = document.createElement('label');
+    field.textContent = 'On Home';
+    const mode = document.createElement('select');
+    for (const [id,label] of [['alerts','When attention is needed'],['daily','Daily and when attention is needed'],['off','Off']]) {
+      mode.add(new Option(label, id));
+    }
+    mode.value = prefs.mode;
+    field.append(mode);
+    const time = document.createElement('input');
+    time.type = 'time';
+    time.value = prefs.time;
+    const label = document.createElement('label');
+    label.append('Daily time on this device',time);
+    mode.onchange = () => { label.hidden = mode.value !== 'daily'; };
+    mode.onchange();
+    const note = document.createElement('p');
+    note.textContent = 'Sir checks this project while Home is open. No notifications, model calls or account access. Saving clears any snooze.';
+    open('Briefings', field, label, note, action('Save preferences', () => {
+      if (mode.value === 'daily' && !time.value) return time.focus();
+      menu.close();
+      setBriefing({mode:mode.value, time:time.value || prefs.time, until:0});
+    }));
+  }
+  function briefState() {
+    return active === 0 && !temporary && !reading && window.sirTeam?.briefingState?.(facts, prefs);
+  }
+  function askFromBriefing(prompt) {
+    if (message.value || window.sirAttachments?.count || voice.dataset.capturing === 'true' || thread.getAttribute('aria-busy') === 'true' || speaking) {
+      return notify('Finish the current turn or clear your draft first.');
+    }
+    message.value = prompt;
+    form.requestSubmit();
+  }
+  function drawBriefing(state) {
+    panel.hidden = !state;
+    if (!state) return;
+    const restore = panel.contains(document.activeElement) && document.activeElement.textContent;
+    panel.className = visible().length ? 'compact-brief' : '';
+    const team = document.createElement('div');
+    team.className = 'brief-team';
+    for (const id of ['triage','schedule','approvals','review']) team.append(window.sirTeam.avatar(id));
+    team.append(state.daily ? 'Daily briefing' : 'Project briefing');
+    const heading = document.createElement('h2');
+    heading.textContent = state.title;
+    const stats = document.createElement('div');
+    stats.className = 'brief-stats';
+    for (const [label,value] of [['Attention',facts.issues],['Approvals',facts.pending],['Due',facts.due],['Paused',facts.paused]]) {
+      const cell = document.createElement('span');
+      const count = document.createElement('b');
+      count.textContent = value ?? '–';
+      cell.append(count, label);
+      stats.append(cell);
+    }
+    const actions = document.createElement('div');
+    actions.className = 'brief-actions';
+    const ask = action('Brief me', () => askFromBriefing('Brief me'));
+    ask.dataset.wave = '';
+    function delay(until) {
+      setBriefing({...prefs, until});
+      $('#start').focus({preventScroll:true});
+    }
+    actions.append(ask, action('In 1 hour', () => delay(Date.now()+3600000)),
+      action('Hide today', () => delay(new Date().setHours(24,0,0,0))), action('Settings', briefSettings));
+    panel.replaceChildren(team, heading, stats, actions);
+    if (restore) [...actions.children].find(button => button.textContent === restore)?.focus({preventScroll:true});
+  }
+
   function layout() {
     const screen = current();
     const custom = !temporary && (screen.wide?.length || screen.compact?.length);
     const preference = custom && screen.layout === 'auto' ? 'split' : screen.layout;
-    const size = policy.choose(visible(), preference, innerWidth, innerHeight, reading);
+    const brief = briefState();
+    drawBriefing(brief);
+    const size = policy.choose(visible(), preference, innerWidth, innerHeight, reading, !!brief);
     const changed = size !== lastLayout;
     root.dataset.layout = lastLayout = size;
     root.dataset.reading = reading;
     reader.hidden = !reading;
-    $('#tiles').hidden = reading;
+    $('#tiles').hidden = reading || (!!brief && !visible().length);
     displayVoice();
     return changed;
   }
@@ -520,7 +608,7 @@
     });
     const help = document.createElement('p');
     help.textContent = 'Auto adapts to your widgets. Narrow windows stack content. Layouts are saved in this browser.';
-    open('Layout · ' + screen.name, group, help, ...rows, action('Add widget', library));
+    open('Layout · ' + screen.name, group, help, ...rows, action('Add widget', library), action('Briefings', briefSettings));
     if (screen.items.length) choices.append(action('Share via registry', share));
     if (active >= 3) choices.append(action('Delete dashboard', () => {
       open('Delete '+screen.name+'?', action('Cancel', settings), action('Delete', () => {
@@ -716,6 +804,10 @@
   });
   window.addEventListener('storage', event => {
     if (event.key === key || event.key === null) dismissOffer();
+    if (event.key === briefKey || event.key === null) {
+      prefs = loadBriefing();
+      if (active === 0 && !reading) show();
+    }
   });
   function connected(answer, request = '') {
     const ids = window.sirConnections?.capture(answer) || [];
@@ -740,7 +832,7 @@
     if (keep) card.append(action('Keep on Home', () => { active = 0; addWidgets(ids); }));
     answer.append(card);
   }
-  window.sirWorkspace = {connected, forget:clearTopic, resetTopic() { dismissOffer(); lastTopic = null; }, handle, conversation, reviewDraft: type, playback(active) {
+  window.sirWorkspace = {askFromBriefing, connected, forget:clearTopic, resetTopic() { dismissOffer(); lastTopic = null; }, handle, conversation, reviewDraft: type, playback(active) {
     speaking = active;
     displayVoice();
   }, word:() => presence?.word(), reveal:(target = thread.lastElementChild) => {
@@ -767,12 +859,18 @@
       const changed = !facts || JSON.stringify(next) !== JSON.stringify(facts);
       if (JSON.stringify(facts?.earnings) !== JSON.stringify(next.earnings)) clearComparison();
       facts = next;
-      if (changed || visible().includes('clock')) tiles();
+      const brief = briefState();
+      if (Boolean(brief) === panel.hidden) show();
+      else {
+        if (brief) drawBriefing(brief);
+        if (changed || visible().includes('clock')) tiles();
+      }
     } catch {
       if (token !== loading) return;
       clearComparison();
       facts = null;
-      tiles();
+      if (!panel.hidden) show();
+      else tiles();
       notify('Project data unavailable. Retrying in a minute.');
     } finally { if (token === loading) loading = null; }
   }

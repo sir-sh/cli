@@ -71,6 +71,11 @@ final class Home
                 return $this->ask->reply('run '.$name);
             }
         }
+        if (in_array($choice, ['brief me', 'team briefing', 'give me a team briefing', 'what should i focus on', 'brief me on this project'], true)) {
+            [$report, $count] = $this->operations->report('team');
+
+            return $report;
+        }
         $shortcut = rtrim($text, '.?!');
         if (preg_match('/^(create|draft)\s+[\w.-]+$/i', $shortcut)) {
             return $this->ask->reply($shortcut);

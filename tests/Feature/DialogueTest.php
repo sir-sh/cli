@@ -323,3 +323,10 @@ it('answers a missing sales export without inventing totals or delegating the re
         putenv($old === false ? 'SIR_DASHBOARD_EARNINGS_FILE' : 'SIR_DASHBOARD_EARNINGS_FILE='.$old);
     }
 });
+
+it('routes direct briefings to local workers without asking a model or integrations', function () {
+    $this->local->shouldNotReceive('run', 'answer');
+    foreach (['Sir, brief me.', 'Give me a team briefing', 'What should I focus on?'] as $request) {
+        expect(app(Home::class)->render('guard', $request))->toContain('data-review=', '&quot;queue&quot;')->not->toContain('data-handoff=');
+    }
+});

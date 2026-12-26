@@ -41,7 +41,20 @@
     };
   }
 
-  function review({ issues, timers }) {
+  function approvals({pending, active}) {
+    if (![pending, active].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 50)) throw Error();
+    return {pending, active, detail:pending + ' awaiting approval and ' + active + ' active in the latest 50 requests.'};
+  }
+
+  function review({ issues, timers, queue }) {
+    if (queue) {
+      const next = issues.first || (queue.pending ? 'Review pending requests before approving any work.' :
+        timers.paused ? 'Check why a routine is paused before resuming it.' :
+        timers.due ? 'Check the next scheduler tick for due work.' :
+        queue.active ? 'Follow the active requests in Runs.' : 'No action needed right now.');
+      return {detail:next, target:issues.first ? 'attention' : queue.pending ? 'runs' :
+        timers.paused || timers.due ? 'routines' : queue.active ? 'runs' : null};
+    }
     const next = issues.first || (timers.paused ? 'Check why a routine is paused before resuming it.' :
       timers.due ? 'Check the next scheduler tick for due work.' : 'No failure or scheduling action indicated.');
     const summary = issues.unavailable ? 'Schedule information is incomplete.' :
@@ -51,7 +64,7 @@
   }
 
   self.onmessage = ({ data }) => {
-    const handler = new Map([['triage', triage], ['schedule', schedule], ['review', review]]).get(data.owner);
+    const handler = new Map([['triage', triage], ['schedule', schedule], ['approvals', approvals], ['review', review]]).get(data.owner);
     if (!handler) throw Error('Unsupported assignment');
     self.postMessage(handler(data.input));
   };

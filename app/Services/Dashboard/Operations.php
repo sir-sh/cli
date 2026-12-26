@@ -19,7 +19,7 @@ final class Operations
     {
         $data = $this->briefing->snapshot();
         $html = match ($view) {
-            'review' => $this->assignment($data),
+            'review', 'team' => $this->assignment($data, $view === 'team'),
             'briefing' => $this->summary($data).$this->attention($data).$this->routines($data),
             'attention' => $this->attention($data),
             'routines' => $this->routines($data),
@@ -29,7 +29,7 @@ final class Operations
     }
 
     /** Workers only need categories and timings. Keep names and receipt IDs in the parent view. */
-    private function assignment(array $data): string
+    private function assignment(array $data, bool $team): string
     {
         $facts = [
             'issues' => array_map(static fn ($row) => [
@@ -42,6 +42,13 @@ final class Operations
                 'due' => (int) $row['due'] <= time(),
             ], $data['routines']),
         ];
+
+        if ($team) {
+            $facts['queue'] = [
+                'pending' => $data['requests']['pending'] ?? 0,
+                'active' => $data['requests']['running'] ?? 0,
+            ];
+        }
 
         return '<div data-review="'.self::escape(json_encode($facts, JSON_THROW_ON_ERROR)).'">'
             .'<p>Local workers are required to review this project. <a href="attention">View issues directly</a></p></div>';

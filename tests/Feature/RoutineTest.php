@@ -220,6 +220,10 @@ it('projects only typed check categories and state flags into the worker plan', 
     $this->queue->add('morning', 5);
     unlink('yarn.lock');
     $this->queue->tick(time());
+    $team = app(Home::class)->render('csrf', 'Brief me');
+    preg_match('/data-review="([^"]+)"/', $team, $plan);
+    $teamInput = json_decode(html_entity_decode($plan[1]), true, flags: JSON_THROW_ON_ERROR);
+    expect($teamInput['queue'])->toBe(['pending' => 0, 'active' => 0]);
     $page = app(Home::class)->render('csrf', 'Review my project');
     expect($page)->toContain('data-review=', 'team.js')->not->toContain('private-label', 'private-data');
     preg_match('/data-review="([^"]+)"/', $page, $match);

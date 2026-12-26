@@ -236,6 +236,22 @@
     const card = reply.querySelector('[data-handoff]');
     if (!card) return;
     const ticket = card.dataset.handoff;
+    const plan = reply.closest?.('.team-plan');
+    function decision(state) {
+      if (!plan) return;
+      reply.dataset.state = state;
+      const labels = {waiting:'awaiting a decision',running:'running',reported:'reported back',cancelled:'cancelled',stopped:'stop requested',failed:'without a report'};
+      const cards = [...plan.querySelectorAll('.assignment')];
+      const counts = [];
+      for (const [status, description] of Object.entries(labels)) {
+        const count = cards.filter(el => (el.dataset.state || 'waiting') === status).length;
+        if (count) counts.push(count + ' ' + description);
+      }
+      plan.querySelector('[data-plan-status]').textContent = counts.join(' · ');
+      const waiting = cards.some(el => !el.dataset.state);
+      if (!waiting) plan.querySelector(':scope > p')?.remove();
+      for (const button of plan.querySelectorAll('[data-mode]')) button.disabled = state === 'running';
+    }
     const specialist = card.dataset.specialist;
     addFace(card.querySelector('strong'), specialist);
     delete card.dataset.handoff;
@@ -247,11 +263,13 @@
       stopPlayback();
       reply.replaceChildren();
       if (mode === 'cancel') {
-        reply.textContent = 'Cancelled. Nothing was sent.';
+        decision('cancelled');
+        reply.textContent = (plan ? '@' + specialist + ' · ' : '') + 'Cancelled. Nothing was sent.';
         return;
       }
       busy = submit.disabled = true;
       thread.setAttribute('aria-busy','true');
+      decision('running');
       showWork([card.dataset.provider || 'Local agent'], 'agent', specialist);
       const run = new AbortController();
       const progress = document.createElement('span');
@@ -263,6 +281,7 @@
       reply.append(progress, ' ', cancel);
       window.sirWorkspace?.reveal(reply);
       let preview;
+      let outcome = 'failed';
       if (mode === 'edit' && card.hasAttribute('data-image')) {
         try {
           preview = window.sirImagePreview?.(reply, card.dataset.provider, card.querySelector('blockquote').textContent);
@@ -286,7 +305,14 @@
           result.append(preview.box);
           void preview.revealImage(data.image);
         }
+        if (plan) {
+          const task = document.createElement('p');
+          task.className = 'note';
+          task.textContent = card.querySelector('blockquote').textContent;
+          result.append(task);
+        }
         if (data.text) {
+          outcome = 'reported';
           const report = document.createElement('pre');
           report.textContent = data.text;
           result.append(report);
@@ -319,7 +345,8 @@
         showWork();
         busy = submit.disabled = false;
         thread.setAttribute('aria-busy','false');
-        addSpeaker(reply, spoken);
+        decision(run.signal.aborted ? 'stopped' : outcome);
+        if (!plan) addSpeaker(reply, spoken);
         window.sirWorkspace?.reveal(reply);
       }
     });
@@ -380,7 +407,10 @@
       reply.replaceChildren(...answer.childNodes);
       const specialist = reply.querySelector('strong[data-specialist]');
       addFace(specialist, specialist?.dataset.specialist);
-      bindHandoff(reply, spoken && !handsFree);
+      const assignments = reply.querySelector('.team-plan')?.querySelectorAll('.assignment');
+      if (assignments?.length) {
+        for (const assignment of assignments) bindHandoff(assignment, spoken && !handsFree);
+      } else bindHandoff(reply, spoken && !handsFree);
       await window.sirWorkspace?.connected?.(reply, params.get('message'));
       const review = reply.querySelector('[data-review]');
       if (review && window.sirTeam) await window.sirTeam.assign(review, showWork);
