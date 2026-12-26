@@ -53,7 +53,7 @@
         for (const line of lines) {
           const event = JSON.parse(line);
           if (typeof event.html === 'string') return event.html;
-          if (['GitHub', 'Mail', 'Calendar'].includes(event.integration)) showWork([event.integration], 'connection');
+          if (['GitHub', 'GitHub Actions', 'GitHub releases', 'Mail', 'Calendar', 'Reminders'].includes(event.integration)) showWork([event.integration], 'connection');
         }
       }
     } finally {

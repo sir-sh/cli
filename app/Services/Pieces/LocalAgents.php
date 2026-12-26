@@ -93,7 +93,7 @@ class LocalAgents
         return $rank;
     }
 
-    /** Split independent test and documentation briefs only. Never infer execution consent. */
+    /** Split independently scoped coding briefs only. Never infer execution consent. */
     private function teamPlan(string $text, array $pieces): ?string
     {
         if (preg_match('/\b(?:if|unless|then|after|before|once|without|not|never|avoid|except|instead|but|it|them|this|that|those|these|their|its|here|there|both|either|neither|each|everything|anything|nothing|one|another|other|others|former|latter|below|above|same|previous|following|don.t)\b/iu', $text)
@@ -106,11 +106,16 @@ class LocalAgents
         }
         $candidates = [];
         foreach ($parts as $part) {
-            if (! preg_match('/^(?:write|create|add|update|review|improve) (?:the )?(?:unit |integration )?(tests?|readme|documentation|docs?) (?:for|covering|on|about|in|of) [_.\/-]*[\pL\pN][\pL\pN_.\/-]{0,100}[!?]?$/iu', $part, $match)) {
+            if (! preg_match('/^(.+) (?:for|covering|on|about|in|of) [_.\/-]*[\pL\pN][\pL\pN_.\/-]{0,100}[!?]?$/iu', $part, $match)) {
                 return null;
             }
-            $focus = str_starts_with(strtolower($match[1]), 'test') ? 'tests' : 'docs';
-            if (isset($candidates[$focus])) {
+            $focus = match (true) {
+                (bool) preg_match('/^(?:write|create|add|update|review|improve) (?:the )?(?:unit |integration )?tests?$/i', $match[1]) => 'tests',
+                (bool) preg_match('/^(?:write|create|add|update|review|improve) (?:the )?(?:unit |integration )?(?:readme|documentation|docs?)$/i', $match[1]) => 'docs',
+                (bool) preg_match('/^(?:review|explain) (?:the )?(?:code|implementation|api|module|component|endpoint)$/i', $match[1]) => 'general',
+                default => null,
+            };
+            if ($focus === null || isset($candidates[$focus])) {
                 return null;
             }
             // Only one candidate can be taken by the other task.
@@ -129,7 +134,7 @@ class LocalAgents
         }
         if (! $owners) {
             return preg_match('/^ask (?:the|your) team to /i', $text)
-                ? '<p>Two independent agents need two available profiles. Check the <a href="registry">registry</a> or ask one agent directly with @name.</p>'
+                ? '<p>Two independent agents need two available profiles with matching capabilities. Check the <a href="registry">registry</a> or ask one agent directly with @name.</p>'
                 : null;
         }
         $cards = '';
