@@ -56,6 +56,12 @@ async function run({offline = false, failReview = false, prompt = 'Check my proj
     fetch:async (path,{body}) => {
       const [id] = body.getAll('checks[]');
       reads.push(id);
+      if (id === 'earnings') return new Response(JSON.stringify({id,earnings:{week:[0,0,0,0,0,0,12000]}})+'\n');
+      if (id === 'mail' && workspace?.stopOnMail) {
+        workspace.stopOnMail = false;
+        view.button('Stop checks').onclick();
+        throw Error('Stopped');
+      }
       return new Response(JSON.stringify({id,html:id})+'\n');
     },
   };
@@ -119,4 +125,18 @@ test('editing a blocked run reopens its preview without starting a read', async 
   view.button('×').onclick({preventDefault(){}});
   assert.equal(view.button('×'),undefined);
   assert.deepEqual(reads,['project']);
+});
+
+test('stopped plans retain new earnings but defer stale widget follow-ups until resume', async () => {
+  const workspace = {stopOnMail:true,amount:50,refreshChecks() { this.amount = 120; }};
+  const {view,reads,text} = await run({workspace,prompt:'Checklist for earnings then inbox'});
+  assert.match(text,/\$120\.00/);
+  assert.equal(workspace.amount,50);
+  assert.equal(view.button('View widgets'),undefined);
+  assert.equal(view.button('Ask about Weekly earnings').disabled,true);
+  await view.button('Resume checks').onclick();
+  assert.equal(workspace.amount,120);
+  assert.equal(view.button('Ask about Weekly earnings').disabled,false);
+  assert.ok(view.button('View widgets'));
+  assert.deepEqual(reads,['earnings','mail','mail']);
 });

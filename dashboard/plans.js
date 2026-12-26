@@ -262,9 +262,11 @@
           window.sirConnections?.capture(result);
         }
       }
-      complete.set(id,{advice,label});
+      const follow = button('Ask about ' + sources[id][0], () => controls.ask(sources[id][3]));
+      follow.disabled = true;
+      complete.set(id,{advice,label,follow});
       mark(id,advice ? 'alert' : 'done',label);
-      result.append(button('Ask about ' + sources[id][0], () => controls.ask(sources[id][3])));
+      result.append(follow);
       progress();
     }
     async function batch(ids,signal) {
@@ -287,13 +289,20 @@
       actions.replaceChildren();
       const missing = [...rows.keys()].filter(id => !complete.has(id));
       const advice = [...complete.values()].map(item => item.advice).filter(Boolean);
-      const widgets = [...complete.keys()].map(id => sources[id][2]).filter(Boolean);
+      // A stopped run keeps its reports but skips the local widget refresh.
+      // Re-enable cached follow-ups only after the user resumes the checks.
+      const widgets = [];
+      for (const [id,{follow}] of complete) {
+        follow.disabled = cancelled && (id === 'earnings' || id === 'project');
+        if (!follow.disabled && sources[id][2]) widgets.push(sources[id][2]);
+      }
       if (missing.length || cancelled) {
         for (const id of missing) {
           if (rows.get(id).row.dataset.phase !== 'failed') mark(id,'waiting',cancelled ? 'Stopped' : 'Blocked');
         }
         status.textContent = (cancelled ? 'Stopped. ' : 'Some checks need attention. ') + complete.size + ' of ' + rows.size + ' checked.';
-        final.textContent = 'Sir · ' + (advice[0] || 'Review incomplete. Expand the flagged checks for next steps.');
+        final.textContent = cancelled ? 'Sir · Resume to finish the checks and refresh local widgets.' :
+          'Sir · ' + (advice[0] || 'Review incomplete. Expand the flagged checks for next steps.');
         actions.append(button(cancelled ? 'Resume checks' : 'Retry unfinished',run),
           button('Edit checks', () => open(plan,view,controls)));
       } else {
