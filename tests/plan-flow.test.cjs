@@ -109,7 +109,8 @@ test('historical alerts allow follow-ups in basic chat without inert widget cont
   assert.deepEqual(reads,['project','mail']);
   assert.equal(view.button('View widgets'),undefined);
   view.button('Ask about Unread mail').onclick();
-  assert.deepEqual(followups,['Check my inbox']);
+  view.button('Ask about Project review').onclick();
+  assert.deepEqual(followups,['Check my inbox','Brief me']);
 });
 
 test('personalized morning preview still links to the full project report', async () => {

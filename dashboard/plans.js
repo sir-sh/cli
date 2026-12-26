@@ -1,7 +1,7 @@
 // Checklists are declarative programs. Only fixed check IDs cross the wire.
 (() => {
   const sources = {
-    project: ['Project review','review','attention','Review my project'],
+    project: ['Project review','review','attention','Brief me'],
     builds: ['GitHub Actions','github',null,'Check GitHub Actions'],
     releases: ['GitHub releases','github',null,'Check GitHub releases'],
     pulls: ['Pull requests','github','pulls','Check GitHub pull requests'],
@@ -259,7 +259,7 @@
             label = 'Failed runs';
             advice = 'Inspect the failed GitHub Actions logs before releasing.';
           }
-          window.sirConnections?.capture(result);
+          window.sirWorkspace?.refreshAccounts?.(window.sirConnections?.capture(result) || []);
         }
       }
       const follow = button('Ask about ' + sources[id][0], () => controls.ask(sources[id][3]));

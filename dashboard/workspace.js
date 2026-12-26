@@ -853,7 +853,10 @@
     if (keep) card.append(action('Keep on Home', () => { active = 0; addWidgets(ids); }));
     answer.append(card);
   }
-  window.sirWorkspace = {morning, propose, refreshChecks, showChecks:ids => select(active,ids), askFromBriefing, connected, forget:clearTopic, resetTopic() { dismissOffer(); lastTopic = null; }, handle, conversation, reviewDraft: type, playback(active) {
+  function refreshAccounts(ids) {
+    if (!reading && ids.some(id => visible().includes(id))) tiles();
+  }
+  window.sirWorkspace = {morning, propose, refreshChecks, refreshAccounts, showChecks:ids => select(active,ids), askFromBriefing, connected, forget:clearTopic, resetTopic() { dismissOffer(); lastTopic = null; }, handle, conversation, reviewDraft: type, playback(active) {
     speaking = active;
     displayVoice();
   }, word:() => presence?.word(), reveal:(target = thread.lastElementChild) => {

@@ -248,4 +248,12 @@ test('repeated requests leave voice active and suggestions require a current, ex
   ask('Show clock widget');
   assert.match(ask('Pin to Home').text,/another tab/);
   assert.deepEqual(JSON.parse(stored)[0].items,['clock']);
+  // User switches to the inbox tile while the request is in flight.
+  window.sirWorkspace.conversation();
+  window.sirWorkspace.showChecks(['mail']);
+  const before = find('#tiles').children;
+  window.sirWorkspace.refreshAccounts(['issues']);
+  assert.equal(find('#tiles').children,before);
+  window.sirWorkspace.refreshAccounts(['mail']);
+  assert.notEqual(find('#tiles').children,before);
 });
