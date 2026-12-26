@@ -22,6 +22,7 @@ final class DashboardWidgets
             'workflows' => count($this->inspection->listing()['workflows']),
             'routines' => $offline ? null : count($facts['routines']),
             'paused' => $offline ? null : count(array_filter($facts['routines'], fn ($row) => $row['paused'])),
+            'due' => $offline ? null : count(array_filter($facts['routines'], fn ($row) => ! $row['paused'] && $row['state'] !== 'running' && (int) $row['due'] <= time())),
             'issues' => count($facts['attention']),
             'pending' => $requests['pending'] ?? 0,
             'active' => $requests['running'] ?? 0,

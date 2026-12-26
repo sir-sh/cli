@@ -160,6 +160,39 @@ SH);
             ->and(app(Home::class)->render('guard', 'Create '.$workflow.'?'))->toContain('draft?name='.$workflow.'"')
             ->and(app(Home::class)->render('guard', 'Create '.$workflow.'.'))->toContain('draft?name='.$workflow.'"');
     }
+    $brief = 'Write tests for checkout and update the README for checkout';
+    $team = $agent->proposal($brief, $candidates);
+    preg_match_all('/data-handoff="([^"]+)"/', $team, $jobs);
+    expect($team)->toContain('class="team-plan"', 'data-specialist="checker"', 'data-specialist="writer"')
+        ->and(array_unique($jobs[1]))->toHaveCount(2)
+        ->and($agent->proposal('Ask the team to '.$brief, Piece::installed()))->toContain('two available profiles')
+        ->and($agent->proposal($brief, Piece::installed()))->not->toContain('team-plan');
+    foreach (['create docs on images', 'create docs covering logos'] as $docs) {
+        foreach (['Write tests for checkout and '.$docs, $docs.' and create tests on banners'] as $coding) {
+            expect($agent->proposal($coding, $candidates))
+                ->toContain('class="team-plan"', 'data-specialist="checker"', 'data-specialist="writer"')
+                ->not->toContain('data-image')
+                ->not->toContain('PNG preview');
+        }
+    }
+    $general = Piece::installed() + ['integration/backup' => [...$this->codex, 'id' => 'backup', 'provider' => $provider]];
+    expect($agent->proposal($brief, $general))->toContain('class="team-plan"', 'data-specialist="'.$provider.'"', 'data-specialist="backup"');
+    foreach (['Write tests and update docs for checkout', 'Write tests for checkout and update docs based on the new tests',
+        'Write tests for checkout and update docs for the same feature', 'Write tests for checkout and update the README',
+        'Write tests and update the README after deployment', 'Write tests and update docs for them',
+        'Write tests for checkout and update docs for this.', 'Write tests for this and update docs for checkout',
+        'Write tests for checkout and update docs for checkout when the tests pass',
+        'Write tests for checkout and update docs for checkout to match the tests you just wrote',
+        'Write tests for checkout and update docs for checkout, no changes to payment code',
+        'Write tests for checkout and update tests for billing', 'Write tests for a and update docs for b and review docs for c',
+        'Write tests and update tests', 'Write tests and update the README and run it', 'Write tests and fix this API'] as $single) {
+        expect($agent->proposal($single, $candidates))->toContain('<blockquote>'.$single.'</blockquote>')->not->toContain('class="team-plan"');
+    }
+    foreach (['Write tests for checkout', 'update the README for checkout'] as $index => $task) {
+        $preview = json_decode(base64_decode(explode('.', $jobs[1][$index])[0]), true);
+        expect($preview['task'])->toBe($task);
+    }
+    expect(file_exists($this->root.'/input'))->toBeFalse();
     $stages = [];
     $result = $agent->delegate($ticket, 'review', function ($stage) use (&$stages) {
         $stages[] = $stage;

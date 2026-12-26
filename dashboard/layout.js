@@ -63,10 +63,10 @@
     return screens;
   }
 
-  function choose(items, preference, width, height, reading = false) {
-    if (!items.length && !reading) return 'focus';
+  function choose(items, preference, width, height, reading = false, brief = false) {
+    if (!items.length && !reading && !brief) return 'focus';
     if (width < 820 || height < 590) return 'stack';
-    if (reading) return 'split';
+    if (reading || (brief && !items.length)) return 'split';
     if (preference !== 'auto' && presets.includes(preference)) return preference;
     if (items.length >= 4) return 'board';
     if ((items.length > 1 && items.includes('earnings')) || (items.length === 3 && width < 1000)) return 'split';

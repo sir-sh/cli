@@ -28,6 +28,9 @@ final class ImagePreview
         if (preg_match('/\b(?:from|using|with) (?:\w+ )*(?:dockerfile|containerfile|docker|podman)\b/', $text)) {
             return false;
         }
+        if (preg_match('/^(?:the )?(?:unit |integration )?(?:tests?|readme|documentation|docs?) (?:on|covering)\b/', $match[1])) {
+            return false;
+        }
         // Split at the subject or instructions, leaving arbitrary style adjectives intact.
         $object = preg_split('/ (?:of|for|with|in|to|from|like|showing|featuring|that|using|please|as|at|based|about|depicting|saying|reading|titled|named|sized|where|which|called|containing|including|inspired|displaying)\b/', $match[1], 2)[0];
         if (preg_match('/\b(docker|dockerfile|container|oci|ami|vm|disk|machine|podman|sure|workflow|release notes|script|function|component|check|validate|validating)\b/', $object)) {

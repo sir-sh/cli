@@ -71,6 +71,11 @@ final class Home
                 return $this->ask->reply('run '.$name);
             }
         }
+        if (in_array($choice, ['brief me', 'team briefing', 'give me a team briefing', 'what should i focus on', 'brief me on this project'], true)) {
+            [$report, $count] = $this->operations->report('team');
+
+            return $report;
+        }
         $shortcut = rtrim($text, '.?!');
         if (preg_match('/^(create|draft)\s+[\w.-]+$/i', $shortcut)) {
             return $this->ask->reply($shortcut);
@@ -86,6 +91,7 @@ final class Home
             'review my project', 'project review', 'review this project' => 'review',
             'morning briefing','briefing','how are my projects doing','give me a briefing','status','summary' => 'briefing',
             'attention','needs attention','what needs attention','what failed','failures' => 'attention',
+            'request summary' => 'requests',
             'routines','show routines','list routines','schedule' => 'routines',
             'list workflows','show workflows','find a workflow' => 'catalog',
             default => null,

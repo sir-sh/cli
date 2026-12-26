@@ -37,7 +37,8 @@ function fixture(block = false) {
   const timers = [];
   vm.runInNewContext(team, {Worker, window, document, setTimeout: fn => timers.push(fn), clearTimeout() {}});
   view.timeout = () => timers.at(-1)();
-  return {team:window.sirTeam, view, workers, dispatched, hide:window.pagehide};
+  window.sirWorkspace = {askFromBriefing(text) { view.prompt = text; }};
+  return {team:window.sirTeam, view, workers, dispatched, hide:window.pagehide, window};
 }
 
 test('independent dispatch, bounded input and a dependent reviewer', async () => {
@@ -166,4 +167,94 @@ test('built-in specialists have distinct faces and registry aliases are stable',
   assert.equal(new Set(builtins.map(face)).size, builtins.length);
   assert.equal(face('my-writer'), fixture().team.avatar('my-writer').style.backgroundPositionX);
   assert.ok(!builtins.map(face).includes(face('my-writer')));
+});
+
+test('briefing runs local checks in parallel, then reviews scoped counters only', async () => {
+  const {team, view, workers, dispatched} = fixture();
+  view.dataset.review = JSON.stringify({issues:[],schedules:[],queue:{pending:3,active:1}});
+  const job = team.assign(view);
+  assert.deepEqual(dispatched.map(item=>item.owner),['triage','schedule','approvals']);
+  workers[1].finish();
+  workers[0].finish();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(workers.length,3);
+  workers[2].finish();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(dispatched[3].owner,'review');
+  assert.deepEqual(Object.keys(dispatched[3].input.queue),['pending','active']);
+  assert.equal(workers[3].result.target,'runs');
+  workers[3].finish();
+  await job;
+  view.lines.at(-1).onclick();
+  assert.equal(view.prompt,'Request summary');
+  assert.ok(team.recall('Approval details',view));
+  assert.match(view.textContent,/3 awaiting approval and 1 active/);
+  assert.ok(team.recall('Review details',view));
+  assert.match(view.textContent,/Review pending requests/);
+  team.forget();
+  for (const command of ['@approval status','@approvals report','at approval details']) {
+    assert.equal(team.recall(command,view),false);
+  }
+  team.recall('Approval details',view);
+  assert.match(view.textContent,/briefing first/);
+});
+
+test('issue and routine advice open in the current conversation', async () => {
+  for (const paused of [true,false,null]) {
+    const issues = paused === null ? [{tag:'project.lockfiles',count:1}] : [];
+    const {team,view,workers} = fixture();
+    view.dataset.review = JSON.stringify({issues,schedules:[{paused,due:true,running:false}],queue:{pending:0,active:0}});
+    const job = team.assign(view);
+    workers.forEach(worker=>worker.finish());
+    await new Promise(resolve=>setImmediate(resolve));
+    workers[3].finish();
+    await job;
+    view.lines.at(-1).onclick();
+    assert.equal(view.prompt,issues.length ? 'What needs attention?' : 'List routines');
+  }
+});
+
+test('basic chat offers a follow-up phrase without the adaptive workspace', async () => {
+  const {team,view,workers,window} = fixture();
+  delete window.sirWorkspace;
+  view.dataset.review = JSON.stringify({issues:[],schedules:[],queue:{pending:1,active:0}});
+  const job = team.assign(view);
+  workers.forEach(worker=>worker.finish());
+  await new Promise(resolve=>setImmediate(resolve));
+  workers[3].finish();
+  await job;
+  assert.match(view.lines.at(-1).textContent,/Ask Sir “Request summary”/);
+  assert.equal(view.lines.at(-1).onclick,undefined);
+});
+
+test('project prompts respect local time, snooze, quiet mode and priority', () => {
+  const {team} = fixture();
+  const morning = new Date(2026,1,1,8,0);
+  const daily = {mode:'daily',time:'08:00',until:0};
+  const prefs = {mode:'alerts',time:'08:00',until:0};
+  const status=(facts={},options=prefs)=>team.briefingState(facts,options,morning);
+  assert.equal(status(),null);
+  assert.equal(status(null),null);
+  assert.equal(status({},daily).daily,true);
+  assert.equal(status({},{...daily,time:'08:01'}),null);
+  assert.equal(status({issues:3},{...daily,mode:'off'}),null);
+  assert.equal(status({pending:1},{...prefs,until:morning.getTime()+1}),null);
+  assert.match(status({pending:1},{...prefs,until:+morning}).title,/approval/);
+  assert.match(status({issues:2,pending:1}).title,/attention/);
+  assert.match(status({routines:null,issues:1}).title,/offline/);
+  assert.match(status({paused:1,due:2}).title,/paused/);
+  assert.match(status({due:2}).title,/due/);
+});
+
+test('an unavailable approvals worker cannot produce an all-clear report', async () => {
+  const {team,view,workers} = fixture();
+  view.dataset.review = JSON.stringify({issues:[],schedules:[],queue:{pending:1,active:0}});
+  const job = team.assign(view);
+  workers[2].onerror();
+  await job;
+  assert.ok(workers.every(worker=>worker.stopped));
+  assert.equal(workers.length,3);
+  assert.match(view.textContent,/incomplete/);
+  team.recall('approval report',view);
+  assert.match(view.textContent,/unavailable/);
 });

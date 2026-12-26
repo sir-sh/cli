@@ -596,3 +596,65 @@ summary > .agent-avatar + .agent-avatar { margin-left:-12px; }
   [data-layout=stack][data-reading=false] #assistant #entry { width:100% }
   [data-layout=stack][data-reading=false] #tiles .tile { padding:16px }
 }
+
+/* Home briefing and local assignments */
+#home-brief {
+  width:100%; max-width:790px; margin:auto; padding:clamp(22px,3vw,46px);
+  border:1px solid #335483; border-radius:25px; color:#f0f7ff;
+  background:radial-gradient(ellipse at 2% 0%, #153969a8, transparent 70%),
+    linear-gradient(140deg,#081933,#050e23); box-shadow:inset 0 1px 5px #93cdff14;
+}
+#surface:has(#home-brief:not([hidden])) {display:flex;flex-direction:column;gap:16px}
+#surface:has(#home-brief:not([hidden])) #tiles {min-height:auto;height:auto;flex:1}
+#home-brief .brief-team {display:flex;align-items:center;color:#aed6ff;font-size:15px;letter-spacing:.015em}
+.brief-team .agent-avatar {width:44px;margin-right:-8px}
+.brief-team .agent-avatar:last-child {margin-right:16px}
+#home-brief h2 {font:550 clamp(26px,3.3vw,52px)/1.12 system-ui;letter-spacing:-.04em;margin:28px 0}
+.brief-stats {display:grid;grid-template-columns:repeat(4,1fr);gap:8px;
+  padding:22px 0;border-block:1px solid #a3cdff28;color:#a6bad7;font-size:14px}
+.brief-stats b {display:block;font:550 clamp(22px,2.1vw,36px)/1.4 system-ui;color:#d9ecff}
+.brief-stats span:first-child b {color:#80dcff}
+.brief-actions {display:flex;gap:9px;flex-wrap:wrap;margin-top:24px}
+.brief-actions button {font-size:14px;min-height:44px;padding:8px 14px}
+.brief-actions button:first-child {background:linear-gradient(180deg,#236be4,#124cb2);border-color:#76aeff;box-shadow:0 6px 20px #0055ff30}
+.brief-actions button:first-child:hover {filter:brightness(1.2)}
+.brief-actions button:last-child {border-color:transparent;background:none;color:#b9d4f7}
+#home-brief.compact-brief {padding:18px 22px;flex:none}
+[data-layout=shelf] #surface:has(#home-brief:not([hidden])) {bottom:1.5%;gap:10px}
+[data-layout=shelf] #surface:has(#home-brief:not([hidden])) .tile {padding-block:14px}
+[data-layout=shelf] #home-brief.compact-brief {max-width:none;display:flex;align-items:center;gap:12px;padding:6px 12px}
+[data-layout=shelf] #home-brief .brief-team {display:none}
+[data-layout=shelf] #home-brief.compact-brief h2 {font-size:17px}
+[data-layout=shelf] #home-brief .brief-actions {margin:0 0 0 auto;flex:none}
+#home-brief.compact-brief h2 {font-size:22px;margin:9px 0}
+.compact-brief .brief-actions {margin-top:12px}
+.compact-brief .brief-stats {display:none}
+#reader .brief-advice {font-size:21px;color:#c4e3ff;line-height:1.35;letter-spacing:-.015em}
+.brief-reports {margin:20px 0 12px}
+#reader .brief-reports details,.team-plan .assignment {
+  border-radius:15px;border:1px solid #294567;background:linear-gradient(120deg,#0f2648cc,#061329);padding:12px 16px;margin:8px 0;
+}
+#reader .brief-reports summary {cursor:pointer;color:#dbeaff;list-style:none;display:flex;align-items:center;gap:5px}
+.brief-reports summary::after {content:"+";margin-left:auto;color:#8ebeff;font-size:22px}
+.brief-reports details[open] summary::after {content:"−"}
+.brief-reports details p {color:#c3d6f4;padding:2px 6px 4px 44px}
+.team-plan [data-plan-status] {color:#91d6ff;font-size:15px}
+.team-plan .assignment[data-state=running] {border-color:#538cff}
+.team-plan .assignment[data-state=cancelled] {color:#b6c8e3}
+#thread .team-plan .handoff {border-left:0;padding:0}
+#thread .team-plan .handoff blockquote {font-size:19px;color:#fff}
+@media (max-width:560px) {
+  #home-brief {padding:17px;border-radius:20px}
+  #home-brief h2 {margin:16px 0}
+  .brief-stats {padding:12px 0;font-size:12px;gap:3px}
+  .brief-actions {display:grid;grid-template-columns:1fr 1fr;margin-top:14px}
+  .brief-actions button {padding:6px}
+  #reader .brief-reports details,.team-plan .assignment {padding:10px}
+  .brief-reports details p {padding:0}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .brief-reports details,.team-plan .assignment {animation:sir-suggest .26s ease-out backwards}
+  .brief-reports details:nth-child(2),.team-plan .assignment:nth-child(4) {animation-delay:.06s}
+  .brief-reports details:nth-child(3) {animation-delay:.12s}
+  .brief-reports details:nth-child(4) {animation-delay:.18s}
+}

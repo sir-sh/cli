@@ -220,6 +220,26 @@ it('projects only typed check categories and state flags into the worker plan', 
     $this->queue->add('morning', 5);
     unlink('yarn.lock');
     $this->queue->tick(time());
+    $home = app(Home::class);
+    $team = $home->render('csrf', 'Brief me');
+    preg_match('/data-review="([^"]+)"/', $team, $plan);
+    $teamInput = json_decode(html_entity_decode($plan[1]), true, flags: JSON_THROW_ON_ERROR);
+    expect($teamInput['queue'])->toBe(['pending' => 0, 'active' => 0]);
+    expect($home->render('csrf', 'Request summary'))
+        ->toContain('0 pending approvals and 0 active requests', 'href="runs"')
+        ->not->toContain('<h2>Routines</h2>')
+        ->not->toContain('<h2>Needs attention</h2>')
+        ->not->toContain('data-review=')
+        ->not->toContain('private-label')
+        ->not->toContain('private-data');
+    expect($home->render('csrf', 'List routines'))
+        ->toContain('<h2>Routines</h2>', '<b>morning</b>', 'every 5 min')
+        ->not->toContain('<h2>Needs attention</h2>')
+        ->not->toContain('<b>Operations</b>');
+    expect($home->render('csrf', 'What needs attention?'))
+        ->toContain('<h2>Needs attention</h2>', 'project.lockfiles × 1', '<strong>morning</strong>')
+        ->not->toContain('<h2>Routines</h2>')
+        ->not->toContain('<b>Operations</b>');
     $page = app(Home::class)->render('csrf', 'Review my project');
     expect($page)->toContain('data-review=', 'team.js')->not->toContain('private-label', 'private-data');
     preg_match('/data-review="([^"]+)"/', $page, $match);

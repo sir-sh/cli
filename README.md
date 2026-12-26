@@ -241,6 +241,36 @@ focus presets (general, docs, tests) and built-in widgets. A package cannot add
 a shell command, executable, permission, custom script or arbitrary endpoint.
 
 
+#### Proactive briefings
+
+Home shows a quiet card when there are recorded issues, pending approvals,
+paused or due routines, or unavailable schedule storage. Open **Edit layout →
+Briefings** to add a daily check-in at a local time or turn prompts off.
+**In 1 hour** snoozes the card, and **Hide today** silences it until local
+midnight. These settings are per project and browser origin. Sir checks on
+load, while the dashboard is visible (about once a minute), and on return.
+There are no background notifications or unsolicited voice playback.
+
+Ask **Brief me** by voice or text at any time. Three local workers check
+issue categories, schedules and the latest 50 request counts in parallel.
+Review recommends a next step from those reports. Expand any result or ask
+“Approval details”, “Triage details”, “Schedule details” or “Review details”.
+No external account lookup, model call, approval or workflow start is needed.
+Issue counts can include historical failures and do not imply an active outage.
+
+#### Paired coding tasks
+
+Try **Write tests for checkout and update the README for checkout**.
+Give each task a single project name or path as its scope. Sir pairs a
+test request with a documentation request, preferring distinct runnable
+specialists. More complex prompts stay together.
+Each preview shows the provider, exact task and project revision. Review,
+allow edits or cancel each separately. Approved jobs run one at a time
+in separate worktrees. Neither sees the other’s edits. Review each result
+before integrating changes. Use an explicit @name for a single agent or
+when one task depends on another. Ordinary single-agent routing remains
+available when a pair cannot be formed. Provider usage can incur charges.
+
 #### Chat and dictation
 
 Home opens a local conversation. Try `Morning briefing`, `@operations attention`,
