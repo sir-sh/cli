@@ -141,12 +141,13 @@
     removeScript(code) { scripts.delete(code); save(); },
     learn(code, keep = false) {
       if (!window.sirPlans?.valid(code)) return false;
-      const count = keep || scripts.has(code) ? 2 : 1;
+      const prior = scripts.get(code);
+      const count = keep || prior ? 2 : 1;
       scripts.delete(code);
       scripts.set(code,count);
       if (scripts.size > 12) scripts.delete(scripts.keys().next().value);
       save();
-      return count === 2;
+      return count === 2 && prior !== 2;
     },
     record(turn) {
       history.push(turn);

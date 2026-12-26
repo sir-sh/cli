@@ -307,11 +307,12 @@
         actions.append(button(cancelled ? 'Resume checks' : 'Retry unfinished',run),
           button('Edit checks', () => open(plan,view,controls)));
       } else {
-        status.textContent = 'All ' + rows.size + ' checks returned.';
+        status.textContent = rows.size === 1 ? 'Check complete.' : 'All ' + rows.size + ' checks returned.';
         final.textContent = 'Sir · ' + (advice.join(' ') || 'No failures flagged in these checks.');
-        const repeated = window.sirSession?.learn(code);
-        if (repeated) {
+        if (window.sirSession?.learn(code)) {
           note.textContent = 'I made a local workflow for these checks. Find it in My checklists. Each run needs your approval.';
+        } else if (window.sirSession?.scripts().includes(code)) {
+          note.textContent = 'Saved in My checklists. Each run needs your approval.';
         } else {
           actions.append(button('Save checklist', event => {
             window.sirSession?.learn(code,true);

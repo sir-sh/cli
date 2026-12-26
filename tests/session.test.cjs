@@ -88,6 +88,8 @@ test('only opt-in, validated, repeated checklists survive reload, forget and cle
   assert.equal(a.session.learn('project>mail'),false);
   const b = page(store);
   assert.equal(b.session.learn('project>mail'),true);
+  assert.equal(b.session.learn('project>mail'),false);
+  assert.equal(page(store).session.learn('project>mail'),false);
   assert.equal(b.session.learn('send personal message',true),false);
   assert.equal(b.session.scripts().join(),'project>mail');
   assert.equal(page(store,'other').session.scripts().length,0);
