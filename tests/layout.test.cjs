@@ -157,7 +157,7 @@ test('repeated requests leave voice active and suggestions require a current, ex
   });
   const earnings = {week:[0,0,0,0,0,56100,84200],previous:[0,0,0,0,0,0,0]};
   require('node:vm').runInNewContext(require('node:fs').readFileSync(__dirname+'/../dashboard/workspace.js','utf8'),{
-    document,window,innerWidth:1280,innerHeight:900,matchMedia:()=>({matches:true}),
+    document,window,AbortController,innerWidth:1280,innerHeight:900,matchMedia:()=>({matches:true}),
     MutationObserver:class {observe(){}},setTimeout(){},clearTimeout(){},setInterval(fn){refresh=fn},
     localStorage:{getItem:()=>stored,setItem:(key,value)=>{
       if (!writable) throw new Error('Storage disabled');

@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const source = name => fs.readFileSync(__dirname + '/../dashboard/' + name + '.js','utf8');
 
 // Basic chat, no adaptive workspace. Execute the actual worker handlers in isolated contexts.
-async function run({offline = false, failReview = false} = {}) {
+async function run({offline = false, failReview = false, prompt = 'Check my project then my inbox', workspace} = {}) {
   class Element {
     constructor(tag) {
       this.tag = tag;
@@ -49,6 +49,7 @@ async function run({offline = false, failReview = false} = {}) {
   }
   const reads = [], followups = [];
   const window = new EventTarget();
+  window.sirWorkspace = workspace;
   const context = {
     window,document:{createElement:tag => new Element(tag)},Worker,DOMParser,
     AbortController,URLSearchParams,TextDecoder,setTimeout,clearTimeout,setInterval,clearInterval,
@@ -60,10 +61,12 @@ async function run({offline = false, failReview = false} = {}) {
   };
   for (const script of ['team','plans']) vm.runInNewContext(source(script),context);
   const view = new Element('article');
-  window.sirPlans.handle('Check my project then my inbox',view,{
+  window.sirPlans.handle(prompt,view,{
     begin:()=>true,end(){},ask:prompt => followups.push(prompt),
   });
-  await view.button('Run checks').onclick();
+  const task = view.button('Run checks').onclick();
+  if (workspace) workspace.view = view;
+  await task;
   return {view,reads,followups,text:view.all().map(el => el.textContent).join(' ')};
 }
 
@@ -89,4 +92,22 @@ test('historical alerts allow follow-ups in basic chat without inert widget cont
   assert.equal(view.button('View widgets'),undefined);
   view.button('Ask about Unread mail').onclick();
   assert.deepEqual(followups,['Check my inbox']);
+});
+
+test('personalized morning preview still links to the full project report', async () => {
+  const {view,followups} = await run({prompt:'Morning briefing'});
+  view.button('Full project briefing').onclick();
+  assert.deepEqual(followups,['Give me a briefing']);
+});
+
+test('finishing a complete run removes Stop before refreshing widgets', async () => {
+  let refreshed = false;
+  const workspace = {refreshChecks(signal) {
+    refreshed = true;
+    assert.equal(signal.aborted,false);
+    assert.equal(this.view.button('Stop checks'),undefined);
+  }};
+  const {view} = await run({workspace});
+  assert.equal(refreshed,true);
+  assert.equal(view.button('Resume checks'),undefined);
 });

@@ -40,7 +40,7 @@
       return {title:'Release review',code:'project+builds+pulls+releases'};
     }
     if (/^(?:(?:show|give) me )?(?:my |a )?morning briefing$/.test(line)) {
-      return {title:'Morning briefing',code:['project',...Object.keys(sources).filter(id => id !== 'project' && morning.includes(id))].join('+')};
+      return {title:'Morning briefing',morning:true,code:['project',...Object.keys(sources).filter(id => id !== 'project' && morning.includes(id))].join('+')};
     }
     if (/^(?:show )?(?:my |saved )?checklists$/.test(line)) return {library:true};
     const extra = /^add (.+) to (?:that|the|my) plan$/.exec(line);
@@ -171,7 +171,9 @@
     const stack = make('div');
     const note = make('p','Read only · No model calls. ' + (launch ? 'I can prepare an unsent announcement after the checks.' : 'Expand each result for details.'));
     note.className = 'note';
-    body.append(note,actions,stack);
+    body.append(note,actions);
+    if (plan.morning) body.append(button('Full project briefing', () => controls.ask('Give me a briefing')));
+    body.append(stack);
     view.replaceChildren(make('h2',title),status,body);
     code.split('>').forEach((group,i) => {
       const caption = make('div',i ? 'Step ' + (i+1) + ' · After step ' + i : group.includes('+') ? 'Step 1 · In parallel' : 'Step 1');
@@ -335,12 +337,16 @@
       try {
         await execute(code,complete, ids => batch(ids,signal),signal);
         // Supersede an older periodic snapshot before enabling follow-ups.
-        if (complete.has('project') || complete.has('earnings')) await window.sirWorkspace?.refreshChecks();
+        if (!signal.aborted && window.sirWorkspace && (complete.has('project') || complete.has('earnings'))) {
+          if (complete.size === rows.size) actions.replaceChildren();
+          final.textContent = 'Updating local widgets…';
+          await window.sirWorkspace.refreshChecks(signal);
+        }
       } finally {
         clearInterval(timer);
         active = null;
         controls.end();
-        finish(signal.aborted);
+        finish(signal.aborted && complete.size < rows.size);
       }
     }
     status.textContent = 'Review the sources before I start.';

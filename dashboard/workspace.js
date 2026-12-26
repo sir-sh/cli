@@ -853,7 +853,7 @@
     if (keep) card.append(action('Keep on Home', () => { active = 0; addWidgets(ids); }));
     answer.append(card);
   }
-  window.sirWorkspace = {morning, propose, refreshChecks:() => refresh(true), showChecks:ids => select(active,ids), askFromBriefing, connected, forget:clearTopic, resetTopic() { dismissOffer(); lastTopic = null; }, handle, conversation, reviewDraft: type, playback(active) {
+  window.sirWorkspace = {morning, propose, refreshChecks, showChecks:ids => select(active,ids), askFromBriefing, connected, forget:clearTopic, resetTopic() { dismissOffer(); lastTopic = null; }, handle, conversation, reviewDraft: type, playback(active) {
     speaking = active;
     displayVoice();
   }, word:() => presence?.word(), reveal:(target = thread.lastElementChild) => {
@@ -869,11 +869,24 @@
   show();
 
   let loading;
-  async function refresh(force = false) {
+  async function refreshChecks(signal) {
+    if (signal?.aborted) return;
+    const controller = new AbortController();
+    const stop = () => controller.abort();
+    signal?.addEventListener('abort',stop,{once:true});
+    const timer = setTimeout(stop,4000);
+    try {
+      await refresh(true,controller.signal);
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort',stop);
+    }
+  }
+  async function refresh(force = false, signal) {
     if (force !== true && (loading || document.hidden)) return;
     const token = loading = {};
     try {
-      const result = await fetch('widgets', {redirect:'error'});
+      const result = await fetch('widgets', {redirect:'error',signal});
       if (!result.ok) throw Error();
       const next = await result.json();
       if (token !== loading) return;

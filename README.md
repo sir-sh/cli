@@ -276,7 +276,8 @@ Try these by voice or text on the local dashboard.
 - **Morning briefing** starts with a preview of the project and any sources
   you chose under **Edit layout → Briefings**. The daily Home prompt uses
   those choices. Home never fetches connected accounts on a timer.
-  **Brief me** remains a quick project-only report.
+  **Brief me** remains a quick project-only report. **Full project briefing**
+  opens the workflow count, runs link and routine details without account lookups.
 
 Select **Run checks** to allow the listed reads. **Stop checks** cancels
 outstanding work and prevents later stages. An account request already sent

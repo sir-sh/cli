@@ -461,3 +461,15 @@ it('separates reusable check IDs from widget support without broadening the cale
             ->toContain('data-connection=""', 'data-check="'.$check.'"');
     }
 });
+
+it('isolates ordinary non-batched helpers and rejects failed or oversized output', function () {
+    if (PHP_OS_FAMILY === 'Windows') {
+        $this->markTestSkipped('POSIX helper working directory');
+    }
+    putenv('SIR_GITHUB_REPO=example/test');
+    $assistant = new LocalAssistant;
+    $probe = 'if (getenv("SIR_GITHUB_REPO") !== false || getcwd() !== "/") exit(1); echo trim(stream_get_contents(STDIN));';
+    expect($assistant->run([PHP_BINARY, '-n', '-r', $probe], ' hello '))->toBe('hello')
+        ->and($assistant->run([PHP_BINARY, '-n', '-r', 'echo "partial"; exit(1);']))->toBeNull()
+        ->and($assistant->run([PHP_BINARY, '-n', '-r', 'echo str_repeat("x", 32769);']))->toBeNull();
+});
