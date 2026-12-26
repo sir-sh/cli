@@ -97,3 +97,65 @@ test('sustained speech interrupts playback, preserves the first syllable and rel
   assert.equal(m.port.onmessage,null);
   assert.deepEqual(m.events.slice(-2), ['released','end']);
 });
+
+test('spoken actions prefill editable fields without guessing ambiguous times', () => {
+  const window = {};
+  vm.runInNewContext(fs.readFileSync(__dirname + '/../dashboard/actions.js','utf8'),{window});
+  const {defaults} = window.sirActions;
+  const now = new Date(2026,11,31,19);
+  const event = defaults('event','called Design review tomorrow at 3 pm for 45 minutes.',now);
+  assert.equal(event.title,'Design review');
+  assert.equal(event.when,'2027-01-01T15:00');
+  assert.equal(event.minutes,'45');
+  assert.equal(defaults('event','today at 12 am',now).when,'2026-12-31T00:00');
+  assert.equal(defaults('event','today at 12 pm',now).when,'2026-12-31T12:00');
+  assert.equal(defaults('event','2035-02-01 at 14:30').when,'2035-02-01T14:30');
+  assert.equal(defaults('event','tomorrow at 3',now).when,undefined);
+  assert.equal(defaults('event','tomorrow at 13 pm',now).when,undefined);
+  const draft = defaults('mail','to alex@example.com about Launch saying The build is ready.');
+  assert.equal(draft.to,'alex@example.com');
+  assert.equal(draft.title,'Launch');
+  assert.equal(draft.body,'The build is ready.');
+  assert.equal(defaults('issue','titled Checkout <button>').title,'Checkout <button>');
+});
+
+test('editing an expired preview retains the form and pending approval locks the conversation', async () => {
+  const window = {}, locks = [], stages = [];
+  let complete;
+  const document = { createElement(tag) {
+    return {tag, children:[], append(...nodes){this.children.push(...nodes)}, setAttribute(){},
+      replaceChildren(...nodes){this.children=nodes}, querySelectorAll(){return []},
+      requestSubmit(){this.onsubmit({preventDefault(){}})}, scrollIntoView(){}};
+  }};
+  const card = Object.assign(document.createElement('section'), {
+    dataset:{action:'issue',seed:'Example'},isConnected:true,querySelector:()=>document.createElement('h3')
+  });
+  const fetch = async (_, {body}) => {
+    const stage = body.get('stage');
+    stages.push(stage);
+    if (stage === 'approve') await new Promise(resolve=>complete=resolve);
+    const json = async()=>stage === 'review' ? {ticket:'token',details:{Title:'Changed'}} :
+      stage === 'cancel' ? {error:'Expired'} : {message:'Created'};
+    return {ok:true,json};
+  };
+  vm.runInNewContext(fs.readFileSync(__dirname + '/../dashboard/actions.js','utf8'),
+    {window,document,fetch,URLSearchParams,FormData:class {},setTimeout:fn=>fn()});
+  window.sirActions.bind(card,'guard',()=>true,active=>locks.push(active));
+  const buttons = name=>card.children.at(-1).children.find(b=>b.textContent===name);
+  const title = card.children[2].children[0].children[0];
+  title.value = 'Changed';
+  buttons('Review').onclick();
+  await settle();
+  await buttons('Edit').onclick();
+  assert.equal(card.children[2].children[0].children[0].value,'Changed');
+  buttons('Review').onclick();
+  await settle();
+  const first = buttons('Create issue').onclick();
+  await buttons('Create issue').onclick();
+  assert.equal(locks.at(-1),true);
+  assert.deepEqual(stages,['review','cancel','review','approve']);
+  complete();
+  await first;
+  assert.equal(locks.at(-1),false);
+  assert.equal(card.children.at(-1).textContent,'Created');
+});

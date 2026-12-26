@@ -41,23 +41,29 @@ final class Home
             .'<button data-prompt="Check GitHub Actions and releases">Builds and releases</button>'
             .'<button data-prompt="Check my calendar today">Calendar</button>'
             .'<button data-prompt="Check my inbox">Unread mail</button>'
-            .'<button data-prompt="Check my reminders">Reminders</button>'.$buttons.'</div>'
+            .'<button data-prompt="Check my reminders">Reminders</button>'
+            .'<button data-prompt="Draft an email" data-compose>Draft email</button>'
+            .'<button data-prompt="Schedule a meeting" data-compose>Add event</button>'
+            .'<button data-prompt="Create a GitHub issue" data-compose>New issue</button>'.$buttons.'</div>'
             .'<p class="note">Agent handoffs require confirmation and can use cloud models. Never enter secrets.</p></section>'
             .'<details><summary>Local specialists</summary><p>These are deterministic handlers. Ask one directly with its @name.</p>'
             .'<ul><li data-specialist="catalog"><code>@catalog find release</code> · installed workflows and registry review</li>'
             .'<li data-specialist="operations"><code>@operations attention</code> · recent requests and recurring checks</li>'
             .'<li>Read-only connections · @github issues, @calendar tomorrow, @mail</li></ul></details>'
-            .'<script defer src="team.js"></script><script defer src="layout.js"></script><script defer src="widgets.js"></script><script defer src="presence.js"></script><script defer src="workspace.js"></script><script defer src="attachments.js"></script><script defer src="image-preview.js"></script><script defer src="session.js"></script><script defer src="home.js"></script>';
+            .'<script defer src="team.js"></script><script defer src="layout.js"></script><script defer src="widgets.js"></script><script defer src="presence.js"></script><script defer src="workspace.js"></script><script defer src="attachments.js"></script><script defer src="image-preview.js"></script><script defer src="session.js"></script><script defer src="actions.js"></script><script defer src="home.js"></script>';
     }
 
     private function route(mixed $message, ?int &$count, mixed $history, array $pieces): string
     {
         if (! is_string($message) || strlen($message) > 1000) {
-            return '<p>Enter a message of up to 1000 bytes.</p>';
+            return '<p data-no-history>Enter a message of up to 1000 bytes.</p>';
         }
 
         $text = trim(preg_replace('/^(?:sir[, ]+)?(?:please +)?/i', '', trim($message)));
         $choice = preg_replace('/,\s*please$/', '', strtolower(rtrim($text, '.?!')));
+        if (($editor = ActionApproval::editor($text)) !== null) {
+            return $editor;
+        }
         if (str_starts_with($choice, '@catalog ')) {
             $query = trim(substr($text, 9));
 

@@ -25,11 +25,14 @@ class StartCommand extends Command
         $address = '127.0.0.1:'.$port;
         $key = bin2hex(random_bytes(32));
         $router = base_path('dashboard/router.php');
+        // One private, short-lived receipt store per server. Read-only use can run without it.
+        $ledger = @tmpfile();
         $server = new Process(
             [PHP_BINARY, '-d', 'display_errors=0', '-d', 'post_max_size=1088K', '-d', 'upload_max_filesize=1M', '-S', $address, '-t', dirname($router), $router],
             $project,
             [
                 'SIR_DASHBOARD_ADDRESS' => $address,
+                'SIR_ACTION_LEDGER' => $ledger ? stream_get_meta_data($ledger)['uri'] : false,
                 'SIR_DASHBOARD_KEY' => $key,
                 'SIR_DASHBOARD_PROJECT' => $project,
                 'SIR_DASHBOARD_PROJECT_ID' => $identity['dev'].':'.$identity['ino'],
@@ -53,6 +56,9 @@ class StartCommand extends Command
             return $server->wait(fn () => null) === 0 ? self::SUCCESS : self::FAILURE;
         } finally {
             $server->stop();
+            if ($ledger) {
+                fclose($ledger);
+            }
         }
     }
 }

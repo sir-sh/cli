@@ -356,7 +356,37 @@ Sir shows up to five results per lookup except for Actions. Mail includes unread
 and subjects only. Calendar checks entries starting today or tomorrow as
 reported by Calendar scripting, which can omit recurring occurrences.
 Open details to read titles on screen. Only counts and labels go into
-follow-up context and spoken replies. No write actions are available.
+follow-up context and spoken replies. These lookups never change an account.
+
+#### Actions with approval
+
+The shortcuts **Draft email**, **Add event** and **New issue** open editable
+forms. Voice or text can start the same flow.
+
+- “Draft an email to alex@example.com about Launch saying The build is ready”
+- “Schedule a meeting called Launch review tomorrow at 3 pm for 30 minutes”
+- “Create a GitHub issue titled Checkout still shows a stale total”
+
+Check the fields and choose **Review**. Sir shows the destination, exact
+content and, for events, the browser time zone and UTC offsets. Use **Edit**
+to start a fresh review or **Cancel** to discard it. Only the final action
+button can authorize a write. Spoken confirmation and generated text cannot.
+These turns stay out of chat memory and automatic speech. The original request
+and review are visible in this tab.
+
+Enable only the actions you want in the environment that starts the dashboard.
+Read-only flags do not enable writes. Approval requires JavaScript and PDO SQLite.
+
+| Action | Settings before starting Sir | What approval does |
+|---|---|---|
+| Email | `SIR_APPLE_MAIL_DRAFTS=1` | Opens an unsent Apple Mail draft for one recipient. Review or discard it in Mail. |
+| Event | `SIR_APPLE_CALENDAR_WRITE=1` and `SIR_APPLE_CALENDAR_NAME` | Adds a single event to the uniquely named writable calendar, without invitations. Shared calendar members may see it. |
+| Issue | `SIR_GITHUB_CREATE_ISSUES=1`, `SIR_GITHUB_REPO` and `SIR_GITHUB_BIN` | Creates an issue using the signed-in GitHub CLI. Repository visibility and notification settings apply. |
+
+Apple actions require macOS Automation permission. Reviews expire after five
+minutes or a server restart. A temporary SQLite file holds only fingerprints
+and expiry times. An approval is consumed before contacting the provider.
+If the result is uncertain, check the destination before trying again.
 
 #### Other dictation modes
 

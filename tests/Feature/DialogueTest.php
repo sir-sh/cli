@@ -46,6 +46,8 @@ it('only delegates allowlisted local routes from the model and preserves direct 
         ->and($home->render('guard', 'Could you run the missing-workflow workflow?'))->toContain('exact name')
         ->and($home->render('guard', 'run unknown'))->toContain('exact name')
         ->and($home->render('guard', 'Get the team to check my project'))->toContain('data-review=')
+        ->and($home->render('guard', 'Draft an email to alex@example.com'))->toContain('data-action="mail"')
+        ->and($home->render('guard', 'Draft an email to alex@example.com saying '.str_repeat('界', 400)))->toContain('data-no-history')
         ->and($home->render('guard', ['bad']))->toContain('1000 bytes');
 });
 
