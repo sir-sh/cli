@@ -38,7 +38,7 @@ function fixture(block = false) {
   vm.runInNewContext(team, {Worker, window, document, setTimeout: fn => timers.push(fn), clearTimeout() {}});
   view.timeout = () => timers.at(-1)();
   window.sirWorkspace = {askFromBriefing(text) { view.prompt = text; }};
-  return {team:window.sirTeam, view, workers, dispatched, hide:window.pagehide};
+  return {team:window.sirTeam, view, workers, dispatched, hide:window.pagehide, window};
 }
 
 test('independent dispatch, bounded input and a dependent reviewer', async () => {
@@ -212,6 +212,19 @@ test('issue and routine advice open in the current conversation', async () => {
     view.lines.at(-1).onclick();
     assert.equal(view.prompt,issues.length ? 'What needs attention?' : 'List routines');
   }
+});
+
+test('basic chat offers a follow-up phrase without the adaptive workspace', async () => {
+  const {team,view,workers,window} = fixture();
+  delete window.sirWorkspace;
+  view.dataset.review = JSON.stringify({issues:[],schedules:[],queue:{pending:1,active:0}});
+  const job = team.assign(view);
+  workers.forEach(worker=>worker.finish());
+  await new Promise(resolve=>setImmediate(resolve));
+  workers[3].finish();
+  await job;
+  assert.match(view.lines.at(-1).textContent,/Ask Sir “Request summary”/);
+  assert.equal(view.lines.at(-1).onclick,undefined);
 });
 
 test('project prompts respect local time, snooze, quiet mode and priority', () => {

@@ -102,10 +102,17 @@
     view.replaceChildren(headline, advice, list, note);
     if (review.target) {
       const prompts = {attention:'What needs attention?', runs:'Request summary', routines:'List routines'};
+      const prompt = prompts[review.target];
+      if (!window.sirWorkspace?.askFromBriefing) {
+        const hint = document.createElement('p');
+        hint.textContent = 'Ask Sir “' + prompt + '” to follow up.';
+        view.append(hint);
+        return;
+      }
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent = prompts[review.target];
-      button.onclick = () => window.sirWorkspace.askFromBriefing(prompts[review.target]);
+      button.textContent = prompt;
+      button.onclick = () => window.sirWorkspace.askFromBriefing(prompt);
       view.append(button);
     }
   }
