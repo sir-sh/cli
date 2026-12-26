@@ -350,3 +350,11 @@ test('a reduced-motion image handoff keeps the preview private and clears a miss
   assert.equal(elements.find(n => n.tag === 'div').removed, true);
   assert.match(elements.find(n => n.tag === 'figcaption').textContent, /no supported PNG/);
 });
+
+test('clear chat stops ordinary playback even outside hands-free mode', () => {
+  const p = player();
+  p.click();
+  p.lines[0].onstart();
+  p.window.dispatchEvent(new Event('sir-clear-chat'));
+  assert.deepEqual(p.events,[true,false]);
+});

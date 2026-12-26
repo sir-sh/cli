@@ -3,8 +3,36 @@
   const names = {
     earnings: 'Stripe earnings', today: 'Today’s earnings', comparison: 'Previous week',
     workflows: 'Workflows', routines: 'Routines', attention: 'Needs attention',
+    pulls: 'Pull requests', issues:'GitHub issues', mail:'Unread mail', calendar:'Calendar today',
     requests: 'Run requests', clock: 'Local time',
   };
+  // A widget is a bounded operation over the local 14-day export, never source code.
+  const metrics = {mean:'Daily average', peak:'Best day', total:'Total earnings', change:'Change'};
+  function metric(id) {
+    const match = /^(mean|peak|total|change)-([1-7])$/.exec(id);
+    return match && {op:match[1], days:Number(match[2])};
+  }
+  function title(id) {
+    const m = metric(id);
+    return m ? metrics[m.op] + ' · ' + m.days + (m.days === 1 ? ' day' : ' days') : names[id];
+  }
+  function measure(id, income) {
+    const {op, days} = metric(id);
+    const all = [...income.previous, ...income.week];
+    const series = all.slice(-days);
+    const sum = a => a.reduce((x,y) => x + y, 0);
+    const total = sum(series);
+    const prior = sum(all.slice(-2 * days, -days));
+    return {series, prior, value: {
+      mean:Math.round(total / days), total, peak:Math.max(...series), change:total - prior,
+    }[op]};
+  }
+  function share(screen, id, label) {
+    if (!/^[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(id) ||
+        !/^[A-Za-z](?:[A-Za-z0-9 ]{0,20}[A-Za-z0-9])?$/.test(label) || !screen.items.length) return null;
+    const {items, layout, wide = [], compact = []} = screen;
+    return {schema:2, kind:'widget', id, title:label, version:1, items, layout, wide, compact};
+  }
   const presets = ['auto', 'shelf', 'split', 'board'];
   const defaults = () => [
     {name: 'Home', items: []},
@@ -23,8 +51,12 @@
       if (!Array.isArray(item?.items) || typeof item.name !== 'string') return;
       const name = screens[i]?.name ?? screenName(item.name);
       if (!name || screens.some((s, j) => i !== j && s.name.toLowerCase() === name.toLowerCase())) return;
-      const items = [...new Set(item.items.filter(id => typeof id === 'string' && Object.hasOwn(names, id)))];
+      const items = [...new Set(item.items.filter(id => typeof id === 'string' && (Object.hasOwn(names, id) || metric(id))))];
       const screen = {name, items, layout: presets.includes(item.layout) ? item.layout : 'auto'};
+      for (const size of ['wide','compact']) {
+        const ids = items.filter(id => Array.isArray(item[size]) && item[size].includes(id) && !screen.wide?.includes(id));
+        if (ids.length) screen[size] = ids;
+      }
       if (i < 3) screens[i] = screen;
       else screens.push(screen);
     });
@@ -42,22 +74,58 @@
   }
 
   function widgetList(text) {
-    const ids = text.replace(/, and /g, ', ').split(/, | and /).map(label =>
-      Object.keys(names).find(key => key === label || names[key].toLowerCase() === label));
+    const ids = text.toLowerCase().replace(/'/g, '’').replace(/, and /g, ', ').split(/,\s*| and | plus /).map(label => {
+      label = label.trim().replace(/^(?:my |the |a |an )/, '').replace(/ widgets?$/, '');
+      const aliases = new Map([['inbox','mail'],['email','mail'],['github','pulls'],['revenue','earnings'],['weekly earnings','earnings'],['sales','earnings'],
+        ['daily earnings','today'],['time','clock'],['failed runs','attention'],['failures','attention'],
+        ['pending runs','requests'], ['last week','comparison']]);
+      const direct = aliases.get(label) || Object.keys(names).find(key => key === label || names[key].toLowerCase() === label);
+      if (direct) return direct;
+      const clean = label.replace(/\b(?:one|two|three|four|five|six|seven)\b/g,
+        word => 'one two three four five six seven'.split(' ').indexOf(word)+1);
+      const span = clean.match(/\b([1-7])[- ]days?\b/);
+      const intent = clean.replace(/\b(?:(?:(?:over|for|in) )?(?:the )?(?:last |past )?[1-7][- ]days?|in earnings|in revenue|stripe|earnings|weekly|revenue|sales)\b/g,' ')
+        .replace(/\s+/g,' ').trim();
+      const op = new Map([['daily average','mean'],['average','mean'],['average daily','mean'],['best day','peak'],
+        ['peak','peak'],['change','change'],['growth','change'],['total','total']]).get(intent);
+      if (op || (!intent && span && /\b(?:stripe|earnings|revenue|sales)\b/.test(clean))) return (op || 'total') + '-' + (span?.[1] || 7);
+    });
     return ids.every(Boolean) ? [...new Set(ids)] : null;
   }
 
   function command(input, screens) {
     if (new TextEncoder().encode(input).length > 240) return null;
-    const build = /^(?:sir[, ]+)?(?:create|build) (?:a )?(.{1,22}?) dashboard with (.+?)(?: widgets?)?[.!?]*$/i.exec(input.trim());
+    input = input.trim().replace(/^(?:(?:hey )?sir[, ]+)?(?:(?:can|could|would) you )?(?:please )?/i,'');
+    const build = /^(?:create|build|make|design) (?:me )?(?:a |an )?(.{1,22}?) (?:dashboard|screen) (?:with|showing|for) (.+?)(?: widgets?)?[.!?]*$/i.exec(input);
     if (build) {
       const items = widgetList(build[2].toLowerCase());
       if (items) return {create:build[1].trim(), items};
     }
     const text = input.trim().toLowerCase().replace(/^(?:sir[, ]+)?(?:please +)?/, '').replace(/[.!?\s]+$/, '');
+    const pin = /^(?:add|build|create|make|pin) (?:me )?(?:a |an )?(?:widget (?:for|showing) (.+)|(.+) widget)$/.exec(text);
+    if (pin) {
+      const items = widgetList(pin[1] || pin[2]);
+      if (items) return {pin:items};
+    }
+    // A dictated pause before a date qualifies the subject, not a second widget.
+    if (/^(?:show|display|give) (?:me )?(?:my |the )?(?:stripe(?: earnings)?|earnings|sales|revenue),? today$/.test(text)) {
+      return {index:2, finance:true, day:true};
+    }
+    if (/^(?:show|display|give) (?:me )?(?:my |the )?calendar(?: widgets?,? today|,? today widgets?)$/.test(text)) {
+      return {items:['calendar']};
+    }
+    const display = /^(?:show|display|compare|give) (?:me )?(?:my )?(.+)$/.exec(text);
+    if (display) {
+      const items = widgetList(display[1]);
+      const explicit = /\b(?:earnings|stripe|sales|revenue)\b| widgets?$/.test(text);
+      if (items && (explicit || !items.some(id => ['today','comparison','earnings'].includes(id) || metric(id))) &&
+          !items.every(id => ['pulls','issues','mail','calendar'].includes(id)) &&
+          (items.length > 1 || items.some(metric))) return {items};
+    }
+    if (/^(?:how (?:is|are) (?:my|our|the) business doing|(?:show me |give me )?(?:a |my |the )?business (?:overview|briefing))(?: today)?$/.test(text)) return {business:true};
     if (/^(focus( mode)?|hide (all )?widgets|clear (the )?screen)$/.test(text)) return {focus:true};
     if (/^(?:show|check) (?:me )?(?:my )?(?:daily |today['’]s )(?:stripe )?earnings$/.test(text)) return {index:2, finance:true, day:true};
-    if (/^(?:compare (?:this week (?:to|with) last week|(?:my )?(?:stripe )?earnings)|(?:show|check) (?:me )?(?:my )?(?:(?:this week[’']?s? |weekly )?(?:stripe|stripe earnings|earnings)(?: this week)?))$/.test(text)) return {index:2, finance:true};
+    if (/^(?:compare (?:this week (?:to|with) last week|(?:my )?(?:stripe )?earnings)|(?:show|check) (?:me )?(?:my )?(?:(?:this week[’']?s? |weekly )?(?:stripe|stripe earnings|earnings|sales|revenue)(?: this week)?))$/.test(text)) return {index:2, finance:true};
     const match = /^(?:show|display) (?:me )?(?:my )?(.+?) widgets?$/.exec(text);
     if (match) {
       const items = widgetList(match[1].replace(/'/g, '’'));
@@ -75,8 +143,8 @@
   }
 
   // A dashboard navigation shortcut alone is not consent to speak amounts.
-  const asksForAmounts = text => /\b(?:earnings|stripe)\b/i.test(text);
-  const policy = {asksForAmounts, screenName, names, presets, defaults, restore, choose, command};
+  const asksForAmounts = text => /\b(?:earnings|stripe|sales|revenue)\b/i.test(text);
+  const policy = {measure, title, metric, share, asksForAmounts, screenName, names, presets, defaults, restore, choose, command};
   if (typeof module !== 'undefined') module.exports = policy;
   else window.sirLayout = policy;
 })();

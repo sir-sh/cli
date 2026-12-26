@@ -143,5 +143,5 @@
     if (working) working.textContent = 'Review cancelled on navigation. Request another review for current results.';
     if (!event.persisted || working) close();
   });
-  window.sirTeam = {assign, recall, avatar};
+  window.sirTeam = {assign, recall, avatar, forget() { latest = undefined; }};
 })();

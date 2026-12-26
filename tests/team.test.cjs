@@ -154,6 +154,9 @@ test('cached navigation cancels ongoing work and preserves completed snapshots',
   completed.hide({persisted:true});
   completed.team.recall('@triage details',completed.view);
   assert.match(completed.view.textContent,/3 occurrences/);
+  completed.team.forget();
+  completed.team.recall('@triage details',completed.view);
+  assert.match(completed.view.textContent,/review this project first/);
 });
 
 test('built-in specialists have distinct faces and registry aliases are stable', () => {

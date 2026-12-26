@@ -7,7 +7,7 @@ namespace App\Services\Pieces;
 use RuntimeException;
 use Symfony\Component\Process\Process;
 
-/** Explicit handoffs only. Manifests select capabilities, never commands. */
+/** Every handoff requires confirmation. Manifests select capabilities, never commands. */
 class LocalAgents
 {
     private const LABELS = ['codex' => 'Codex', 'claude' => 'Claude Code', 'opencode' => 'OpenCode'];
@@ -63,6 +63,39 @@ class LocalAgents
         return $head;
     }
 
+    /** Suggest only an installed, runnable profile. The user still chooses whether to send. */
+    private function recommend(string $task, array $pieces): ?string
+    {
+        $art = ImagePreview::requested($task);
+        if (! $art && ! preg_match('/^(?:fix|debug|implement|refactor|write|update|add|review|explain|document|generate|create|build)\b.*\b(?:tests?|coverage|code|codebase|bug|docs?|documentation|readme|function|component|implementation|class|api|endpoint|module|repository|pull request #\d+|unit tests?|\.php|\.tsx?|\.py|\.js)\b/is', $task)) {
+            return null;
+        }
+        $focus = match (true) {
+            $art => 'general',
+            (bool) preg_match('/\b(?:tests?|coverage)\b/i', $task) => 'tests',
+            (bool) preg_match('/\b(?:docs?|documentation|readme)\b/i', $task) => 'docs',
+            default => 'general',
+        };
+        $rank = [];
+        foreach ($pieces as $piece) {
+            if ($piece['kind'] !== 'integration' || ($art && $piece['provider'] !== 'codex')
+                || ! in_array($piece['focus'], [$focus, 'general'], true)
+                || ! $this->binary($piece['provider'])) {
+                continue;
+            }
+            $preferred = $focus === 'docs' ? 'claude' : 'codex';
+            $rank[$piece['id']] = ($piece['focus'] === $focus ? 4 : 0)
+                + ($piece['provider'] === $preferred ? 2 : 0)
+                + ($piece['id'] === $piece['provider'] ? 1 : 0);
+        }
+        if (! $rank) {
+            return null;
+        }
+        arsort($rank);
+
+        return array_key_first($rank);
+    }
+
     public function proposal(string $text, array $pieces): ?string
     {
         $text = preg_replace('/^(?:(?:can|could|would|will) you )?(?:please )?/i', '', $text);
@@ -89,6 +122,10 @@ class LocalAgents
         } elseif (preg_match('/^(?:at |ask |have |tell |delegate to |use )(open ?code|claude(?: code)?|codex)(?:[,:]?\s+(?:to )?(.+))?$/is', $text, $match)) {
             $id = str_replace(' ', '', strtolower($match[1]));
             $id = $id === 'claudecode' ? 'claude' : $id;
+        } elseif (($id = $this->recommend($text, $pieces)) !== null) {
+            $match = [2 => $text];
+        } elseif (ImagePreview::requested($text)) {
+            return '<p>For automatic image routing, install an image-capable Codex profile from the <a href="registry">registry</a> and sign in to its CLI.</p>';
         } else {
             return null;
         }
@@ -128,7 +165,7 @@ class LocalAgents
             .'<button type="button" data-mode="review">Ask for review</button> <button type="button" data-mode="edit">Allow edits in worktree</button> <button type="button" data-mode="cancel">Cancel</button></div></section>';
     }
 
-    public function delegate(mixed $token, mixed $mode): array
+    public function delegate(mixed $token, mixed $mode, ?callable $progress = null): array
     {
         $secret = getenv('SIR_DASHBOARD_KEY');
         if (! $secret || ! is_string($token) || ! in_array($mode, ['review', 'edit'], true) || strlen($token) > 12000) {
@@ -158,6 +195,7 @@ class LocalAgents
         if (! @mkdir($run, 0700)) {
             throw new RuntimeException('This handoff is already used or unavailable. Ask again for a new one.');
         }
+        $progress?->__invoke('Preparing workspace');
         $tree = $run.'/project';
         if ($this->git(['worktree', 'add', '--detach', $tree, $ticket['head']]) === null) {
             throw new RuntimeException('Could not prepare a Git worktree. Check local Git access.');
@@ -168,18 +206,22 @@ class LocalAgents
             $preview = 'sir-preview-'.bin2hex(random_bytes(8)).'.png';
             $task .= "\nIf you create an image, save a PNG preview of that new image as ".$preview.' in the worktree root. Limit the preview to 5 MiB and 2048 pixels per side. Do not copy unrelated files.';
         }
-        $result = $this->invoke($bin, $piece, $mode, $tree, $task);
-        $image = $preview ? ImagePreview::read($tree, $preview) : null;
-        // Never force removal, even on failure. Preserve edits and unexpected commits.
-        $clean = $this->git(['-C', $tree, 'rev-parse', 'HEAD']) === $ticket['head']
-            && $this->git(['-C', $tree, 'status', '--porcelain', '--ignored', '--untracked-files=all', '--ignore-submodules=none']) === '';
-        $kept = ! $clean || $this->git(['worktree', 'remove', $tree]) === null;
+        try {
+            $result = $this->invoke($bin, $piece, $mode, $tree, $task, $progress);
+            $progress?->__invoke('Checking results');
+            $image = $preview ? ImagePreview::read($tree, $preview) : null;
+        } finally {
+            // Never force removal, even on failure. Preserve edits and unexpected commits.
+            $clean = $this->git(['-C', $tree, 'rev-parse', 'HEAD']) === $ticket['head']
+                && $this->git(['-C', $tree, 'status', '--porcelain', '--ignored', '--untracked-files=all', '--ignore-submodules=none']) === '';
+            $kept = ! $clean || $this->git(['worktree', 'remove', $tree]) === null;
+        }
 
         return ['label' => self::LABELS[$piece['provider']], 'text' => $result,
             'worktree' => $kept ? $tree : null, 'image' => $image];
     }
 
-    protected function invoke(string $bin, array $piece, string $mode, string $tree, string $task): ?string
+    protected function invoke(string $bin, array $piece, string $mode, string $tree, string $task, ?callable $progress = null): ?string
     {
         $edit = $mode === 'edit';
         $input = 'You are a delegated coding specialist. Focus: '.self::FOCUS[$piece['focus']].'. '
@@ -193,22 +235,38 @@ class LocalAgents
         $process = new Process($argv, $tree, $this->env(), $input."\n", 120);
         $response = '';
         try {
+            $phase = $mode === 'review' ? 'Reviewing' : 'Working';
+            $progress?->__invoke($phase);
             $process->start();
-            foreach ($process as $type => $bytes) {
-                if ($type === Process::OUT) {
-                    $response .= $bytes;
-                    if (strlen($response) > 1048576) {
-                        $process->stop();
+            $next = microtime(true) + 1;
+            // Keep the connection live even for CLIs that buffer the entire reply.
+            while ($process->isRunning()) {
+                $process->checkTimeout();
+                $process->clearErrorOutput();
+                if (strlen($process->getOutput()) > 1048576) {
+                    $process->stop(1);
 
-                        return null;
-                    }
+                    return null;
                 }
+                if ($progress && microtime(true) >= $next) {
+                    $progress($phase);
+                    $next = microtime(true) + 1;
+                }
+                usleep(50000);
+            }
+            $response = $process->getOutput();
+            if (strlen($response) > 1048576) {
+                return null;
             }
             if (! $process->isSuccessful()) {
                 return null;
             }
         } catch (\Throwable) {
             return null;
+        } finally {
+            if ($process->isStarted() && $process->isRunning()) {
+                $process->stop(1);
+            }
         }
         if ($piece['provider'] === 'claude') {
             $json = json_decode($response, true);

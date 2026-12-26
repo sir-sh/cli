@@ -131,4 +131,5 @@ button.addEventListener('click', () => {
   if (session) finish(session);
   else start();
 });
+window.addEventListener('sir-clear-chat', () => { if (button.dataset.capturing) stop('Voice cancelled.'); });
 window.addEventListener('pagehide', () => stop('Voice disconnected.'));

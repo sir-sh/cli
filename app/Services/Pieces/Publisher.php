@@ -50,7 +50,7 @@ class Publisher
             $this->api('PUT', $repo.'/contents/'.$path, $payload);
             $result = $this->api('POST', self::SOURCE.'/pulls', [
                 'title' => $title, 'base' => 'main', 'head' => ($fork ? $owner.':' : '').$branch,
-                'body' => 'Please review the schema 1 manifest in '.$path.'.',
+                'body' => 'Please review the schema '.$manifest['schema'].' manifest in '.$path.'.',
             ]);
             if (! is_int($result['number'] ?? null)) {
                 throw new RuntimeException('Missing PR number.');

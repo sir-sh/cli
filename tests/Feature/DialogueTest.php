@@ -148,6 +148,8 @@ it('uses the rolling export periods and the correct day for yesterday', function
         putenv('SIR_DASHBOARD_EARNINGS_FILE='.$file);
         $home = app(Home::class);
         expect($home->render('guard', 'What were my earnings yesterday?'))->toContain('Sample data. Yesterday’s earnings were $1.00.')
+            ->and($home->render('guard', 'Check my earnings, today'))->toContain('Today’s earnings are $2.00')
+            ->and($home->render('guard', 'What are my earnings, today?'))->toContain('Today’s earnings are $2.00')
             ->and($home->render('guard', 'What are my earnings today?'))->toContain('Today’s earnings are $2.00', 'last seven days total $3.00', '$7.00 in the prior seven days');
     } finally {
         unlink($file);
@@ -165,7 +167,7 @@ it('preserves multiple calendar days and narrows upcoming appointments', functio
     $connections = new Connections($local);
     expect($connections->lookup('Check my calendar today and tomorrow'))->toContain('today result', 'tomorrow result')
         ->and($connections->lookup('Check my calendar tomorrow and my calendar today'))->toContain('today result', 'tomorrow result')
-        ->and($connections->lookup('Check my calendar, tomorrow?'))->toContain('tomorrow result')->not->toContain('today result')
+        ->and($connections->lookup('Check my calendar, tomorrow?'))->toContain('tomorrow result', 'data-calendar', 'data-connection=""')->not->toContain('today result')
         ->and($connections->lookup('When is my next meeting?'))->toContain('later today result');
 });
 
@@ -218,6 +220,7 @@ it('keeps project discussion in chat and searches installed names with spoken pu
         ->and($home->render('guard', 'Find my workflows.'))->toContain('preview?name=hello')
         ->and($home->render('guard', 'List installed workflows.'))->toContain('preview?name=hello')
         ->and($home->render('guard', 'Find workflows for hello.'))->toContain('preview?name=hello')
+        ->and($home->render('guard', 'Could you launch the nightly QA workflow?'))->toContain('preview?name=nightly%20QA', 'approve execution')
         ->and($home->render('guard', 'List nightly QA.'))->toContain('preview?name=nightly%20QA');
 });
 
@@ -289,4 +292,34 @@ it('keeps named specialists scoped and includes the catalog only in the full bri
         ->and($home->render('guard', '@catalog find nightly'))->toContain('<strong data-specialist="catalog"', 'preview?name=nightly')
         ->and($home->render('guard', '@catalog run nightly'))->toContain('Try @catalog find')->not->toContain('Request run')
         ->and($home->render('guard', 'history'))->toContain('href="runs"');
+});
+
+it('keeps private Apple details out of widget counts on every platform', function () {
+    // Exercise the report boundary without requiring an Apple account or osascript.
+    $report = new ReflectionMethod(Connections::class, 'report');
+    $connections = app(Connections::class);
+    $mail = $report->invoke($connections, 'mail', 'unread inbox messages', ['<private>']);
+    expect($mail)->toContain('data-connection="mail" data-count="1"')
+        ->not->toContain('data-calendar')
+        ->not->toContain('<private>')
+        ->and(substr_count($mail, '&lt;private&gt;'))->toBe(1)
+        ->and($mail)->toMatch('~<details data-private>.*&lt;private&gt;.*</details>~s');
+    foreach (['today', 'later today', 'tomorrow'] as $period) {
+        $tile = $period === 'today' ? 'calendar' : '';
+        expect($report->invoke($connections, 'calendar', 'calendar entries starting '.$period, []))
+            ->toContain('data-connection="'.$tile.'" data-count="0"', 'data-calendar')
+            ->not->toContain('<details');
+    }
+});
+
+it('answers a missing sales export without inventing totals or delegating the request', function () {
+    $old = getenv('SIR_DASHBOARD_EARNINGS_FILE');
+    try {
+        putenv('SIR_DASHBOARD_EARNINGS_FILE');
+        $this->local->shouldNotReceive('answer');
+        expect(app(Home::class)->render('guard', 'Check my sales, today'))
+            ->toContain('Connect an earnings export')->not->toContain('data-finance');
+    } finally {
+        putenv($old === false ? 'SIR_DASHBOARD_EARNINGS_FILE' : 'SIR_DASHBOARD_EARNINGS_FILE='.$old);
+    }
 });

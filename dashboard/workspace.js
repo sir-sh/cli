@@ -35,6 +35,7 @@
   const tool = (id, label, glyph) => `<button type="button" id="${id}" aria-label="${label}" title="${label}">${icon(glyph)}</button>`;
   const root = document.createElement('div');
   root.id = 'workspace';
+  root.dataset.project = intro.dataset.workspace;
   root.innerHTML = `<div class="top">
     <div class="brand"><i></i>Sir <small>Local</small></div>
     <div id="tabs" role="group" aria-label="Dashboards"></div>
@@ -90,7 +91,8 @@
   let typed = voice.hidden;
   let noticeTimer;
   let lastLayout;
-  const counts = new Map();
+  let lastTopic;
+  const clearTopic = () => { lastTopic = null; window.sirConnections?.clear(); tiles(); };
   const current = () => screens[active];
   const visible = () => temporary ?? current().items;
 
@@ -207,7 +209,10 @@
   }
 
   function layout() {
-    const size = policy.choose(visible(), current().layout, innerWidth, innerHeight, reading);
+    const screen = current();
+    const custom = !temporary && (screen.wide?.length || screen.compact?.length);
+    const preference = custom && screen.layout === 'auto' ? 'split' : screen.layout;
+    const size = policy.choose(visible(), preference, innerWidth, innerHeight, reading);
     const changed = size !== lastLayout;
     root.dataset.layout = lastLayout = size;
     root.dataset.reading = reading;
@@ -221,10 +226,17 @@
     const target = $('#tiles');
     const expanded = ['split','stack'].includes(lastLayout);
     const oldFocus = target.contains(document.activeElement) && document.activeElement.textContent;
-    const widgets = visible().map(id => window.sirWidget(id, facts, period, expanded, mode => {
-      period = mode;
-      tiles();
-    }));
+    const screen = current();
+    target.classList.toggle('sized', !temporary && !!(screen.wide?.length || screen.compact?.length));
+    const widgets = visible().map(id => {
+      const size = temporary ? 'auto' : screen.wide?.includes(id) ? 'wide' : screen.compact?.includes(id) ? 'compact' : 'auto';
+      const card = window.sirWidget(id, facts, period, size === 'wide' || (expanded && size !== 'compact'), mode => {
+        period = mode;
+        tiles();
+      });
+      card.dataset.size = size;
+      return card;
+    });
     target.dataset.count = widgets.length;
     target.replaceChildren(...widgets);
     if (oldFocus) [...target.querySelectorAll('button,a')].find(el => el.textContent === oldFocus)?.focus({preventScroll:true});
@@ -246,6 +258,7 @@
   }
 
   function select(index, items = null) {
+    lastTopic = null;
     active = index;
     temporary = items;
     caption = '';
@@ -255,6 +268,8 @@
   }
 
   function open(title, ...nodes) {
+    lastTopic = null;
+    window.sirConversation?.end();
     $('#option-title').textContent = title;
     choices.replaceChildren(...nodes);
     if (!menu.open) menu.showModal();
@@ -280,7 +295,8 @@
         input.setCustomValidity('Choose a unique dashboard name.');
         return input.reportValidity();
       }
-      screens.push({name, items, layout:'auto'});
+      screens.push({name, items, layout:proposal.layout || 'auto',
+        wide:[...(proposal.wide || [])], compact:[...(proposal.compact || [])]});
       save();
       select(screens.length - 1);
       if (items.length) menu.close();
@@ -289,7 +305,7 @@
     input.oninput = () => input.setCustomValidity('');
     input.onkeydown = event => { if (event.key === 'Enter') confirm.click(); };
     const summary = document.createElement('p');
-    summary.textContent = items.length ? items.map(id => policy.names[id]).join(' · ') :
+    summary.textContent = items.length ? items.map(policy.title).join(' · ') :
       'Choose a name, then add your first widget.';
     open('New dashboard', input, summary, confirm);
     input.focus();
@@ -309,9 +325,65 @@
       return button;
     });
     for (const preset of JSON.parse(intro.dataset.presets || '[]')) {
-      entries.push(action('New dashboard · ' + preset.title, () => create({create:preset.title, items:[...preset.items]})));
+      entries.push(action('New dashboard · ' + preset.title, () => create({...preset, create:preset.title, items:[...preset.items]})));
     }
-    open('Add to ' + current().name, ...entries);
+    open('Add to ' + current().name, action('Build a metric…', metricEditor), ...entries);
+  }
+
+  function addWidgets(items) {
+    const screen = current();
+    screen.items = [...new Set([...screen.items, ...items])];
+    save();
+    select(active);
+    if (menu.open) menu.close();
+  }
+
+  function propose(items) {
+    const preview = window.sirWidget(items[0], facts, 'week', false);
+    preview.inert = true;
+    const note = document.createElement('p');
+    note.textContent = items.map(policy.title).join(' · ');
+    open('Add to ' + current().name + '?', note, preview,
+      action('Add to dashboard', () => addWidgets(items)), action('New dashboard', () => create({items})));
+  }
+
+  function metricEditor() {
+    const form = document.createElement('div');
+    form.innerHTML = '<label>Stripe earnings <select aria-label="Calculation"><option value="mean">Daily average</option><option value="total">Total</option><option value="change">Change from prior period</option><option value="peak">Best day</option></select></label>' +
+      '<label>Period <input aria-label="Days" type="number" min="1" max="7" required value="7"> days</label>';
+    const days = form.querySelector('input');
+    open('Build a metric', form, action('Preview widget', () => {
+      if (days.reportValidity()) propose([form.querySelector('select').value + '-' + Number(days.value)]);
+    }));
+  }
+
+  function share() {
+    const screen = current();
+    const form = document.createElement('div');
+    form.innerHTML = '<p>Share the layout and widget definitions only. Your figures, chat and project name stay here. Choose a public name.</p>' +
+      '<label>Public title <input maxlength="22" placeholder="Morning desk"></label>' +
+      '<label>Registry ID <input maxlength="40" placeholder="morning-desk"></label><pre></pre>';
+    const [label, id] = form.querySelectorAll('input');
+    const preview = form.querySelector('pre');
+    const download = document.createElement('a');
+    download.textContent = 'Download preset';
+    const submit = document.createElement('code');
+    function update() {
+      const piece = policy.share(screen, id.value, label.value);
+      download.hidden = !piece;
+      submit.hidden = !piece;
+      preview.textContent = piece ? JSON.stringify(piece,null,2) :
+        'Use letters, numbers and spaces in the title. Start both fields with a letter. Use lowercase letters, digits and internal hyphens for the ID.';
+      if (!piece) return;
+      download.download = piece.id + '.json';
+      download.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(preview.textContent + '\n');
+      submit.textContent = 'sir piece submit widget/' + piece.id + ' --file=' + download.download;
+    }
+    form.oninput = update;
+    update();
+    const help = document.createElement('p');
+    help.textContent = 'Review the JSON, then run this command from its folder to propose a registry PR. Nothing is published automatically.';
+    open('Share via registry', form, download, help, submit);
   }
 
   function settings() {
@@ -331,9 +403,21 @@
     const rows = screen.items.map((id, index) => {
       const row = document.createElement('div');
       row.className = 'manage';
-      const name = policy.names[id];
+      const name = policy.title(id);
+      const size = document.createElement('select');
+      size.setAttribute('aria-label', name + ' size');
+      for (const value of ['Auto','Wide','Compact']) size.add(new Option(value, value.toLowerCase()));
+      size.value = screen.wide?.includes(id) ? 'wide' : screen.compact?.includes(id) ? 'compact' : 'auto';
+      function resize(value) {
+        for (const option of ['wide','compact']) {
+          screen[option] = (screen[option] || []).filter(key => key !== id);
+          if (option === value) screen[option].push(id);
+        }
+      }
+      size.onchange = () => { resize(size.value); save(); select(active); };
       function change(remove) {
         screen.items.splice(index, 1);
+        if (remove) resize('auto');
         if (!remove) screen.items.splice(index - 1, 0, id);
         save();
         select(active);
@@ -342,12 +426,13 @@
       }
       const up = action('↑', () => change(false), 'Move '+name+' earlier');
       up.disabled = index === 0;
-      row.append(name, up, action('Remove', () => change(true), 'Remove '+name));
+      row.append(name, size, up, action('Remove', () => change(true), 'Remove '+name));
       return row;
     });
     const help = document.createElement('p');
     help.textContent = 'Auto adapts to your widgets. Narrow windows stack content. Layouts are saved in this browser.';
     open('Layout · ' + screen.name, group, help, ...rows, action('Add widget', library));
+    if (screen.items.length) choices.append(action('Share via registry', share));
     if (active >= 3) choices.append(action('Delete dashboard', () => {
       open('Delete '+screen.name+'?', action('Cancel', settings), action('Delete', () => {
         screens.splice(active, 1);
@@ -369,7 +454,44 @@
   function handle(text, reply) {
     openedWidgets = false;
     if (dictated) status.textContent = '';
-    const cmd = policy.command(text, screens);
+    const phrase = text.trim().toLowerCase().replace(/[.!?]+$/, '');
+    let cmd = policy.command(text, screens);
+    if (!cmd && lastTopic === 'finance' && /^(?:and |what about |how about )(today|this week|last week|yesterday)$/.test(phrase)) {
+      if (phrase.endsWith('yesterday')) {
+        lastTopic = null;
+        reply.dataset.followup = 'What were my earnings yesterday?';
+        conversation();
+        return false;
+      }
+      else if (phrase.endsWith('last week')) cmd = {items:['comparison'], prior:true};
+      else cmd = {index:2, finance:true, day:phrase.endsWith('today')};
+    }
+    if (!cmd && /^(save (?:this|that)(?: as a dashboard)?|pin (?:this|that))$/.test(phrase) && !reading && visible().length) {
+      const screen = current();
+      const items = [...visible()];
+      cmd = phrase.startsWith('pin') ? {pin:items} : {
+        create:'', items, layout:screen.layout,
+        wide:temporary ? [] : screen.wide,
+        compact:temporary ? [] : screen.compact,
+      };
+    }
+    if (!cmd && lastTopic === 'calendar' && /^(?:and |what about |how about )(tomorrow|today)$/.test(phrase)) {
+      lastTopic = null;
+      reply.dataset.followup = 'Check my calendar ' + phrase.split(' ').pop();
+      conversation();
+      return false;
+    }
+    lastTopic = null;
+    if (cmd?.business) {
+      const urgent = facts?.issues > 0;
+      cmd.items = urgent ? ['attention','earnings','requests','mail'] : ['earnings','today','attention','mail'];
+    }
+    if (cmd?.pin) {
+      reply.textContent = 'Review the widget before saving.';
+      dictated = false;
+      propose(cmd.pin);
+      return true;
+    }
     if (!cmd) {
       dictated = false;
       conversation();
@@ -396,23 +518,42 @@
     caption = text;
     displayVoice();
     reply.textContent = cmd.focus ? 'Widgets hidden.' : cmd.items ? 'Here are your widgets.' : 'Opened ' + current().name + '.';
-    if (cmd.finance && policy.asksForAmounts(text)) {
+    if (cmd.prior || cmd.finance && (policy.asksForAmounts(text) || /^(?:(?:and|what about|how about) )?(?:today|this week)$/.test(phrase))) {
       reply.dataset.finance = 'true';
       const income = facts?.earnings;
       if (!facts) reply.textContent = 'The dashboard hasn’t loaded the figures. Please try again in a moment.';
       else if (!income) reply.textContent = 'Connect an earnings export to see the figures.';
       else {
+        lastTopic = 'finance';
         const usd = cents => (cents / 100).toLocaleString('en-US', {style:'currency', currency:'USD'});
         const sum = week => usd(week.reduce((a,b) => a+b, 0));
-        reply.textContent = (income.sample ? 'Sample data. ' : '') + (cmd.day ?
+        reply.textContent = (income.sample ? 'Sample data. ' : '') + (cmd.prior ?
+          'The prior seven days total ' + sum(income.previous) + '.' : cmd.day ?
           'Today’s earnings are ' + usd(income.week[6]) + '.' :
           'The last seven days total ' + sum(income.week) + ', compared with ' + sum(income.previous) + ' in the prior seven days.');
       }
     }
+    if (!cmd.prior && cmd.items?.length && facts?.earnings) {
+      const label = cmd.items.map(policy.title).join(', ');
+      reply.textContent = 'Showing ' + label + '.';
+      if (!cmd.business && cmd.items.some(id => policy.metric(id)) && /\b(?:earnings|revenue|stripe|sales)\b/i.test(text)) {
+        lastTopic = 'finance';
+        reply.dataset.finance = 'true';
+        reply.textContent = (facts.earnings.sample ? 'Sample data. ' : '') +
+          cmd.items.filter(id => policy.metric(id)).map(id => policy.title(id) + ' is ' +
+            (policy.measure(id, facts.earnings).value / 100).toLocaleString('en-US', {style:'currency', currency:'USD'})).join('. ');
+      }
+    }
+    if (cmd.business) {
+      reply.textContent = (facts ? (facts.issues ? facts.issues + ' project items need attention.' : 'No recorded project failures.') : 'I’m checking the project.') +
+        (facts?.earnings ? ' I’ve put the sales trend on screen.' : ' Connect an earnings export to see sales.') +
+        ' Select Check my inbox for unread mail.';
+      caption = reply.textContent;
+      displayVoice();
+    }
     const id = cmd.finance ? 'earnings' : cmd.items?.length === 1 ? cmd.items[0] : null;
-    if (id && (!['earnings','today','comparison'].includes(id) || facts?.earnings) && !screens[0].items.includes(id)) {
-      counts.set(id, (counts.get(id) || 0) + 1);
-      if (counts.get(id) === 2) {
+    if (id && ((!policy.metric(id) && !['earnings','today','comparison'].includes(id)) || facts?.earnings) && !screens[0].items.includes(id)) {
+      if (window.sirSession?.repeat(id)) {
         const description = document.createElement('p');
         description.textContent = 'You’ve asked for this twice. Keep it on your Home dashboard?';
         const preview = window.sirWidget(id, facts, 'week', false);
@@ -425,7 +566,10 @@
         });
         pin.dataset.wave = '';
         pin.className = 'primary';
-        open('Pin ' + policy.names[id] + '?', description, preview, pin, action('Not now', () => menu.close()));
+        // A suggestion belongs to this reply. Dismissing it isn't a new turn.
+        const topic = lastTopic;
+        open('Pin ' + policy.title(id) + '?', description, preview, pin, action('Not now', () => menu.close()));
+        lastTopic = topic;
       }
     }
     return true;
@@ -469,7 +613,22 @@
     // Discard a pending or active gesture aimed at the previous layout.
     presence?.present('focus');
   });
-  window.sirWorkspace = {handle, conversation, reviewDraft: type, playback(active) {
+  function connected(answer) {
+    const ids = window.sirConnections?.capture(answer) || [];
+    if (reading && answer.querySelector('[data-finance]')) lastTopic = 'finance';
+    if (reading && answer.querySelector('[data-calendar]') && !answer.querySelector('[data-connection]:not([data-calendar])')) {
+      lastTopic = 'calendar';
+    }
+    if (!ids.length) return;
+    tiles();
+    const card = document.createElement('div');
+    card.dataset.private = 'true';
+    const keep = ids.length === 1 && window.sirSession?.repeat(ids[0]) && !screens[0].items.includes(ids[0]);
+    card.append(action('View widgets', () => select(active,ids)));
+    if (keep) card.append(action('Keep on Home', () => { active = 0; addWidgets(ids); }));
+    answer.append(card);
+  }
+  window.sirWorkspace = {connected, forget:clearTopic, resetTopic() { lastTopic = null; }, handle, conversation, reviewDraft: type, playback(active) {
     speaking = active;
     displayVoice();
   }, word:() => presence?.word(), reveal:(target = thread.lastElementChild) => {

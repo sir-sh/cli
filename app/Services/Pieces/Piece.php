@@ -27,10 +27,13 @@ final class Piece
     public static function parse(string $key, string $json): array
     {
         [$kind, $id] = explode('/', self::key($key));
-        $data = strlen($json) <= self::LIMIT ? json_decode($json, true, 5) : null;
+        // Preserve the difference between JSON collections and objects, including empty ones.
+        $object = strlen($json) <= self::LIMIT ? json_decode($json, false, 5) : null;
+        $data = is_object($object) ? (array) $object : null;
         $integration = $kind === 'integration';
-        $fields = ['schema', 'kind', 'id', 'title', 'version', ...($integration ? ['provider', 'focus'] : ['items'])];
-        if (! is_array($data) || array_diff(array_keys($data), $fields) || ($data['schema'] ?? null) !== 1
+        $layout = ! $integration && ($data['schema'] ?? null) === 2;
+        $fields = ['schema', 'kind', 'id', 'title', 'version', ...($integration ? ['provider', 'focus'] : ['items']), ...($layout ? ['wide', 'compact', 'layout'] : [])];
+        if (! is_array($data) || array_diff(array_keys($data), $fields) || ($data['schema'] ?? null) !== ($layout ? 2 : 1)
             || ($data['kind'] ?? '') !== $kind || ($data['id'] ?? '') !== $id
             || ! is_int($data['version'] ?? null) || $data['version'] < 1 || $data['version'] > 2147483647
             || ! is_string($data['title'] ?? null) || ! preg_match('/\A[A-Za-z](?:[A-Za-z0-9 ]{0,20}[A-Za-z0-9])?\z/', $data['title'])) {
@@ -46,9 +49,27 @@ final class Piece
             }
         } else {
             $items = $data['items'] ?? null;
-            if (! $items || ! is_array($items) || ! array_is_list($items) || array_filter($items, fn ($item) => ! in_array($item, self::TILES, true))
+            if (! $items || ! is_array($items) || ! array_is_list($items) || array_filter($items, fn ($item) => ! in_array($item, self::TILES, true)
+                    && ! ($layout && is_string($item) && (in_array($item, ['mail', 'pulls', 'issues', 'calendar'], true) || preg_match('/\A(mean|peak|total|change)-[1-7]\z/', $item))))
                 || $items !== array_values(array_unique($items))) {
                 throw new RuntimeException('Use a nonempty list of unique built-in tiles.');
+            }
+        }
+        if ($layout) {
+            if (! in_array($data['layout'] ?? null, ['auto', 'split', 'board', 'shelf'], true)) {
+                throw new RuntimeException('Invalid dashboard layout.');
+            }
+            $sized = [];
+            foreach (['wide', 'compact'] as $field) {
+                if (! is_array($data[$field] ?? null) || ! array_is_list($data[$field])) {
+                    throw new RuntimeException('Expected widget sizes.');
+                }
+                foreach ($data[$field] as $tile) {
+                    if (! in_array($tile, $items, true) || in_array($tile, $sized, true)) {
+                        throw new RuntimeException('Invalid widget size assignment.');
+                    }
+                    $sized[] = $tile;
+                }
             }
         }
         // Reject duplicate fields rather than previewing a different object from the one installed.

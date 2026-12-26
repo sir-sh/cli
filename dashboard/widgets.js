@@ -81,14 +81,53 @@
     }
   }
 
+  const snapshots = new Map();
+  const connections = new Map([['mail','Check my inbox'], ['pulls','Check GitHub pull requests'],
+    ['calendar','Check my calendar today'], ['issues','Check GitHub issues']]);
+  window.sirConnections = {
+    capture(answer) {
+      const updated = [];
+      for (const row of answer.querySelectorAll('[data-connection]')) {
+        const id = row.dataset.connection;
+        if (!connections.has(id)) continue;
+        snapshots.set(id, {count:Number(row.dataset.count), at:new Date().toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'})});
+        updated.push(id);
+      }
+      return updated;
+    },
+    clear:() => snapshots.clear(),
+  };
+
   // This surface accepts typed counts from /widgets, never workspace markup or free-form strings.
   window.sirWidget = (id, facts, period, expanded, change) => {
     const card = document.createElement('section');
     card.className = 'tile ' + id;
     const heading = document.createElement('h2');
-    heading.textContent = window.sirLayout.names[id];
+    heading.textContent = window.sirLayout.title(id);
     card.append(heading);
-    if (id === 'clock') {
+    if (connections.has(id)) {
+      const snapshot = snapshots.get(id);
+      const note = document.createElement('small');
+      if (snapshot) {
+        const number = document.createElement('strong');
+        number.textContent = snapshot.count > 5 ? '6+' : snapshot.count;
+        card.append(number);
+      }
+      note.textContent = snapshot ? 'Checked ' + snapshot.at : 'Check on demand';
+      const check = document.createElement('button');
+      check.type = 'button';
+      check.textContent = connections.get(id);
+      check.onclick = () => {
+        const message = document.querySelector('#sir-message');
+        if (message.value || window.sirAttachments?.count || message.form.querySelector('[type=submit]').disabled) {
+          window.sirWorkspace?.conversation();
+          return;
+        }
+        message.value = connections.get(id);
+        message.form.requestSubmit();
+      };
+      card.append(note,check);
+    } else if (id === 'clock') {
       const now = new Date();
       card.insertAdjacentHTML('beforeend', '<strong></strong><small></small>');
       card.querySelector('strong').textContent = now.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
@@ -97,6 +136,29 @@
       card.insertAdjacentHTML('beforeend', '<small>Waiting for project data…</small>');
     } else if (id === 'routines' && facts.routines === null) {
       card.insertAdjacentHTML('beforeend', '<strong>Unavailable</strong><a href="attention">Check local storage ↗</a>');
+    } else if (window.sirLayout.metric(id)) {
+      if (!facts.earnings) {
+        card.insertAdjacentHTML('beforeend', '<small>Connect a local earnings export.</small>');
+        return card;
+      }
+      const {series, value, prior} = window.sirLayout.measure(id, facts.earnings);
+      const {op, days} = window.sirLayout.metric(id);
+      const label = op === 'change' ? 'Against ' + dollars(prior) + ' in the preceding period' : 'Ending today';
+      const bars = document.createElement('div');
+      bars.className = 'daily-bars';
+      bars.setAttribute('role','img');
+      bars.setAttribute('aria-label','Daily earnings: ' + series.map(dollars).join(', '));
+      const scale = Math.max(1,...series.map(Math.abs));
+      for (const amount of series) {
+        const bar = document.createElement('i');
+        bar.style.height = Math.max(4, Math.abs(amount) / scale * 100) + '%';
+        bar.title = dollars(amount);
+        if (amount < 0) bar.className = 'loss';
+        bars.append(bar);
+      }
+      card.insertAdjacentHTML('beforeend', '<strong>' + (op === 'change' && value > 0 ? '+' : '') +
+        dollars(value) + '</strong><small>' + (facts.earnings.sample ? 'Sample · ' : '') + label + '</small>');
+      if (days > 1) card.append(bars);
     } else if (['earnings', 'today', 'comparison'].includes(id)) {
       finance(card, id, facts.earnings, period, expanded, change);
     } else {
