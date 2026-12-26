@@ -300,7 +300,8 @@
         for (const id of missing) {
           if (rows.get(id).row.dataset.phase !== 'failed') mark(id,'waiting',cancelled ? 'Stopped' : 'Blocked');
         }
-        status.textContent = (cancelled ? 'Stopped. ' : 'Some checks need attention. ') + complete.size + ' of ' + rows.size + ' checked.';
+        status.textContent = !missing.length ? 'Stopped before finishing the review.' :
+          (cancelled ? 'Stopped. ' : 'Some checks need attention. ') + complete.size + ' of ' + rows.size + ' checked.';
         final.textContent = cancelled ? 'Sir · Resume to finish the checks and refresh local widgets.' :
           'Sir · ' + (advice[0] || 'Review incomplete. Expand the flagged checks for next steps.');
         actions.append(button(cancelled ? 'Resume checks' : 'Retry unfinished',run),
@@ -359,7 +360,7 @@
         clearInterval(timer);
         active = null;
         controls.end();
-        finish(signal.aborted && complete.size < rows.size);
+        finish(signal.aborted);
       }
     }
     status.textContent = 'Review the sources before I start.';

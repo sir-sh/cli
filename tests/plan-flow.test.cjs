@@ -56,7 +56,19 @@ async function run({offline = false, failReview = false, prompt = 'Check my proj
     fetch:async (path,{body}) => {
       const [id] = body.getAll('checks[]');
       reads.push(id);
-      if (id === 'earnings') return new Response(JSON.stringify({id,earnings:{week:[0,0,0,0,0,0,12000]}})+'\n');
+      if (id === 'earnings') {
+        const line = JSON.stringify({id,earnings:{week:[0,0,0,0,0,0,12000]}})+'\n';
+        if (workspace?.stopBeforeClose) {
+          return new Response(new ReadableStream({start(controller) {
+            controller.enqueue(new TextEncoder().encode(line));
+            setImmediate(() => {
+              view.button('Stop checks').onclick();
+              controller.close();
+            });
+          }}));
+        }
+        return new Response(line);
+      }
       if (id === 'mail' && workspace?.stopOnMail) {
         workspace.stopOnMail = false;
         view.button('Stop checks').onclick();
@@ -139,4 +151,18 @@ test('stopped plans retain new earnings but defer stale widget follow-ups until 
   assert.equal(view.button('Ask about Weekly earnings').disabled,false);
   assert.ok(view.button('View widgets'));
   assert.deepEqual(reads,['earnings','mail','mail']);
+});
+
+test('Stop after the final packet defers completion until resume without another read', async () => {
+  const workspace = {stopBeforeClose:true,amount:50,refreshChecks() { this.amount = 120; }};
+  const {view,reads,text} = await run({workspace,prompt:'Checklist for earnings'});
+  assert.match(text,/Stopped before finishing/);
+  assert.equal(workspace.amount,50);
+  assert.equal(view.button('Save checklist'),undefined);
+  assert.equal(view.button('View widgets'),undefined);
+  assert.equal(view.button('Ask about Weekly earnings').disabled,true);
+  await view.button('Resume checks').onclick();
+  assert.equal(workspace.amount,120);
+  assert.ok(view.button('View widgets'));
+  assert.deepEqual(reads,['earnings']);
 });
