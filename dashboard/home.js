@@ -187,10 +187,32 @@
       play.disabled = capturing();
     }
   });
-  addSpeaker(document.querySelector('#answer'));
+  function compose(reply) {
+    const card = reply?.querySelector?.('.action-card');
+    if (!card) return false;
+    end();
+    stopPlayback();
+    window.sirActions?.bind(card, form.elements._csrf.value, () => {
+      if (busy || capturing()) return false;
+      end();
+      stopPlayback();
+      return true;
+    }, active => {
+      busy = submit.disabled = active;
+      thread.setAttribute('aria-busy',String(active));
+      refreshSend();
+    });
+    return true;
+  }
+  const initial = document.querySelector('#answer');
+  if (!compose(initial)) addSpeaker(initial);
   document.querySelectorAll('[data-prompt]').forEach(button => {
     button.addEventListener('click', () => {
       if (busy) return;
+      if (button.hasAttribute('data-compose') && (message.value || capturing())) {
+        message.focus();
+        return;
+      }
       if (window.sirAttachments?.count) {
         window.sirAttachments.confirm();
         return;
@@ -373,6 +395,7 @@
     const draft = message.value;
     question.textContent = draft || 'Inspect attachments';
     const upload = attached ? uploads.send() : null;
+    let failed = false;
     message.value = '';
     refreshSend();
     const reply = document.createElement('article');
@@ -405,6 +428,7 @@
       const status = page.querySelector('#attention-status');
       if (status?.textContent.includes('·')) document.querySelector('#attention-status').textContent = status.textContent;
       reply.replaceChildren(...answer.childNodes);
+      if (compose(reply)) return;
       const specialist = reply.querySelector('strong[data-specialist]');
       addFace(specialist, specialist?.dataset.specialist);
       const assignments = reply.querySelector('.team-plan')?.querySelectorAll('.assignment');
@@ -415,12 +439,14 @@
       const review = reply.querySelector('[data-review]');
       if (review && window.sirTeam) await window.sirTeam.assign(review, showWork);
     } catch {
+      failed = true;
       reply.textContent = 'Unable to reach Sir. Reopen the local dashboard from your terminal.';
     } finally {
       const financial = reply.matches('[data-finance]') || reply.querySelector('[data-finance]');
       const context = financial ? 'Displayed local earnings.' : summary(reply).slice(0, 600);
+      const action = failed || reply.querySelector('.action-card, [data-no-history]');
       const handoff = reply.querySelector('.handoff');
-      if (!attached && !handoff && context) {
+      if (!attached && !action && !handoff && context) {
         const turn = {user:question.textContent.slice(0, 500), sir:context};
         if (window.sirSession) window.sirSession.record(turn);
         else {
@@ -428,11 +454,11 @@
           if (history.length > 5) history.shift();
         }
       }
-      if (handoff || document.querySelector('dialog[open]')) end();
+      if (action || handoff || document.querySelector('dialog[open]')) end();
       if (spoken) delete thread.dataset.spoken;
       thread.setAttribute('aria-busy','false');
       busy = submit.disabled = false;
-      addSpeaker(reply, spoken && (!handsFree || continuous));
+      if (!action) addSpeaker(reply, spoken && (!handsFree || continuous));
       if (spoken && !activeLine) resume();
       refreshSend();
       if (window.sirWorkspace) {

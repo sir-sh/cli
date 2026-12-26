@@ -675,3 +675,26 @@ summary > .agent-avatar + .agent-avatar { margin-left:-12px; }
 #reader .connection-report details {margin:8px 0 0}
 .connection-report summary {cursor:pointer; color:#94ccff; padding:8px 0}
 .connection-report li {padding:4px 0; font-size:15px; line-height:1.4}
+
+/* Explicit, local review before any provider write. */
+.action-card {
+  padding:clamp(14px,2vw,24px); border-radius:20px; border:1px solid #335683;
+  background:linear-gradient(140deg,#102642,#071528); color:#f1f7ff; overflow-wrap:anywhere;
+}
+.action-card h3 {font:550 23px/1.2 system-ui;margin:0}
+#reader .action-card p {margin:10px 0; font-size:15px; color:#bacce6; line-height:1.45}
+.action-card form {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.action-card label,.action-card dt {font-size:14px;color:#a6cfff}
+.action-card :is(input,textarea) {
+  display:block; margin:5px 0 0; border-radius:10px; padding:10px 12px; color:#f1f7ff;
+  font:400 16px/1.35 system-ui; width:100%; min-width:0; border:1px solid #355176; background:#061225;
+  color-scheme:dark; box-sizing:border-box;
+}
+.action-card textarea {min-height:96px;resize:vertical}
+.action-card dd {white-space:pre-wrap; margin:4px 0 14px; font-size:17px}
+.action-card dl {border-block:1px solid #274467;padding-top:14px}
+.action-buttons {display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.action-card button {font-size:15px;min-height:44px}
+.action-card button.action-primary {background:#1562cc; border-color:#6faafa; color:white; margin-left:auto}
+.action-card button:disabled {opacity:.55}
+.action-card :focus-visible {outline:2px solid #8bc6ff;outline-offset:3px}

@@ -258,7 +258,7 @@ test('turning motion back on does not replay a handoff from the previous layout'
   assert.equal(actor.pose(1.68).x, idle.x);
 });
 
-async function askFixture(chunks, streaming = true, checkPending) {
+async function askFixture(chunks, streaming = true, checkPending, request = {}) {
   const stages = [];
   let send, reply, status, controller;
   const button = {scrollIntoView() {}, toggleAttribute(name, state) { this[name] = state; }};
@@ -267,7 +267,7 @@ async function askFixture(chunks, streaming = true, checkPending) {
     addEventListener(type, fn) { if (type === 'submit') send = fn; },
   };
   const thread = {append(_, answer) { reply = answer; }, setAttribute() {}};
-  const elements = {'#sir-message':{form, value:'Check GitHub', focus() {}}, '#thread':thread};
+  const elements = {'#sir-message':{form, value:request.text || 'Check GitHub', focus() {}}, '#thread':thread};
   const document = Object.assign(new EventTarget(), {
     querySelector:id => elements[id],
     // This fixture deliberately runs without team.js.
@@ -275,7 +275,7 @@ async function askFixture(chunks, streaming = true, checkPending) {
     createElement() {
       return {
         setAttribute(){}, scrollIntoView(){}, matches:() => false, cloneNode(){return this;},
-        querySelectorAll:() => [], querySelector:() => null,
+        querySelectorAll:() => [], querySelector:selector => request.rejected && selector.includes('[data-no-history]') ? {} : null,
         replaceChildren(...items) {
           if (this === status) {
             this.items = items;
@@ -297,7 +297,8 @@ async function askFixture(chunks, streaming = true, checkPending) {
       return {querySelector:id => id === '#answer' ? {textContent:html, childNodes:[html]} : null};
     }
   }
-  vm.runInNewContext(source('home'), {window:new EventTarget(), document, fetch, TextDecoderStream,
+  const window = Object.assign(new EventTarget(),{sirSession:{history:[],record:turn=>request.turn=turn}});
+  vm.runInNewContext(source('home'), {window, document, fetch, TextDecoderStream,
     DOMParser, URLSearchParams, FormData:class {}});
   assert.equal(button['data-ready'], true);
   const done = send({preventDefault() {}});
@@ -327,6 +328,18 @@ test('a truncated reply clears activity and reports the interruption', async () 
   const result = await askFixture(['{"integration":"Calendar"}\n{"html":']);
   assert.deepEqual(result.stages, [['Calendar'], []]);
   assert.match(result.text, /Unable to reach/);
+});
+
+test('failed and rejected action turns never reach memory or model context', async () => {
+  const valid = {};
+  await askFixture(['Ready'],false,null,valid);
+  assert.equal(valid.turn.sir,'Ready');
+  const offline = {text:'Draft an email to offline@example.org'};
+  await askFixture(['{"html":'],true,null,offline);
+  assert.equal(offline.turn,undefined);
+  const oversized = {text:'Draft an email to a@example.org saying '+'界'.repeat(400),rejected:true};
+  await askFixture(['Too long'],false,null,oversized);
+  assert.equal(oversized.turn,undefined);
 });
 
 test('a plain HTML response still reaches the reply without an orb', async () => {
