@@ -187,7 +187,7 @@ class LocalAgents
         foreach ($parts as $part) {
             // A literal @claude ends at the space. In "@claude code a parser", code is the verb.
             if (! preg_match('/^@(codex|claude)\s+(?:to )?(\S.*)$/is', $part, $match)
-                && ! preg_match('/^(?:ask |have )(codex|claude(?: code)?) (?:to )?(\S.*)$/is', $part, $match)
+                && ! preg_match('/^(?:ask |have )(codex|claude(?: code(?= to ))?) (?:to )?(\S.*)$/is', $part, $match)
                 && ! preg_match('/^(codex|claude(?: code)?) to (\S.*)$/is', $part, $match)) {
                 return $clarify;
             }
@@ -202,10 +202,14 @@ class LocalAgents
         if ($owners[0] === $owners[1]) {
             return $clarify;
         }
+        // A short verb + object, optionally scoped to a single module or path.
+        // Leave longer clauses for individual review rather than guessing their scope.
+        $word = '[\pL\pN_.\/#-]+';
+        $brief = '/^\pL+ (?:the |an? )?'.$word.'(?: '.$word.')?(?: (?:for|covering|on|about|in|of) '.$word.')?[!?]?\z/iu';
         foreach ($tasks as $task) {
-            if (ImagePreview::requested($task)
-                || preg_match('/[\r\n;@,"]|[.!?]\s|\b(?:codex|claude|open ?code|based on|depending on|using the results?|and (?:ask|have))\b/iu', $task)
-                || preg_match('/\b(?:if|unless|then|after|before|once|without|no|not|never|avoid|except|instead|but|depends|wait|following|don.t|it|its|them|their|this|that|those|these|previous|former|latter|both|either|neither|other|same)\b/iu', $task)) {
+            if (! preg_match($brief, $task) || ImagePreview::requested($task)
+                || preg_match('/\b(?:codex|claude|open ?code|based|using|depends?|depending|wait|following|resulting|results?|outputs?|changes|edits|patch|previous|former|latter)\b/iu', $task)
+                || preg_match('/\b(?:and|or|if|unless|when|while|until|then|after|before|once|without|no|not|never|avoid|except|instead|but|it|its|them|their|this|that|those|these|each|both|either|neither|other|same)\b/iu', $task)) {
                 return $clarify;
             }
         }

@@ -420,9 +420,13 @@ it('stages two signed worktrees and streams concurrent independent CLI results',
         ->and($agents->proposal('Ask Codex to write tests and Claude to check docs and Codex to review code', $pieces))->not->toContain('data-handoff');
     $preview('Ask Codex to write tests and Claude to lint the docs');
     $preview('Have Codex review checkout and have Claude review docs');
+    expect($agents->proposal('Have Claude code a parser and have Codex review checkout', $pieces))->toContain('<blockquote>code a parser</blockquote>');
     expect($agents->proposal('Ask Codex to compare Codex and Claude to test performance', $pieces))->toContain('<blockquote>compare Codex and Claude to test performance</blockquote>');
     foreach (['@codex implement checkout and @claude review Codex’s changes',
         '@codex fix a bug and @claude write tests based on the fix',
+        'Ask Codex to implement a parser and Claude to review the resulting changes',
+        'Ask Codex to write tests for checkout and Claude to update docs for checkout when the tests pass',
+        'Ask Codex to write tests and Claude to review each change',
         'Ask Codex to review auth and Claude to review billing, no changes to either'] as $dependent) {
         expect($agents->proposal($dependent, $pieces))->toContain('data-no-history')->not->toContain('data-handoff');
     }

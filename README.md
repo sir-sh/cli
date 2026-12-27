@@ -312,7 +312,8 @@ For two named assignments, install the Codex and Claude integration profiles,
 sign in to their CLIs and start Sir from the root of a trusted Git project.
 Try **Ask Codex to write tests for checkout and Claude to document checkout**
 or **@claude review billing and @codex review checkout**. Keep tasks independent.
-Sir uses simple phrasing rules. Review both previews for missing context or
+Sir recognizes short verb-and-object assignments with an optional scope
+such as “for checkout”. Review both previews for missing context or
 shared instructions. If one task needs the other’s edits, run it separately
 after reviewing and committing the first result.
 
