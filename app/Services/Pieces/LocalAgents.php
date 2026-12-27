@@ -175,8 +175,8 @@ class LocalAgents
     /** Named pairs can also cover two tasks of the same kind. */
     private function namedPlan(string $text, array $pieces): ?string
     {
-        $parts = preg_split('/,?\s+and\s+(?=@(?:codex|claude)\b|(?:ask |have )(?:codex|claude)\b|(?:codex|claude(?: code)?) to )/i', $text);
-        if (count($parts) < 2 || ! preg_match('/^(?:@|ask |have )(?:codex|claude)\b/i', $text)) {
+        $parts = preg_split('/,?\s+and\s+(?=@(?:codex|claude)(?![a-z0-9-])|(?:ask |have )(?:codex|claude)(?![a-z0-9-])|(?:codex|claude(?: code)?) to )/i', $text);
+        if (count($parts) < 2 || ! preg_match('/^(?:@|ask |have )(?:codex|claude)(?![a-z0-9-])/i', $text)) {
             return null;
         }
         $clarify = '<p data-no-history>Give each agent an independent assignment or ask one agent at a time. Include any restrictions in each task.</p>';

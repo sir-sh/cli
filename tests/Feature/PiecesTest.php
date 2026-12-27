@@ -426,6 +426,9 @@ it('stages two signed worktrees and streams concurrent independent CLI results',
         ->and($agents->proposal('Ask Codex to write tests and Claude to check docs and Codex to review code', $pieces))->not->toContain('data-handoff');
     $preview('Ask Codex to write tests and Claude to lint the docs');
     $preview('Have Codex review checkout and have Claude review docs');
+    $custom = $pieces + ['integration/codex-docs' => [...$this->codex, 'id' => 'codex-docs', 'focus' => 'docs']];
+    expect($agents->proposal('@codex-docs compare Codex and Claude to their competitors', $custom))
+        ->toContain('data-specialist="codex-docs"', '<blockquote>compare Codex and Claude to their competitors</blockquote>');
     $preview('@codex review checkout and @claude review checkout');
     $preview('@codex write tests for billing and @claude write tests for checkout');
     expect($agents->proposal('Have Claude code a parser and have Codex review checkout', $pieces))->toContain('<blockquote>code a parser</blockquote>');
