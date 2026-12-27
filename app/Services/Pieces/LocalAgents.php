@@ -206,7 +206,15 @@ class LocalAgents
         // Leave longer clauses for individual review rather than guessing their scope.
         $word = '[\pL\pN_.\/#-]+';
         $brief = '/^(\pL+) (?:the |an? )?((?:unit |integration |functional |api |release |test |code |pull )?'.$word.')(?: (?:for|covering|on|about|in|of) ('.$word.'))?[!?]?\z/iu';
-        $normalize = static fn ($value) => mb_strtolower(preg_replace('/^(?:\.\/)+/', '', rtrim($value, './')));
+        $normalize = static function (string $value): string {
+            $value = mb_strtolower(preg_replace('/^(?:\.\/)+/', '', rtrim($value, './')));
+
+            return match (true) {
+                (bool) preg_match('/^(?:(?:unit|integration|functional|api) )?tests?$/', $value) => 'tests',
+                in_array($value, ['docs', 'doc', 'documentation', 'readme', 'readme.md'], true) => 'docs',
+                default => $value,
+            };
+        };
         $subjects = [];
         $scopes = [];
         $writes = [];
@@ -219,7 +227,8 @@ class LocalAgents
             }
             $subjects[] = $normalize($parts[2]);
             $scopes[] = $normalize($parts[3] ?? '');
-            $writes[] = preg_match('/^(?:create|add|write|implement|build|code|generate|regenerate|draft|make|fix|update|edit|modify|refactor|rewrite|rename|remove|delete|change|improve)$/i', $parts[1]);
+            // Treat unfamiliar verbs conservatively when the same object is named.
+            $writes[] = ! preg_match('/^(?:review|inspect|audit|explain|read|analy[sz]e|check|verify|assess|evaluate|compare|describe|summari[sz]e)$/i', $parts[1]);
         }
         // A consumer cannot rely on an artifact another agent is creating.
         foreach ([0, 1] as $i) {

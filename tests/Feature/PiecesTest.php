@@ -435,6 +435,9 @@ it('stages two signed worktrees and streams concurrent independent CLI results',
         '@codex create NewClass.php and @claude review ./NewClass.php.',
         'Ask Codex to write a parser and Claude to document the parser',
         '@claude write tests for checkout and @codex build checkout',
+        '@codex write unit tests for checkout and @claude run tests for checkout',
+        '@codex create a test and @claude run the tests',
+        '@codex develop a parser and @claude document the parser',
         '@codex add tests and @claude run the new tests',
         '@codex fix login and @claude verify the fix',
         '@codex fix login and @claude verify the fix.',
@@ -500,7 +503,7 @@ it('stages two signed worktrees and streams concurrent independent CLI results',
     expect(is_file($this->root.'/checking'))->toBeTrue()
         ->and(is_file($this->root.'/blocked'))->toBeFalse();
 
-    $used = $preview('@codex Single review and @claude Single review');
+    $used = $preview('@codex review Single and @claude review Single');
     $agents->delegate($used[1], 'review');
     unlink($this->root.'/codex.input');
     expect(fn () => $agents->parallel($used, $modes, $discard))->toThrow(RuntimeException::class)
