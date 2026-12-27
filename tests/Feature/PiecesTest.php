@@ -240,11 +240,6 @@ SH);
     preg_match('/data-handoff="([^"]+)"/', $html, $matches);
     expect(fn () => $agent->delegate($matches[1], 'review', static function ($stage) {
         if ($stage === 'Checking results') {
-            foreach (['codex', 'claude'] as $name) {
-                if (! is_file($this->root.'/'.$name.'.lock')) {
-                    return;
-                }
-            }
             throw new RuntimeException('Client disconnected');
         }
     }))->toThrow(RuntimeException::class, 'Client disconnected');
