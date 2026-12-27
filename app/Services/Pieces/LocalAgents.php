@@ -44,11 +44,21 @@ class LocalAgents
         return $env;
     }
 
-    private function git(array $args): ?string
+    private function git(array $args, bool $paired = false): ?string
     {
         $git = new Process(['git', '-c', 'core.hooksPath=/dev/null', ...$args], getcwd(), $this->env(), null, 25);
         try {
-            return $git->run() === 0 ? trim($git->getOutput()) : null;
+            if ($paired) {
+                $git->start();
+                while ($git->isRunning()) {
+                    $git->checkTimeout();
+                    Fiber::suspend();
+                }
+            } else {
+                $git->run();
+            }
+
+            return $git->isSuccessful() ? trim($git->getOutput()) : null;
         } catch (\Throwable) {
             return null;
         }
@@ -166,10 +176,15 @@ class LocalAgents
     {
         $text = preg_replace('/^(?:(?:can|could|would|will) you )?(?:please )?/i', '', $text);
         // Explicit named pairs can also cover two independent tasks of the same kind.
-        if (preg_match('/^(?:ask |have |@)(codex|claude(?: code)?) (?:to )?(.+?),? and (?=@|(?:ask |have )?(?:codex|claude(?: code)?) to )(?:ask |have |@)?(codex|claude(?: code)?) (?:to )?(.+)$/i', $text, $pair)) {
+        // A literal @claude ends at the space. In "@claude code a parser", code is the verb.
+        $name = '(codex|claude(?:(?<!@claude) code)?)';
+        $action = '(?:add|analy[sz]e|audit|build|check|code|compare|create|debug|describe|document|draft|explain|find|fix|implement|improve|inspect|investigate|list|read|refactor|review|run|summari[sz]e|test|update|verify|write)\b';
+        // Bare "and Claude to ..." can also be the object of a comparison.
+        $second = '(?=@|(?:ask |have )(?:codex|claude(?: code)?) to |(?:codex|claude(?: code)?) to '.$action.')';
+        if (preg_match('/^(?:ask |have |@)'.$name.' (?:to )?(.+?),? and '.$second.'(?:ask |have |@)?'.$name.' (?:to )?(.+)$/i', $text, $pair)) {
             $owners = array_map(static fn ($name) => strtolower(explode(' ', $name)[0]), [$pair[1], $pair[3]]);
             $tasks = [$pair[2], $pair[4]];
-            if ($owners[0] === $owners[1] || preg_match('/\b(?:if|unless|then|after|before|once|without|not|never|instead|depends|wait|following|don.t)\b|[\r\n;@]/iu', implode(' ', $tasks))
+            if ($owners[0] === $owners[1] || preg_match('/\b(?:if|unless|then|after|before|once|without|not|never|instead|depends|wait|following|don.t|it|its|them|their|that|those|these|previous|former|latter)\b|[\r\n;@]|\band (?:ask |have )?(?:codex|claude(?: code)?|open ?code) to\b/iu', implode(' ', $tasks))
                 || ImagePreview::requested($tasks[0]) || ImagePreview::requested($tasks[1])) {
                 return '<p>Give each agent an independent assignment or ask one agent at a time.</p>';
             }
@@ -298,9 +313,11 @@ class LocalAgents
         $start = time();
         $pulse = microtime(true);
         $closing = false;
+        $stages = [];
         try {
             foreach ($jobs as $i => $job) {
-                $progress = static function (string $stage) use ($emit, $i, $start, &$closing) {
+                $progress = static function (string $stage) use ($emit, $i, $start, &$closing, &$stages) {
+                    $stages[$i] = $stage;
                     if (! $closing) {
                         $emit(['slot' => $i, 'stage' => $stage, 'elapsed' => time() - $start]);
                     }
@@ -320,8 +337,7 @@ class LocalAgents
                 }
                 if (microtime(true) - $pulse >= 1) {
                     foreach (array_keys($live) as $i) {
-                        $stage = $modes[$i] === 'review' ? 'Reviewing' : 'Working';
-                        $emit(['slot' => $i, 'stage' => $stage, 'elapsed' => time() - $start]);
+                        $emit(['slot' => $i, 'stage' => $stages[$i], 'elapsed' => time() - $start]);
                     }
                     $pulse = microtime(true);
                 }
@@ -331,14 +347,23 @@ class LocalAgents
             }
         } finally {
             $closing = true;
-            // An interrupted stream or a second workspace that could not be staged.
-            foreach ($live as $fiber) {
-                if ($fiber->isSuspended()) {
-                    try {
-                        $fiber->throw(new RuntimeException('Pair stopped.'));
-                    } catch (\Throwable) {
-                        // Each fiber stops its child and inspects its own worktree in finally.
+            // On disconnect, signal every live CLI before draining any Git cleanup.
+            // A job already inspecting its worktree can finish that inspection.
+            while ($live) {
+                foreach ($live as $i => $fiber) {
+                    if ($fiber->isSuspended()) {
+                        try {
+                            $fiber->resume(false);
+                        } catch (\Throwable) {
+                            // Preserve the original stream or setup error.
+                        }
                     }
+                    if (! $fiber->isSuspended()) {
+                        unset($live[$i]);
+                    }
+                }
+                if ($live) {
+                    usleep(50000);
                 }
             }
         }
@@ -373,17 +398,20 @@ class LocalAgents
             $task .= "\nIf you create an image, save a PNG preview of that new image as ".$preview.' in the worktree root. Limit the preview to 5 MiB and 2048 pixels per side. Do not copy unrelated files.';
         }
         try {
-            if ($paired) {
-                Fiber::suspend();
+            if ($paired && Fiber::suspend() === false) {
+                throw new RuntimeException('Pair stopped.');
             }
             $result = $this->invoke($bin, $piece, $mode, $tree, $task, $progress, $paired);
             $progress?->__invoke('Checking results');
             $image = $preview ? ImagePreview::read($tree, $preview) : null;
         } finally {
+            if ($paired) {
+                Fiber::suspend();
+            }
             // Never force removal, even on failure. Preserve edits and unexpected commits.
-            $clean = $this->git(['-C', $tree, 'rev-parse', 'HEAD']) === $ticket['head']
-                && $this->git(['-C', $tree, 'status', '--porcelain', '--ignored', '--untracked-files=all', '--ignore-submodules=none']) === '';
-            $kept = ! $clean || $this->git(['worktree', 'remove', $tree]) === null;
+            $clean = $this->git(['-C', $tree, 'rev-parse', 'HEAD'], $paired) === $ticket['head']
+                && $this->git(['-C', $tree, 'status', '--porcelain', '--ignored', '--untracked-files=all', '--ignore-submodules=none'], $paired) === '';
+            $kept = ! $clean || $this->git(['worktree', 'remove', $tree], $paired) === null;
         }
 
         return ['label' => self::LABELS[$piece['provider']], 'text' => $result,
@@ -422,7 +450,9 @@ class LocalAgents
                     $next = microtime(true) + 1;
                 }
                 if ($paired) {
-                    Fiber::suspend();
+                    if (Fiber::suspend() === false) {
+                        return null;
+                    }
                 } else {
                     usleep(50000);
                 }

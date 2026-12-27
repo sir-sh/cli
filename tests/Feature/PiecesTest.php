@@ -384,6 +384,10 @@ it('stages two signed worktrees and streams concurrent independent CLI results',
         $home = getenv('HOME');
         file_put_contents("$home/$me.input", $input);
         file_put_contents("$home/$me.cwd", getcwd());
+        if (str_contains($input, 'Slow status')) {
+            file_put_contents('.gitattributes', "code.txt filter=slow\n");
+            file_put_contents('code.txt', 'different'); touch('code.txt', 1000000000);
+        }
         if (str_contains($input, 'Hold')) { sleep(8); exit(1); }
         if (str_contains($input, 'Single')) { echo '{"result":"single"}'; exit; }
         if (in_array('workspace-write',$argv,true) || in_array('acceptEdits',$argv,true)) file_put_contents('code.txt', $me);
@@ -409,6 +413,11 @@ it('stages two signed worktrees and streams concurrent independent CLI results',
     };
     $tokens = $preview('Write tests for checkout and update docs for checkout');
     $named = $preview('Ask Codex to Fail the task and Claude Code to review checkout');
+    expect($agents->proposal('@claude code a parser and @codex review docs', $pieces))->toContain('<blockquote>code a parser</blockquote>')
+        ->and($agents->proposal('@codex review docs and @claude code a parser', $pieces))->toContain('<blockquote>code a parser</blockquote>')
+        ->and($agents->proposal('Ask Codex to compare Codex and Claude to the competition', $pieces))->toContain('<blockquote>compare Codex and Claude to the competition</blockquote>')
+        ->and($agents->proposal('Ask Codex to write a parser and Claude to document it', $pieces))->not->toContain('data-handoff')
+        ->and($agents->proposal('Ask Codex to write tests and Claude to check docs and Codex to review code', $pieces))->not->toContain('data-handoff');
     $discard = static fn ($event) => null;
     $modes = ['edit', 'review'];
     expect($agents->proposal('Ask Codex to review after deployment and Claude to document checkout', $pieces))->not->toContain('data-handoff')
@@ -443,6 +452,25 @@ it('stages two signed worktrees and streams concurrent independent CLI results',
         ->and($partial[1]['text'])->toBe('Claude result')
         ->and(file_get_contents($partial[1]['worktree'].'/code.txt'))->toBe('claude');
 
+    // Make Claude's Git status wait for the other agent's result event.
+    file_put_contents($this->root.'/slow.php', <<<'PHP'
+    <?php
+    $home = getenv('HOME');
+    touch("$home/checking");
+    for ($i=0; $i<250 && !is_file("$home/reported"); $i++) usleep(10000);
+    if (!is_file("$home/reported")) touch("$home/blocked");
+    echo stream_get_contents(STDIN);
+    PHP);
+    $git('config', 'filter.slow.clean', escapeshellarg(PHP_BINARY).' "$HOME/slow.php"');
+    $slow = $preview('@codex review code and @claude Slow status');
+    $agents->parallel($slow, ['review', 'review'], function ($event) {
+        if (isset($event['result']) && $event['slot'] === 0) {
+            touch($this->root.'/reported');
+        }
+    });
+    expect(is_file($this->root.'/checking'))->toBeTrue()
+        ->and(is_file($this->root.'/blocked'))->toBeFalse();
+
     $used = $preview('@codex Single review and @claude Single review');
     $agents->delegate($used[1], 'review');
     unlink($this->root.'/codex.input');
@@ -456,5 +484,5 @@ it('stages two signed worktrees and streams concurrent independent CLI results',
         }
     };
     expect(fn () => $agents->parallel($stop, ['review', 'review'], $disconnect))->toThrow(RuntimeException::class)
-        ->and(glob($this->root.'/.sir/agent-runs/*/project'))->toHaveCount(2);
+        ->and(glob($this->root.'/.sir/agent-runs/*/project'))->toHaveCount(3);
 });
