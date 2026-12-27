@@ -195,9 +195,13 @@ class LocalAgents
             $tasks[] = $match[2];
         }
         // "Compare Codex and Claude to ..." is one comparison, regardless of the next verb.
-        if (preg_match('/^(?:codex|claude)\b/i', $parts[1])
-            && preg_match('/\b(?:codex|claude(?: code)?|open ?code)$/i', $tasks[0])) {
-            return preg_match('/\bcompare\b/i', $tasks[0]) ? null : $clarify;
+        if (preg_match('/^(?:codex|claude)\b/i', $parts[1])) {
+            if (preg_match('/\bcompare\b/i', $tasks[0])) {
+                return null;
+            }
+            if (preg_match('/\b(?:codex|claude(?: code)?|open ?code)$/i', $tasks[0])) {
+                return $clarify;
+            }
         }
         if ($owners[0] === $owners[1]) {
             return $clarify;
@@ -210,9 +214,13 @@ class LocalAgents
             // Compare the final name conservatively. "File.php in src" and
             // "src/./File.php" may refer to the same file in either checkout.
             $value = mb_strtolower(basename(rtrim($value, './')));
+            if ($value === 'test suite') {
+                return 'tests';
+            }
+            $value = preg_replace('/^.* /', '', $value);
 
             return match (true) {
-                (bool) preg_match('/^(?:(?:unit|integration|functional|api) )?tests?$/', $value) => 'tests',
+                in_array($value, ['test', 'tests'], true) => 'tests',
                 in_array($value, ['docs', 'doc', 'documentation', 'readme', 'readme.md'], true) => 'docs',
                 default => $value,
             };

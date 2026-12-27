@@ -433,7 +433,11 @@ it('stages two signed worktrees and streams concurrent independent CLI results',
     $preview('@codex write tests for billing and @claude write tests for checkout');
     expect($agents->proposal('Have Claude code a parser and have Codex review checkout', $pieces))->toContain('<blockquote>code a parser</blockquote>');
     expect($agents->proposal('Ask Codex to compare Codex and Claude to test performance', $pieces))->toContain('<blockquote>compare Codex and Claude to test performance</blockquote>');
+    expect($agents->proposal('Ask Codex to compare Gemini and Claude to measure latency', $pieces))->toContain('<blockquote>compare Gemini and Claude to measure latency</blockquote>');
     foreach (['@codex implement checkout and @claude review Codex’s changes',
+        '@codex add tests and @claude run the test suite',
+        '@codex create api docs and @claude read docs',
+        '@codex create a release plan and @claude review the plan',
         '@codex fix a bug and @claude write tests based on the fix',
         '@codex create NewClass.php and @claude review ./NewClass.php.',
         '@codex create Example.php in src and @claude review src/Example.php',
