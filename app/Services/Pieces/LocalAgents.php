@@ -207,7 +207,9 @@ class LocalAgents
         $word = '[\pL\pN_.\/#-]+';
         $brief = '/^(\pL+) (?:the |an? )?((?:unit |integration |functional |api |release |test |code |pull )?'.$word.')(?: (?:for|covering|on|about|in|of) ('.$word.'))?[!?]?\z/iu';
         $normalize = static function (string $value): string {
-            $value = mb_strtolower(preg_replace('/^(?:\.\/)+/', '', rtrim($value, './')));
+            // Compare the final name conservatively. "File.php in src" and
+            // "src/./File.php" may refer to the same file in either checkout.
+            $value = mb_strtolower(basename(rtrim($value, './')));
 
             return match (true) {
                 (bool) preg_match('/^(?:(?:unit|integration|functional|api) )?tests?$/', $value) => 'tests',
