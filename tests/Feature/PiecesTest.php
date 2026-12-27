@@ -240,6 +240,11 @@ SH);
     preg_match('/data-handoff="([^"]+)"/', $html, $matches);
     expect(fn () => $agent->delegate($matches[1], 'review', static function ($stage) {
         if ($stage === 'Checking results') {
+            foreach (['codex', 'claude'] as $name) {
+                if (! is_file($this->root.'/'.$name.'.lock')) {
+                    return;
+                }
+            }
             throw new RuntimeException('Client disconnected');
         }
     }))->toThrow(RuntimeException::class, 'Client disconnected');
@@ -388,7 +393,13 @@ it('stages two signed worktrees and streams concurrent independent CLI results',
             file_put_contents('.gitattributes', "code.txt filter=slow\n");
             file_put_contents('code.txt', 'different'); touch('code.txt', 1000000000);
         }
-        if (str_contains($input, 'Hold')) { sleep(8); exit(1); }
+        if (str_contains($input, 'Hold')) {
+            $lock = fopen("$home/$me.lock", 'w');
+            flock($lock, LOCK_EX);
+            sleep(8);
+            touch("$home/$me.finished");
+            exit(1);
+        }
         if (str_contains($input, 'Single')) { echo '{"result":"single"}'; exit; }
         if (in_array('workspace-write',$argv,true) || in_array('acceptEdits',$argv,true)) file_put_contents('code.txt', $me);
         touch("$home/$me.ready");
@@ -420,10 +431,15 @@ it('stages two signed worktrees and streams concurrent independent CLI results',
         ->and($agents->proposal('Ask Codex to write tests and Claude to check docs and Codex to review code', $pieces))->not->toContain('data-handoff');
     $preview('Ask Codex to write tests and Claude to lint the docs');
     $preview('Have Codex review checkout and have Claude review docs');
+    $preview('@codex review checkout and @claude review checkout');
+    $preview('@codex write tests for billing and @claude write tests for checkout');
     expect($agents->proposal('Have Claude code a parser and have Codex review checkout', $pieces))->toContain('<blockquote>code a parser</blockquote>');
     expect($agents->proposal('Ask Codex to compare Codex and Claude to test performance', $pieces))->toContain('<blockquote>compare Codex and Claude to test performance</blockquote>');
     foreach (['@codex implement checkout and @claude review Codex’s changes',
         '@codex fix a bug and @claude write tests based on the fix',
+        '@codex create NewClass.php and @claude review ./NewClass.php.',
+        'Ask Codex to write a parser and Claude to document the parser',
+        '@claude write tests for checkout and @codex build checkout',
         '@codex add tests and @claude run the new tests',
         '@codex fix login and @claude verify the fix',
         '@codex fix login and @claude verify the fix.',
@@ -496,11 +512,22 @@ it('stages two signed worktrees and streams concurrent independent CLI results',
         ->and(file_exists($this->root.'/codex.input'))->toBeFalse();
     $stop = $preview('@codex Hold first and @claude Hold second');
     $updates = 0;
-    $disconnect = static function ($event) use (&$updates) {
+    $disconnect = function ($event) use (&$updates) {
         if (($event['stage'] ?? null) === 'Reviewing' && ++$updates > 2) {
+            foreach (['codex', 'claude'] as $name) {
+                if (! is_file($this->root.'/'.$name.'.lock')) {
+                    return;
+                }
+            }
             throw new RuntimeException('Client disconnected');
         }
     };
     expect(fn () => $agents->parallel($stop, ['review', 'review'], $disconnect))->toThrow(RuntimeException::class)
         ->and(glob($this->root.'/.sir/agent-runs/*/project'))->toHaveCount(3);
+    foreach (['codex', 'claude'] as $name) {
+        $lock = fopen($this->root.'/'.$name.'.lock', 'r+');
+        expect(flock($lock, LOCK_EX | LOCK_NB))->toBeTrue()
+            ->and(is_file($this->root.'/'.$name.'.finished'))->toBeFalse();
+        fclose($lock);
+    }
 });

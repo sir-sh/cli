@@ -205,12 +205,27 @@ class LocalAgents
         // A short verb + object, optionally scoped to a single module or path.
         // Leave longer clauses for individual review rather than guessing their scope.
         $word = '[\pL\pN_.\/#-]+';
-        $brief = '/^\pL+ (?:the |an? )?(?:unit |integration |functional |api |release |test |code |pull )?'.$word.'(?: (?:for|covering|on|about|in|of) '.$word.')?[!?]?\z/iu';
+        $brief = '/^(\pL+) (?:the |an? )?((?:unit |integration |functional |api |release |test |code |pull )?'.$word.')(?: (?:for|covering|on|about|in|of) ('.$word.'))?[!?]?\z/iu';
+        $normalize = static fn ($value) => mb_strtolower(preg_replace('/^(?:\.\/)+/', '', rtrim($value, './')));
+        $subjects = [];
+        $scopes = [];
+        $writes = [];
         foreach ($tasks as $task) {
-            if (! preg_match($brief, $task) || ImagePreview::requested($task)
+            if (! preg_match($brief, $task, $parts) || ImagePreview::requested($task)
                 || preg_match('/\b(?:codex|claude|open ?code|based|using|depends?|depending|wait|following|resulting|results?|outputs?|changes?|edits|patch|diff|new|updated|generated|added|created|modified|revised|previous|former|latter)\b/iu', $task)
                 || preg_match('/\s(?:fix(?:es)?|update|implementation|solution|revision|report|response|summary|commit|work|rewrite)\b/iu', $task)
                 || preg_match('/\b(?:and|or|if|unless|when|while|until|then|after|before|once|without|no|not|never|avoid|except|instead|but|it|its|them|their|this|that|those|these|each|both|either|neither|other|same)\b/iu', $task)) {
+                return $clarify;
+            }
+            $subjects[] = $normalize($parts[2]);
+            $scopes[] = $normalize($parts[3] ?? '');
+            $writes[] = preg_match('/^(?:create|add|write|implement|build|code|generate|regenerate|draft|make|fix|update|edit|modify|refactor|rewrite|rename|remove|delete|change|improve)$/i', $parts[1]);
+        }
+        // A consumer cannot rely on an artifact another agent is creating.
+        foreach ([0, 1] as $i) {
+            $peer = 1 - $i;
+            if ($writes[$i] && ($subjects[$i] === $scopes[$peer]
+                || ($subjects[$i] === $subjects[$peer] && (! $scopes[$i] || ! $scopes[$peer] || $scopes[$i] === $scopes[$peer])))) {
                 return $clarify;
             }
         }
