@@ -50,7 +50,7 @@
       delete card.dataset.handoff;
       return {row,card,provider,specialist,handoff,task:card.querySelector('blockquote').textContent};
     });
-    intro.textContent = 'Choose each agent’s permissions. They’ll run in separate worktrees from the same commit. Both providers may charge for usage.';
+    intro.textContent = 'Check that the tasks are independent. Each agent starts from the same commit and can’t see the other’s edits.';
     const start = button('Run in parallel',run);
     start.className = 'pair-start';
     start.disabled = true;
@@ -74,7 +74,7 @@
     plan.append(bar);
     let running = false;
     for (const job of jobs) {
-      const heading = create('strong',job.provider + ' · @' + job.specialist);
+      const heading = create('strong',job.provider + ' · ' + job.card.querySelector('strong').textContent);
       controls.face(heading,job.specialist);
       const brief = job.card.querySelector('blockquote').cloneNode(true);
       const scope = create('small',job.card.querySelector('code').parentElement.textContent);
@@ -99,7 +99,7 @@
       job.row.dataset.private = '';
       job.row.replaceChildren(heading,brief,scope,options);
     }
-    const notice = create('p','Only delegate trusted projects. Each CLI may send its task and committed code to its provider and use its own tools. Sir won’t merge edits.');
+    const notice = create('p','Only delegate trusted projects. Each CLI may send its task and committed code to its provider and run tools. Both providers may charge for usage. Sir won’t merge edits.');
     notice.className = 'note';
     bar.prepend(notice);
 

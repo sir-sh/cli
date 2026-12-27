@@ -32,7 +32,7 @@ function page(send) {
     const card = new Element('section');
     card.dataset = {provider,specialist:provider,handoff:'ticket-'+i};
     card.querySelector = selector => selector === 'code' ? {parentElement:{textContent:'abc'}} :
-      new Element('blockquote','Task for '+provider);
+      selector === 'strong' ? new Element('strong','@'+provider+' · Test coverage') : new Element('blockquote','Task for '+provider);
     row.querySelector = () => card;
     return row;
   });
@@ -58,6 +58,7 @@ function page(send) {
 test('two mode selections and a final confirmation are required, separate runs and cancellation send nothing', async () => {
   let sent = 0;
   const {plan,rows,state} = page(()=>sent++);
+  assert.equal(rows[0].firstChild.textContent,'codex · @codex · Test coverage');
   const start = plan.button('Run in parallel');
   assert.equal(start.disabled,true);
   rows[0].button('Review only').onclick();

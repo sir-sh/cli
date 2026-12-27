@@ -197,7 +197,7 @@ class LocalAgents
         // "Compare Codex and Claude to ..." is one comparison, regardless of the next verb.
         if (preg_match('/^(?:codex|claude)\b/i', $parts[1])
             && preg_match('/\b(?:codex|claude(?: code)?|open ?code)$/i', $tasks[0])) {
-            return null;
+            return preg_match('/\bcompare\b/i', $tasks[0]) ? null : $clarify;
         }
         if ($owners[0] === $owners[1]) {
             return $clarify;
@@ -205,10 +205,11 @@ class LocalAgents
         // A short verb + object, optionally scoped to a single module or path.
         // Leave longer clauses for individual review rather than guessing their scope.
         $word = '[\pL\pN_.\/#-]+';
-        $brief = '/^\pL+ (?:the |an? )?'.$word.'(?: '.$word.')?(?: (?:for|covering|on|about|in|of) '.$word.')?[!?]?\z/iu';
+        $brief = '/^\pL+ (?:the |an? )?(?:unit |integration |functional |api |release |test |code |pull )?'.$word.'(?: (?:for|covering|on|about|in|of) '.$word.')?[!?]?\z/iu';
         foreach ($tasks as $task) {
             if (! preg_match($brief, $task) || ImagePreview::requested($task)
-                || preg_match('/\b(?:codex|claude|open ?code|based|using|depends?|depending|wait|following|resulting|results?|outputs?|changes|edits|patch|previous|former|latter)\b/iu', $task)
+                || preg_match('/\b(?:codex|claude|open ?code|based|using|depends?|depending|wait|following|resulting|results?|outputs?|changes?|edits|patch|diff|new|updated|generated|added|created|modified|revised|previous|former|latter)\b/iu', $task)
+                || preg_match('/\s(?:fix(?:es)?|update|implementation|solution|revision|report|response|summary|commit|work|rewrite)[!?]?$/iu', $task)
                 || preg_match('/\b(?:and|or|if|unless|when|while|until|then|after|before|once|without|no|not|never|avoid|except|instead|but|it|its|them|their|this|that|those|these|each|both|either|neither|other|same)\b/iu', $task)) {
                 return $clarify;
             }
