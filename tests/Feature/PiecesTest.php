@@ -362,3 +362,99 @@ it('round trips a dashboard without accepting arbitrary calculations, sizes or s
         expect(fn () => Piece::parse('widget/pulse', Piece::encode([...$data, ...$bad])))->toThrow(RuntimeException::class);
     }
 });
+
+it('stages two signed worktrees and streams concurrent independent CLI results', function () {
+    if (PHP_OS_FAMILY === 'Windows') {
+        $this->markTestSkipped('Local POSIX CLIs');
+    }
+    $git = static fn (...$args) => (new Process(['git', ...$args]))->mustRun();
+    $git('init', '-q');
+    file_put_contents('code.txt', 'committed');
+    $git('add', 'code.txt');
+    $git('-c', 'user.name=Tester', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '-m', 'Initial');
+    file_put_contents('code.txt', 'local');
+    foreach (['codex', 'claude'] as $name) {
+        $bin = $this->root.'/'.$name;
+        file_put_contents($bin, '#!'.PHP_BINARY."\n".<<<'PHP'
+        <?php
+        $me = basename(__FILE__);
+        $other = $me === 'codex' ? 'claude' : 'codex';
+        if (getenv('SIR_DASHBOARD_KEY') || file_get_contents('code.txt') !== 'committed') exit(2);
+        $input = stream_get_contents(STDIN);
+        $home = getenv('HOME');
+        file_put_contents("$home/$me.input", $input);
+        file_put_contents("$home/$me.cwd", getcwd());
+        if (str_contains($input, 'Hold')) { sleep(8); exit(1); }
+        if (str_contains($input, 'Single')) { echo '{"result":"single"}'; exit; }
+        if (in_array('workspace-write',$argv,true) || in_array('acceptEdits',$argv,true)) file_put_contents('code.txt', $me);
+        touch("$home/$me.ready");
+        for ($i=0; $i<200 && !is_file("$home/$other.ready"); $i++) usleep(10000);
+        if (!is_file("$home/$other.ready") || file_get_contents('code.txt') === $other) exit(3);
+        if (str_contains($input,'Fail')) exit(4);
+        if ($me === 'codex') { usleep(350000); echo 'Codex result'; }
+        else echo '{"result":"Claude result","is_error":false}';
+        PHP);
+        chmod($bin, 0700);
+        putenv('SIR_'.strtoupper($name).'_BIN='.$bin);
+        Piece::install('integration/'.$name, Piece::encode([...$this->codex, 'id' => $name, 'provider' => $name]));
+    }
+    $agents = new LocalAgents;
+    $pieces = Piece::installed();
+    $preview = function ($prompt) use ($agents, $pieces) {
+        $html = $agents->proposal($prompt, $pieces);
+        expect($html)->toContain('data-parallel');
+        preg_match_all('/data-handoff="([^"]+)"/', $html, $matches);
+
+        return $matches[1];
+    };
+    $tokens = $preview('Write tests for checkout and update docs for checkout');
+    $named = $preview('Ask Codex to Fail the task and Claude Code to review checkout');
+    $discard = static fn ($event) => null;
+    $modes = ['edit', 'review'];
+    expect($agents->proposal('Ask Codex to review after deployment and Claude to document checkout', $pieces))->not->toContain('data-handoff')
+        ->and($agents->proposal('Ask Codex to compare OpenCode and Claude behavior', $pieces))->not->toContain('data-parallel')
+        ->and($agents->proposal('@codex review code and @claude check tests', []))->toContain('Install both')
+        ->and(fn () => $agents->parallel(null, $modes, $discard))->toThrow(RuntimeException::class)
+        ->and(fn () => $agents->parallel($tokens, ['edit'], $discard))->toThrow(RuntimeException::class)
+        ->and(fn () => $agents->parallel(array_reverse($tokens), $modes, $discard))->toThrow(RuntimeException::class)
+        ->and(fn () => $agents->parallel([$tokens[0], $named[1]], $modes, $discard))->toThrow(RuntimeException::class)
+        ->and(fn () => $agents->parallel($tokens, ['review', 'unknown'], $discard))->toThrow(RuntimeException::class)
+        ->and(file_exists($this->root.'/codex.input'))->toBeFalse();
+    $events = [];
+    $emit = static function ($event) use (&$events) {
+        $events[] = $event;
+    };
+    $agents->parallel($tokens, $modes, $emit);
+    $reports = array_column(array_filter($events, fn ($event) => isset($event['result'])), 'result', 'slot');
+    expect(array_keys($reports))->toBe([1, 0])
+        ->and($reports[0]['text'])->toBe('Codex result')
+        ->and($reports[1]['text'])->toBe('Claude result')
+        ->and($reports[1]['worktree'])->toBeNull()
+        ->and(file_get_contents($reports[0]['worktree'].'/code.txt'))->toBe('codex')
+        ->and(file_get_contents('code.txt'))->toBe('local')
+        ->and(file_get_contents($this->root.'/codex.input'))->toContain('Write tests for checkout')->not->toContain('update docs')
+        ->and(file_get_contents($this->root.'/claude.input'))->toContain('update docs for checkout')->not->toContain('Write tests')
+        ->and(file_get_contents($this->root.'/claude.cwd'))->not->toBe(file_get_contents($this->root.'/codex.cwd'))
+        ->and(fn () => $agents->parallel($tokens, $modes, $discard))->toThrow(RuntimeException::class);
+    $events = [];
+    $agents->parallel($named, ['review', 'edit'], $emit);
+    $partial = array_column(array_filter($events, fn ($event) => isset($event['result'])), 'result', 'slot');
+    expect($partial[0]['text'])->toBeNull()
+        ->and($partial[1]['text'])->toBe('Claude result')
+        ->and(file_get_contents($partial[1]['worktree'].'/code.txt'))->toBe('claude');
+
+    $used = $preview('@codex Single review and @claude Single review');
+    $agents->delegate($used[1], 'review');
+    unlink($this->root.'/codex.input');
+    expect(fn () => $agents->parallel($used, $modes, $discard))->toThrow(RuntimeException::class)
+        ->and(file_exists($this->root.'/codex.input'))->toBeFalse();
+    $stop = $preview('@codex Hold first and @claude Hold second');
+    $updates = 0;
+    $disconnect = static function ($event) use (&$updates) {
+        if (($event['stage'] ?? null) === 'Reviewing' && ++$updates > 2) {
+            throw new RuntimeException('Client disconnected');
+        }
+    };
+    expect(fn () => $agents->parallel($stop, ['review', 'review'], $disconnect))->toThrow(RuntimeException::class)
+        ->and(glob($this->root.'/.sir/agent-runs/*/project'))->toHaveCount(2);
+});

@@ -1,0 +1,137 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const source = require('node:fs').readFileSync(__dirname+'/../dashboard/parallel.js','utf8');
+
+class Element {
+  constructor(tag,text = '') {
+    this.tag = tag;
+    this.textContent = text;
+    this.dataset = {};
+    this.children = [];
+  }
+  after() {}
+  append(...items) { this.children.push(...items); }
+  prepend(...items) { this.children.unshift(...items); }
+  replaceChildren(...items) { this.children = items; }
+  setAttribute(name,value) { this[name] = value; }
+  removeAttribute(name) { delete this[name]; }
+  remove() { this.removed = true; }
+  get firstChild() { return this.children[0]; }
+  cloneNode() { return new Element(this.tag,this.textContent); }
+  all() { return this.removed ? [] : [this,...this.children.flatMap(n=>n.all())]; }
+  button(text) { return this.all().find(n=>n.tag === 'button' && n.textContent === text); }
+}
+
+function page(send) {
+  const window = new EventTarget();
+  const document = {createElement:tag=>new Element(tag)};
+  vm.runInNewContext(source,{window,document,fetch:send,AbortController,TextDecoder,URLSearchParams});
+  const rows = ['codex','claude'].map((provider,i) => {
+    const row = new Element('div');
+    const card = new Element('section');
+    card.dataset = {provider,specialist:provider,handoff:'ticket-'+i};
+    card.querySelector = selector => selector === 'code' ? {parentElement:{textContent:'abc'}} :
+      new Element('blockquote','Task for '+provider);
+    row.querySelector = () => card;
+    return row;
+  });
+  const plan = new Element('div');
+  const status = new Element('strong');
+  plan.querySelectorAll = () => rows;
+  plan.querySelector = selector => selector === '[data-plan-status]' ? status : new Element('p');
+  plan.append(...rows);
+  const state = {single:[],active:false,roster:[],busy:false};
+  window.sirParallel.bind(plan,{
+    csrf:'guard',ready:()=>!state.busy,face(){},reveal(){},
+    begin(){ if (state.busy) return false; state.active = true; return true; },
+    end(){ state.active = false; }, single:row=>state.single.push(row),
+    activity:names=>state.roster.push([...names]),
+    follow:job=>{state.owner = job.specialist;},
+  });
+  return {plan,rows,state,status,window,approve() {
+    rows[0].button('Allow edits').onclick();
+    rows[1].button('Review only').onclick();
+  }};
+}
+
+test('two mode selections and a final confirmation are required, separate runs and cancellation send nothing', async () => {
+  let sent = 0;
+  const {plan,rows,state} = page(()=>sent++);
+  const start = plan.button('Run in parallel');
+  assert.equal(start.disabled,true);
+  rows[0].button('Review only').onclick();
+  rows[0].button('Allow edits').onclick();
+  assert.equal(start.disabled,true);
+  await start.onclick();
+  rows[1].button('Review only').onclick();
+  assert.equal(start.disabled,false);
+  state.busy = true;
+  await start.onclick();
+  state.busy = false;
+  plan.button('Run separately').onclick();
+  assert.deepEqual(state.single,rows);
+  assert.equal(rows[1].firstChild.dataset.handoff,'ticket-1');
+  page(()=>sent++).plan.button('Cancel pair').onclick();
+  assert.equal(sent,0);
+});
+
+test('one request streams out-of-order results to the right owner and retains failed edits', async () => {
+  let calls = 0;
+  const {plan,rows,approve,state} = page(async (path,{body}) => {
+    calls++;
+    assert.equal(path,'delegate-pair');
+    assert.deepEqual(body.getAll('tickets[]'),['ticket-0','ticket-1']);
+    assert.deepEqual(body.getAll('modes[]'),['edit','review']);
+    assert.equal(body.get('_csrf'),'guard');
+    const text = [{slot:0,stage:'Working',elapsed:1},{slot:1,result:{text:'Test ✓'}},
+      {slot:0,result:{text:null,worktree:'edits'}}].map(e=>JSON.stringify(e)+'\n').join('');
+    return new Response(new ReadableStream({start(controller) {
+      for (const byte of new TextEncoder().encode(text)) controller.enqueue(Uint8Array.of(byte));
+      controller.close();
+    }}),{headers:{'Content-Type':'application/x-ndjson'}});
+  });
+  approve();
+  const start = plan.button('Run in parallel');
+  await Promise.all([start.onclick(),start.onclick()]);
+  assert.equal(calls,1);
+  assert.equal(state.active,false);
+  assert.equal(rows[0].dataset.state,'failed');
+  assert.equal(rows[1].dataset.state,'reported');
+  assert.ok(rows[0].all().some(el=>el.textContent.includes('Inspect edits in edits')));
+  assert.ok(rows[1].all().some(el=>el.textContent === 'Test ✓'));
+  assert.deepEqual(state.roster.slice(0,2),[['codex','claude'],['codex']]);
+  rows[1].button('Ask a follow-up').onclick();
+  assert.equal(state.owner,'claude');
+});
+
+test('stopping a pair retains an earlier report, releases the lock and never replays', async () => {
+  let sent = 0;
+  const {plan,rows,approve,state} = page(async (path,{signal}) => {
+    sent++;
+    return new Response(new ReadableStream({start(controller) {
+      controller.enqueue(new TextEncoder().encode('{"slot":1,"result":{"text":"Done"}}\n'));
+      signal.addEventListener('abort',()=>controller.error(Error('Stopped')));
+    }}),{headers:{'Content-Type':'application/x-ndjson'}});
+  });
+  approve();
+  const task = plan.button('Run in parallel').onclick();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(state.active,true);
+  plan.button('Stop remaining agent').onclick();
+  await task;
+  assert.equal(sent,1);
+  assert.equal(rows[0].dataset.state,'stopped');
+  assert.equal(rows[1].dataset.state,'reported');
+  assert.equal(state.active,false);
+});
+
+test('a truncated or unexpected stream cannot claim success', async () => {
+  for (const text of ['', '{"slot":2,"result":{}}\n', '{"error":"expired"}\n']) {
+    const {plan,rows,approve,state} = page(async () => new Response(text,{headers:{'Content-Type':'application/x-ndjson'}}));
+    approve();
+    await plan.button('Run in parallel').onclick();
+    assert.ok(rows.every(row=>row.dataset.state === 'failed'));
+    assert.equal(state.active,false);
+  }
+});
