@@ -194,10 +194,11 @@ class LocalAgents
             $owners[] = strtolower(explode(' ', $match[1])[0]);
             $tasks[] = $match[2];
         }
-        // "Compare Codex and Claude to ..." is one comparison, regardless of the next verb.
+        // Keep clear product comparisons intact. Require explicit handles if ambiguous.
         if (preg_match('/^(?:codex|claude)\b/i', $parts[1])) {
             if (preg_match('/\bcompare\b/i', $tasks[0])) {
-                return null;
+                return preg_match('/^(?i:compare) (?:(?i:codex|claude(?: code)?|open ?code)|\p{Lu}[\pL\pN.-]*)$/u', $tasks[0])
+                    ? null : $clarify;
             }
             if (preg_match('/\b(?:codex|claude(?: code)?|open ?code)$/i', $tasks[0])) {
                 return $clarify;

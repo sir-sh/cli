@@ -424,6 +424,11 @@ it('stages two signed worktrees and streams concurrent independent CLI results',
         ->and($agents->proposal('Ask Codex to compare Codex and Claude to the competition', $pieces))->toContain('<blockquote>compare Codex and Claude to the competition</blockquote>')
         ->and($agents->proposal('Ask Codex to write a parser and Claude to document it', $pieces))->not->toContain('data-handoff')
         ->and($agents->proposal('Ask Codex to write tests and Claude to check docs and Codex to review code', $pieces))->not->toContain('data-handoff');
+    $preview('Write tests for checkout and update the README for checkout');
+    $preview('Review the code for checkout and write tests for checkout');
+    $preview('Explain the API for billing and update docs for billing');
+    $preview('Ask Codex to write tests for checkout and Claude to write docs for checkout');
+    $preview('@claude review billing and @codex review checkout');
     $preview('Ask Codex to write tests and Claude to lint the docs');
     $preview('Have Codex review checkout and have Claude review docs');
     $custom = $pieces + ['integration/codex-docs' => [...$this->codex, 'id' => 'codex-docs', 'focus' => 'docs']];
@@ -435,6 +440,7 @@ it('stages two signed worktrees and streams concurrent independent CLI results',
     expect($agents->proposal('Ask Codex to compare Codex and Claude to test performance', $pieces))->toContain('<blockquote>compare Codex and Claude to test performance</blockquote>');
     expect($agents->proposal('Ask Codex to compare Gemini and Claude to measure latency', $pieces))->toContain('<blockquote>compare Gemini and Claude to measure latency</blockquote>');
     foreach (['@codex implement checkout and @claude review Codex’s changes',
+        'Ask Codex to compare branches for checkout and Claude to document billing',
         '@codex add tests and @claude run the test suite',
         '@codex create api docs and @claude read docs',
         '@codex create a release plan and @claude review the plan',

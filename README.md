@@ -310,7 +310,7 @@ profile handles code review and explanation. Sir prefers a matching
 specialist for tests or docs. More complex prompts stay together.
 For two named assignments, install the Codex and Claude integration profiles,
 sign in to their CLIs and start Sir from the root of a trusted Git project.
-Try **Ask Codex to write tests for checkout and Claude to document checkout**
+Try **Ask Codex to write tests for checkout and Claude to write docs for checkout**
 or **@claude review billing and @codex review checkout**. Keep tasks independent.
 Sir recognizes short verb-and-object assignments with an optional scope
 such as “for checkout”. Review both previews for missing context or
