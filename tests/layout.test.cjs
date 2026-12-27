@@ -150,21 +150,25 @@ test('repeated requests leave voice active and suggestions require a current, ex
   }
   find('#sir-message').form = node();
   const document = Object.assign(new EventTarget(), {body:node(),createElement:node,querySelector:find});
-  let saved, stored = null, refresh, count = 0, writable = true;
+  let saved, stored = null, refresh, count = 0, writable = true, deferred;
   const window = Object.assign(new EventTarget(), {
     HTMLDialogElement:class {},sirLayout:require('../dashboard/layout.js'),sirWidget:node,
     sirSession:{repeat:()=>++count===2},sirConversation:{end(){assert.fail('voice stopped')}},
   });
   const earnings = {week:[0,0,0,0,0,56100,84200],previous:[0,0,0,0,0,0,0]};
   require('node:vm').runInNewContext(require('node:fs').readFileSync(__dirname+'/../dashboard/workspace.js','utf8'),{
-    document,window,innerWidth:1280,innerHeight:900,matchMedia:()=>({matches:true}),
+    document,window,AbortController,innerWidth:1280,innerHeight:900,matchMedia:()=>({matches:true}),
     MutationObserver:class {observe(){}},setTimeout(){},clearTimeout(){},setInterval(fn){refresh=fn},
     localStorage:{getItem:()=>stored,setItem:(key,value)=>{
       if (!writable) throw new Error('Storage disabled');
       stored=value;
       saved=JSON.parse(value);
     }},
-    fetch:async()=>({ok:true,json:async()=>({earnings:structuredClone(earnings)})}),
+    fetch:async()=>{
+      const snapshot = structuredClone(earnings);
+      const wait = deferred;
+      return {ok:true,json:async()=>{ await wait; return {earnings:snapshot}; }};
+    },
   });
   await new Promise(resolve=>setImmediate(resolve));
   function ask(text) {
@@ -229,10 +233,27 @@ test('repeated requests leave voice active and suggestions require a current, ex
     await window.sirWorkspace.connected(serverReply,phrase);
     assert.equal(ask('How much more?').handled,false);
   }
+  let release;
+  deferred = new Promise(resolve => { release = resolve; });
+  const oldPoll = refresh();
+  deferred = null;
+  earnings.week[6] = 123456;
+  await window.sirWorkspace.refreshChecks();
+  release();
+  await oldPoll;
+  assert.match(ask('Check my earnings').text,/1,795.56/);
   stored = JSON.stringify([{name:'Home',items:['clock']}]);
   count = 0;
   ask('Show clock widget');
   ask('Show clock widget');
   assert.match(ask('Pin to Home').text,/another tab/);
   assert.deepEqual(JSON.parse(stored)[0].items,['clock']);
+  // User switches to the inbox tile while the request is in flight.
+  window.sirWorkspace.conversation();
+  window.sirWorkspace.showChecks(['mail']);
+  const before = find('#tiles').children;
+  window.sirWorkspace.refreshAccounts(['issues']);
+  assert.equal(find('#tiles').children,before);
+  window.sirWorkspace.refreshAccounts(['mail']);
+  assert.notEqual(find('#tiles').children,before);
 });
