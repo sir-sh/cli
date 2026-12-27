@@ -181,9 +181,11 @@ task for review, in a fresh worktree. Reports are not forwarded.
 Choose **Ask for review**, **Allow edits in worktree**, or **Cancel**.
 The preview expires after ten minutes and can be used once. Any change to
 HEAD, installed profile or resolved CLI path requires a fresh request.
-Sir delegates to one signed-in local CLI at a time. Wait on this page while
-it runs. The dashboard server waits synchronously for up to 120 seconds of
-agent execution. Navigation does not cancel a confirmed request.
+A single assignment runs one signed-in local CLI. For two independent
+assignments, see [Paired coding tasks](#paired-coding-tasks). Each CLI has
+up to 120 seconds to run. Stay on this page for the reports. Leaving the
+page requests cancellation for a parallel pair, but confirmed work can
+continue at the provider.
 
 - For example, ask `@codex create a poster of a sunrise`. For image creation
   requests, the edit confirmation includes a PNG preview. Sir asks the agent
@@ -310,6 +312,9 @@ For two named assignments, install the Codex and Claude integration profiles,
 sign in to their CLIs and start Sir from the root of a trusted Git project.
 Try **Ask Codex to write tests for checkout and Claude to document checkout**
 or **@claude review billing and @codex review checkout**. Keep tasks independent.
+Sir uses simple phrasing rules. Review both previews for missing context or
+shared instructions. If one task needs the other’s edits, run it separately
+after reviewing and committing the first result.
 
 When the pair uses Codex and Claude Code, choose **Review only** or **Allow
 edits** for each preview. Nothing is sent until you select **Run in parallel**.

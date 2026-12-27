@@ -145,7 +145,7 @@ class LocalAgents
         }
         if (! $owners) {
             return preg_match('/^ask (?:the|your) team to /i', $text)
-                ? '<p>Two independent agents need two available profiles with matching capabilities. Check the <a href="registry">registry</a> or ask one agent directly with @name.</p>'
+                ? '<p data-no-history>Two independent agents need two available profiles with matching capabilities. Check the <a href="registry">registry</a> or ask one agent directly with @name.</p>'
                 : null;
         }
 
@@ -172,29 +172,57 @@ class LocalAgents
             .$cards.'</div>';
     }
 
+    /** Named pairs can also cover two tasks of the same kind. */
+    private function namedPlan(string $text, array $pieces): ?string
+    {
+        $parts = preg_split('/,?\s+and\s+(?=@(?:codex|claude)\b|(?:ask |have )(?:codex|claude)\b|(?:codex|claude(?: code)?) to )/i', $text);
+        if (count($parts) < 2 || ! preg_match('/^(?:@|ask |have )(?:codex|claude)\b/i', $text)) {
+            return null;
+        }
+        $clarify = '<p data-no-history>Give each agent an independent assignment or ask one agent at a time. Include any restrictions in each task.</p>';
+        if (count($parts) !== 2) {
+            return $clarify;
+        }
+        $owners = $tasks = [];
+        foreach ($parts as $part) {
+            // A literal @claude ends at the space. In "@claude code a parser", code is the verb.
+            if (! preg_match('/^@(codex|claude)\s+(?:to )?(\S.*)$/is', $part, $match)
+                && ! preg_match('/^(?:ask |have )(codex|claude(?: code)?) (?:to )?(\S.*)$/is', $part, $match)
+                && ! preg_match('/^(codex|claude(?: code)?) to (\S.*)$/is', $part, $match)) {
+                return $clarify;
+            }
+            $owners[] = strtolower(explode(' ', $match[1])[0]);
+            $tasks[] = $match[2];
+        }
+        // "Compare Codex and Claude to ..." is one comparison, regardless of the next verb.
+        if (preg_match('/^(?:codex|claude)\b/i', $parts[1])
+            && preg_match('/\b(?:codex|claude(?: code)?|open ?code)$/i', $tasks[0])) {
+            return null;
+        }
+        if ($owners[0] === $owners[1]) {
+            return $clarify;
+        }
+        foreach ($tasks as $task) {
+            if (ImagePreview::requested($task)
+                || preg_match('/[\r\n;@,"]|[.!?]\s|\b(?:codex|claude|open ?code|based on|depending on|using the results?|and (?:ask|have))\b/iu', $task)
+                || preg_match('/\b(?:if|unless|then|after|before|once|without|no|not|never|avoid|except|instead|but|depends|wait|following|don.t|it|its|them|their|this|that|those|these|previous|former|latter|both|either|neither|other|same)\b/iu', $task)) {
+                return $clarify;
+            }
+        }
+        foreach ($owners as $owner) {
+            if (($pieces['integration/'.$owner]['provider'] ?? null) !== $owner) {
+                return '<p data-no-history>Install both Codex and Claude profiles from the <a href="registry">registry</a> before asking them together.</p>';
+            }
+        }
+
+        return $this->cards($owners, $tasks, $pieces);
+    }
+
     public function proposal(string $text, array $pieces): ?string
     {
         $text = preg_replace('/^(?:(?:can|could|would|will) you )?(?:please )?/i', '', $text);
-        // Explicit named pairs can also cover two independent tasks of the same kind.
-        // A literal @claude ends at the space. In "@claude code a parser", code is the verb.
-        $name = '(codex|claude(?:(?<!@claude) code)?)';
-        $action = '(?:add|analy[sz]e|audit|build|check|code|compare|create|debug|describe|document|draft|explain|find|fix|implement|improve|inspect|investigate|list|read|refactor|review|run|summari[sz]e|test|update|verify|write)\b';
-        // Bare "and Claude to ..." can also be the object of a comparison.
-        $second = '(?=@|(?:ask |have )(?:codex|claude(?: code)?) to |(?:codex|claude(?: code)?) to '.$action.')';
-        if (preg_match('/^(?:ask |have |@)'.$name.' (?:to )?(.+?),? and '.$second.'(?:ask |have |@)?'.$name.' (?:to )?(.+)$/i', $text, $pair)) {
-            $owners = array_map(static fn ($name) => strtolower(explode(' ', $name)[0]), [$pair[1], $pair[3]]);
-            $tasks = [$pair[2], $pair[4]];
-            if ($owners[0] === $owners[1] || preg_match('/\b(?:if|unless|then|after|before|once|without|not|never|instead|depends|wait|following|don.t|it|its|them|their|that|those|these|previous|former|latter)\b|[\r\n;@]|\band (?:ask |have )?(?:codex|claude(?: code)?|open ?code) to\b/iu', implode(' ', $tasks))
-                || ImagePreview::requested($tasks[0]) || ImagePreview::requested($tasks[1])) {
-                return '<p>Give each agent an independent assignment or ask one agent at a time.</p>';
-            }
-            foreach ($owners as $owner) {
-                if (($pieces['integration/'.$owner]['provider'] ?? null) !== $owner) {
-                    return '<p>Install both Codex and Claude profiles from the <a href="registry">registry</a> before asking them together.</p>';
-                }
-            }
-
-            return $this->cards($owners, $tasks, $pieces);
+        if (($plan = $this->namedPlan($text, $pieces)) !== null) {
+            return $plan;
         }
         if (preg_match('/^@([a-z][a-z0-9-]{0,39})(?:[,:]?\s+(.+))?$/is', $text, $match)) {
             $id = strtolower($match[1]);
@@ -212,7 +240,7 @@ class LocalAgents
                 }
             }
             if (count($matches) !== 1) {
-                return '<p>Use the exact @name from your installed shortcuts, followed by the task.</p>';
+                return '<p data-no-history>Use the exact @name from your installed shortcuts, followed by the task.</p>';
             }
             $id = array_key_first($matches);
             $match = [2 => $matches[$id]];
@@ -224,7 +252,7 @@ class LocalAgents
         } elseif (($id = array_key_first($this->ranked($text, $pieces))) !== null) {
             $match = [2 => $text];
         } elseif (ImagePreview::requested($text)) {
-            return '<p>For automatic image routing, install an image-capable Codex profile from the <a href="registry">registry</a> and sign in to its CLI.</p>';
+            return '<p data-no-history>For automatic image routing, install an image-capable Codex profile from the <a href="registry">registry</a> and sign in to its CLI.</p>';
         } else {
             return null;
         }
@@ -236,20 +264,20 @@ class LocalAgents
     {
         $piece = $pieces['integration/'.$id] ?? null;
         if (! $piece) {
-            return isset(self::LABELS[$id]) ? '<p>Install integration/'.$id.' from the <a href="registry">registry</a> to ask '.self::LABELS[$id].'.</p>' : null;
+            return isset(self::LABELS[$id]) ? '<p data-no-history>Install integration/'.$id.' from the <a href="registry">registry</a> to ask '.self::LABELS[$id].'.</p>' : null;
         }
         if ($task === '') {
-            return '<p>Try @'.$id.' explain the test suite.</p>';
+            return '<p data-no-history>Try @'.$id.' explain the test suite.</p>';
         }
         $provider = $piece['provider'];
         $bin = $this->binary($provider);
         if (! $bin) {
-            return '<p>Install '.self::LABELS[$provider].' locally or set SIR_'.strtoupper($provider).'_BIN before starting Sir.</p>';
+            return '<p data-no-history>Install '.self::LABELS[$provider].' locally or set SIR_'.strtoupper($provider).'_BIN before starting Sir.</p>';
         }
         try {
             $head = $this->head();
         } catch (RuntimeException $error) {
-            return '<p>'.$error->getMessage().'</p>';
+            return '<p data-no-history>'.$error->getMessage().'</p>';
         }
         $label = self::LABELS[$provider];
         $ticket = ['id' => $id, 'task' => $task, 'head' => $head, 'profile' => hash('sha256', Piece::encode($piece).$bin),

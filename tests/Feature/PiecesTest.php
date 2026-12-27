@@ -101,7 +101,7 @@ it('declines paired assignments before the first commit without issuing partial 
     ];
     $agent = new LocalAgents;
     expect($agent->proposal('Review code for checkout and write tests for checkout', $pieces))
-        ->toContain('Git repository with a commit')
+        ->toContain('Git repository with a commit', 'data-no-history')
         ->not->toContain('data-handoff=')
         ->not->toContain('team-plan');
     expect($agent->proposal('@checker', $pieces))->toContain('Try @checker');
@@ -418,11 +418,19 @@ it('stages two signed worktrees and streams concurrent independent CLI results',
         ->and($agents->proposal('Ask Codex to compare Codex and Claude to the competition', $pieces))->toContain('<blockquote>compare Codex and Claude to the competition</blockquote>')
         ->and($agents->proposal('Ask Codex to write a parser and Claude to document it', $pieces))->not->toContain('data-handoff')
         ->and($agents->proposal('Ask Codex to write tests and Claude to check docs and Codex to review code', $pieces))->not->toContain('data-handoff');
+    $preview('Ask Codex to write tests and Claude to lint the docs');
+    $preview('Have Codex review checkout and have Claude review docs');
+    expect($agents->proposal('Ask Codex to compare Codex and Claude to test performance', $pieces))->toContain('<blockquote>compare Codex and Claude to test performance</blockquote>');
+    foreach (['@codex implement checkout and @claude review Codex’s changes',
+        '@codex fix a bug and @claude write tests based on the fix',
+        'Ask Codex to review auth and Claude to review billing, no changes to either'] as $dependent) {
+        expect($agents->proposal($dependent, $pieces))->toContain('data-no-history')->not->toContain('data-handoff');
+    }
     $discard = static fn ($event) => null;
     $modes = ['edit', 'review'];
     expect($agents->proposal('Ask Codex to review after deployment and Claude to document checkout', $pieces))->not->toContain('data-handoff')
         ->and($agents->proposal('Ask Codex to compare OpenCode and Claude behavior', $pieces))->not->toContain('data-parallel')
-        ->and($agents->proposal('@codex review code and @claude check tests', []))->toContain('Install both')
+        ->and($agents->proposal('@codex review code and @claude check tests', []))->toContain('Install both', 'data-no-history')
         ->and(fn () => $agents->parallel(null, $modes, $discard))->toThrow(RuntimeException::class)
         ->and(fn () => $agents->parallel($tokens, ['edit'], $discard))->toThrow(RuntimeException::class)
         ->and(fn () => $agents->parallel(array_reverse($tokens), $modes, $discard))->toThrow(RuntimeException::class)
