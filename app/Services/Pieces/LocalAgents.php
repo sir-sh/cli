@@ -209,7 +209,7 @@ class LocalAgents
         foreach ($tasks as $task) {
             if (! preg_match($brief, $task) || ImagePreview::requested($task)
                 || preg_match('/\b(?:codex|claude|open ?code|based|using|depends?|depending|wait|following|resulting|results?|outputs?|changes?|edits|patch|diff|new|updated|generated|added|created|modified|revised|previous|former|latter)\b/iu', $task)
-                || preg_match('/\s(?:fix(?:es)?|update|implementation|solution|revision|report|response|summary|commit|work|rewrite)[!?]?$/iu', $task)
+                || preg_match('/\s(?:fix(?:es)?|update|implementation|solution|revision|report|response|summary|commit|work|rewrite)\b/iu', $task)
                 || preg_match('/\b(?:and|or|if|unless|when|while|until|then|after|before|once|without|no|not|never|avoid|except|instead|but|it|its|them|their|this|that|those|these|each|both|either|neither|other|same)\b/iu', $task)) {
                 return $clarify;
             }

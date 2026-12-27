@@ -50,7 +50,7 @@
       delete card.dataset.handoff;
       return {row,card,provider,specialist,handoff,task:card.querySelector('blockquote').textContent};
     });
-    intro.textContent = 'Check that the tasks are independent. Each agent starts from the same commit and can’t see the other’s edits.';
+    intro.textContent = 'Check that the tasks are independent. Separate worktrees start at the same commit and share your account and Git repository.';
     const start = button('Run in parallel',run);
     start.className = 'pair-start';
     start.disabled = true;
