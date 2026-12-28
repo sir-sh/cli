@@ -283,7 +283,11 @@ class LocalAgents
         }
         // Never pass a recognizable second addressee to the first CLI if the
         // sequence contains unsupported punctuation, aliases or instructions.
-        $steps = preg_split('/\bthen\b|[;,\r\n]+(?=\s*(?:@[a-z][\w-]*(?![\w\/-])|(?:ask|tell|have) (?:codex|claude|agent)\b))/i', $text);
+        $recipient = '(?:@[a-z][\w-]*|codex|claude(?: code)?|open ?code)';
+        $directive = '(?:review|check|inspect|verify|audit|test|evaluate|assess|explain|fix|implement|write|update|edit|add|create|build|refactor|improve|document)';
+        // Punctuation alone can separate annotations or a list of products.
+        $clause = '[.!?;,\r\n]+\s*(?=(?:(?:ask|tell|have|let) (?:'.$recipient.'|agent)\b|'.$recipient.'[\s,:]+(?:to )?'.$directive.'\b))';
+        $steps = preg_split('/\bthen\b|'.$clause.'/i', $text);
         array_shift($steps);
         foreach ($steps as $step) {
             $step = trim(preg_replace('/[\s,:]+/', ' ', $step));

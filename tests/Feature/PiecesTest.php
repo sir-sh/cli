@@ -639,7 +639,11 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         'inspect server logs then agent logs', 'read the code then update Claude.md', 'inspect checkout then update the agent configuration'] as $single) {
         expect($agents->proposal("@$editor $single", $pieces))->toContain('<blockquote>'.$single.'</blockquote>');
     }
-    foreach ([';', "\n", ' then run tests,'] as $boundary) {
+    expect($agents->proposal("@$editor update @param, @return and @throws annotations", $pieces))
+        ->toContain('<blockquote>update @param, @return and @throws annotations</blockquote>');
+    expect($agents->proposal("@$editor fix checkout, $reviewer review the changes", $pieces))
+        ->toContain('data-no-history')->not->toContain('data-handoff');
+    foreach ([';', '.', "\n", ' then run tests,'] as $boundary) {
         expect($agents->proposal("@$editor fix checkout$boundary @$reviewer review the changes", $pieces))
             ->toContain('data-no-history')->not->toContain('data-handoff');
     }
