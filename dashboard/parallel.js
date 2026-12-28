@@ -57,7 +57,7 @@
       if (!controls.ready()) return;
       const diff = create('pre');
       // Keep every byte of the displayed text, including line endings, out of HTML parsing.
-      for (const line of patch.split(/(?<=\n)/)) {
+      for (const line of patch.match(/[^\n]*\n|[^\n]+$/g) || []) {
         const span = create('span',line);
         if (line.startsWith('+')) span.className = 'added';
         if (line.startsWith('-')) span.className = 'removed';

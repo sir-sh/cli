@@ -140,7 +140,7 @@ test('a truncated or unexpected stream cannot claim success', async () => {
 
 test('reviewing a snapshot requires a separate click, sends only its read-only ticket once and preserves the edit report', async () => {
   const {window,rows} = page();
-  const offer = {id:'claude',label:'Claude Code',focus:'General coding',patch:'+<strong>data</strong>',base:'abcd',ticket:'signed'};
+  const offer = {id:'claude',label:'Claude Code',focus:'General coding',patch:'-old\r\n\n+<strong>data</strong>\n context',base:'abcd',ticket:'signed'};
   const row = rows[0];
   const calls = [];
   let ended = 0;
@@ -154,7 +154,10 @@ test('reviewing a snapshot requires a separate click, sends only its read-only t
   };
   window.sirParallel.offer(row,offer,controls);
   row.button('Preview diff').onclick();
-  assert.ok(row.all().some(el=>el.tag==='span' && el.className==='added' && el.textContent===offer.patch));
+  const lines = row.all().filter(el=>el.tag==='span');
+  assert.equal(lines.map(el=>el.textContent).join(''),offer.patch);
+  assert.equal(lines[0].className,'removed');
+  assert.equal(lines[2].className,'added');
   const send = row.button('Send to Claude Code');
   await send.onclick();
   assert.equal(calls.length,0);
@@ -164,7 +167,7 @@ test('reviewing a snapshot requires a separate click, sends only its read-only t
   assert.equal(ended,1);
   assert.ok(row.all().some(el=>el.textContent==='Reviewed'));
   assert.ok(row.all().some(el=>el.textContent==='Task for codex'));
-  assert.ok(!row.all().some(el=>el.textContent===offer.patch));
+  assert.ok(!row.all().some(el=>lines.includes(el)));
   window.sirParallel.offer(rows[1],offer,controls);
   rows[1].button('Skip review').onclick();
   assert.ok(!rows[1].button('Preview diff'));
