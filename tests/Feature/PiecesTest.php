@@ -616,6 +616,7 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         'get the changes reviewed by Claude', 'send the diff to Claude', 'hand off the changes to Claude Code', 'send the diff to Claude Code for code review',
         'use Claude Code for a code review', 'ask the Claude Code agent to review it', 'ask the agent test-writer to review it',
         'ask agent test writer: review the changes', 'ask agent test-writer, review it',
+        "@$reviewer, please review it", "@$reviewer do a code review", "@$reviewer can you review this?",
         "also @$reviewer review it", "run tests then @$reviewer check the changes",
         "delegate review to $reviewer", "ask $reviewer — review the changes", "review by $reviewer"] as $other) {
         expect($agents->proposal("@$editor fix checkout then $other", $pieces))
@@ -626,10 +627,10 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
             ->toContain('data-no-history')->not->toContain('data-handoff');
     }
     $custom = $pieces + ['integration/test-writer' => [...$this->codex, 'id' => 'test-writer', 'provider' => $reviewer]];
-    foreach (['use @test-writer for review', 'pass the diff to @test-writer for review', 'send to @test-writer'] as $other) {
+    foreach (['@test-writer, check my diff', 'use @test-writer for review', 'pass the diff to @test-writer for review', 'send to @test-writer'] as $other) {
         expect($agents->proposal("@$editor fix checkout then $other", $custom))->toContain('data-no-history')->not->toContain('data-handoff');
     }
-    foreach (['check API docs then Claude Code docs', 'review the CSS then @media rules',
+    foreach (['check @codex/api then @claude/sdk', 'check API docs then Claude Code docs', 'review the CSS then @media rules',
         'inspect checkout then update the request timeout in Claude Code settings', 'inspect checkout then add request logging to the agent',
         'inspect checkout then review the changes to Claude Code settings', 'inspect checkout then review the changes to Claude Code docs',
         'read the config then explain Claude Code review settings', 'inspect checkout then update Claude Code review docs',
