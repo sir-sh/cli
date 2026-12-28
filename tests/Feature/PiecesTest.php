@@ -648,7 +648,9 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         ->toContain('<blockquote>update @param, @return and @throws annotations</blockquote>');
     expect($agents->proposal("@$editor fix checkout, $reviewer review the changes", $pieces))
         ->toContain('data-no-history')->not->toContain('data-handoff');
-    foreach ([" and get @$reviewer to review the changes", " then $reviewer, please review it",
+    expect($agents->proposal('Ask Codex to fix checkout then Claude Code should review the changes', $pieces))
+        ->toContain('data-no-history')->not->toContain('data-handoff');
+    foreach ([" and $reviewer review the changes", " and get @$reviewer to review the changes", " then $reviewer, please review it",
         ' then @claude please review the patch', ' and tell Claude to review the changes', '; please ask Claude to review the changes', ' then run @claude review it'] as $suffix) {
         expect($agents->proposal("@$editor fix checkout".$suffix, $pieces))
             ->toContain('data-no-history')->not->toContain('data-handoff');
