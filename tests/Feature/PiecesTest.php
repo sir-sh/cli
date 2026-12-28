@@ -627,7 +627,8 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
     foreach (['use @test-writer for review', 'pass the diff to @test-writer for review', 'send to @test-writer'] as $other) {
         expect($agents->proposal("@$editor fix checkout then $other", $custom))->toContain('data-no-history')->not->toContain('data-handoff');
     }
-    foreach (['inspect checkout then review the changes to Claude Code settings', 'inspect checkout then review the changes to Claude Code docs',
+    foreach (['inspect checkout then update the request timeout in Claude Code settings', 'inspect checkout then add request logging to the agent',
+        'inspect checkout then review the changes to Claude Code settings', 'inspect checkout then review the changes to Claude Code docs',
         'read the config then explain Claude Code review settings', 'inspect checkout then update Claude Code review docs',
         'inspect checkout then tell me what the agent logs say', 'read the code then tell me where to put @deprecated',
         'inspect checkout then get the agent logs', 'inspect checkout then get the Claude Code documentation',
@@ -637,6 +638,10 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         'inspect checkout then use the agent logs to identify errors', 'update dependencies then install @types/node', 'inspect checkout then update the Claude Code docs',
         'inspect server logs then agent logs', 'read the code then update Claude.md', 'inspect checkout then update the agent configuration'] as $single) {
         expect($agents->proposal("@$editor $single", $pieces))->toContain('<blockquote>'.$single.'</blockquote>');
+    }
+    foreach ([';', "\n", ' then run tests,'] as $boundary) {
+        expect($agents->proposal("@$editor fix checkout$boundary @$reviewer review the changes", $pieces))
+            ->toContain('data-no-history')->not->toContain('data-handoff');
     }
     $first = $ticket($prompt);
     expect(fn () => $agents->delegate($first, 'review'))->toThrow(RuntimeException::class);
