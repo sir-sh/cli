@@ -620,7 +620,8 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         expect($agents->proposal("@$editor $compound then @$reviewer review the changes", $pieces))
             ->toContain('data-no-history')->not->toContain('data-handoff');
     }
-    foreach (['inspect Checkout.php then add @deprecated to the old method', 'inspect code then add the @return annotation',
+    foreach (['inspect checkout then use @deprecated on the old method', 'inspect the service then migrate from @Inject to @Autowired',
+        'inspect Checkout.php then add @deprecated to the old method', 'inspect code then add the @return annotation',
         'inspect checkout then use the agent logs to identify errors', 'update dependencies then install @types/node', 'inspect checkout then update the Claude Code docs',
         'inspect server logs then agent logs', 'read the code then update Claude.md', 'inspect checkout then update the agent configuration'] as $single) {
         expect($agents->proposal("@$editor $single", $pieces))->toContain('<blockquote>'.$single.'</blockquote>');
