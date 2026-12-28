@@ -627,7 +627,8 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
     foreach (['use @test-writer for review', 'pass the diff to @test-writer for review', 'send to @test-writer'] as $other) {
         expect($agents->proposal("@$editor fix checkout then $other", $custom))->toContain('data-no-history')->not->toContain('data-handoff');
     }
-    foreach (['inspect checkout then update the request timeout in Claude Code settings', 'inspect checkout then add request logging to the agent',
+    foreach (['check API docs then Claude Code docs', 'review the CSS then @media rules',
+        'inspect checkout then update the request timeout in Claude Code settings', 'inspect checkout then add request logging to the agent',
         'inspect checkout then review the changes to Claude Code settings', 'inspect checkout then review the changes to Claude Code docs',
         'read the config then explain Claude Code review settings', 'inspect checkout then update Claude Code review docs',
         'inspect checkout then tell me what the agent logs say', 'read the code then tell me where to put @deprecated',
@@ -643,6 +644,10 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         ->toContain('<blockquote>update @param, @return and @throws annotations</blockquote>');
     expect($agents->proposal("@$editor fix checkout, $reviewer review the changes", $pieces))
         ->toContain('data-no-history')->not->toContain('data-handoff');
+    foreach (['; please ask Claude to review the changes', ' then run @claude review it'] as $suffix) {
+        expect($agents->proposal("@$editor fix checkout".$suffix, $pieces))
+            ->toContain('data-no-history')->not->toContain('data-handoff');
+    }
     foreach ([';', '.', "\n", ' then run tests,'] as $boundary) {
         expect($agents->proposal("@$editor fix checkout$boundary @$reviewer review the changes", $pieces))
             ->toContain('data-no-history')->not->toContain('data-handoff');
