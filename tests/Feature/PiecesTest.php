@@ -437,6 +437,8 @@ it('stages two signed worktrees and streams concurrent independent CLI results',
     $custom = $pieces + ['integration/codex-docs' => [...$this->codex, 'id' => 'codex-docs', 'focus' => 'docs']];
     expect($agents->proposal('@codex-docs compare Codex and Claude to their competitors', $custom))
         ->toContain('data-specialist="codex-docs"', '<blockquote>compare Codex and Claude to their competitors</blockquote>');
+    expect($agents->proposal('@codex compare Codex and Claude Code build times', $pieces))->toContain('<blockquote>compare Codex and Claude Code build times</blockquote>');
+    expect($agents->proposal('Ask Codex to compare Codex and Claude Code review settings', $pieces))->toContain('<blockquote>compare Codex and Claude Code review settings</blockquote>');
     $preview('@codex review checkout and @claude review checkout');
     $preview('@codex write tests for billing and @claude write tests for checkout');
     expect($agents->proposal('Have Claude code a parser and have Codex review checkout', $pieces))->toContain('<blockquote>code a parser</blockquote>');
@@ -650,7 +652,8 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         ->toContain('data-no-history')->not->toContain('data-handoff');
     expect($agents->proposal('Ask Codex to fix checkout then Claude Code should review the changes', $pieces))
         ->toContain('data-no-history')->not->toContain('data-handoff');
-    foreach ([" and $reviewer review the changes", " and get @$reviewer to review the changes", " then $reviewer, please review it",
+    foreach ([" then $reviewer reviews the changes", " then $reviewer, can you review the changes?",
+        " and $reviewer review the changes", " and get @$reviewer to review the changes", " then $reviewer, please review it",
         ' then @claude please review the patch', ' and tell Claude to review the changes', '; please ask Claude to review the changes', ' then run @claude review it'] as $suffix) {
         expect($agents->proposal("@$editor fix checkout".$suffix, $pieces))
             ->toContain('data-no-history')->not->toContain('data-handoff');

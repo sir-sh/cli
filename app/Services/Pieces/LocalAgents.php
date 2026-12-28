@@ -292,8 +292,11 @@ class LocalAgents
         $address = '(?:'.$provider.'|'.$handle.')';
         // Keep a vocative comma with its addressee, e.g. “then Claude, please review it”.
         $sequence = preg_replace('~(?<![\w/])('.$address.'),~iu', '$1 ', $text);
-        // “Compare X and Claude to …” names a product, not another assignee.
-        $steps = preg_split('~\bthen\b|\band\b(?=\s+(?:ask|tell|have|let|delegate|assign|use|send|get|@|'.$provider.'(?!\s+to\b)))|[;,\r\n]+|[.!?](?=\s)~i', $sequence);
+        // With bare product names, “and” also joins comparisons such as
+        // “compare Codex and Claude Code build times”. Require a review target.
+        $reviewTarget = '\b(?:changes?|edits?|diff|patch|it|them)\b';
+        $reviewClause = $provider.'[^,;.!?\r\n]*\breview\w*\b[^,;.!?\r\n]*'.$reviewTarget;
+        $steps = preg_split('~\bthen\b|\band\b(?=\s+(?:ask|tell|have|let|delegate|assign|use|send|get|@|'.$reviewClause.'))|[;,\r\n]+|[.!?](?=\s)~i', $sequence);
         array_shift($steps);
         foreach ($steps as $step) {
             $step = trim(preg_replace('/[\s,:]+/', ' ', $step));
@@ -304,6 +307,7 @@ class LocalAgents
             // may instead be a package, source annotation or product name.
             if ((preg_match('~^(?:(?:please|also|now|finally|run|use) )*@([a-z][a-z0-9-]*)(?= |$)~i', $step, $target)
                     && isset($pieces['integration/'.strtolower($target[1])]))
+                || preg_match('~^'.$reviewClause.'~iu', $step)
                 || preg_match('~^(?:(?:please|also|now|finally|run|use) )*'.$address.' (?:(?:to|should|will|can|must|could|would|please|independently|also) )*'.$directive.'\b~iu', $step)
                 || preg_match('~(?:^| )'.$handle.' (?:to )?(?:please |independently |also )?'.$directive.'\b~iu', $step)
                 || preg_match('~\b(?:ask|tell|have|let|instruct|invite) (?:the |my |our |another )?(?:'.$address.'|agent\b)~iu', $step)
