@@ -281,10 +281,13 @@ class LocalAgents
 
             return $this->preview($editor, $task, $pieces, reviewer: $reviewer);
         }
+        if (($plan = $this->namedPlan($text, $pieces)) !== null) {
+            return $plan;
+        }
         // Never pass a recognizable second addressee to the first CLI if the
         // sequence contains unsupported punctuation, aliases or instructions.
         $directive = '(?:review|check|inspect|verify|audit|test|evaluate|assess|explain|fix|implement|write|update|edit|add|create|build|refactor|improve|document|deploy|run)';
-        $steps = preg_split('/\bthen\b|[;,\r\n]+|[.!?](?=\s)/i', $text);
+        $steps = preg_split('/\bthen\b|\band\b(?=\s+(?:ask|tell|have|let|delegate|assign|use|send|@))|[;,\r\n]+|[.!?](?=\s)/i', $text);
         array_shift($steps);
         foreach ($steps as $step) {
             $step = trim(preg_replace('/[\s,:]+/', ' ', $step));
@@ -293,8 +296,8 @@ class LocalAgents
             $address = '(?:'.$provider.'|'.$handle.')';
             // Match an addressee or delegation cue. A mention in a file task
             // may instead be a package, source annotation or product name.
-            if (preg_match('~^(?:(?:please|also|now|finally|run|use) )*'.$address.' (?:to )?'.$directive.'\b~iu', $step)
-                || preg_match('~(?:^| )'.$handle.' (?:to )?'.$directive.'\b~iu', $step)
+            if (preg_match('~^(?:(?:please|also|now|finally|run|use) )*'.$address.' (?:to )?(?:please |independently |also )?'.$directive.'\b~iu', $step)
+                || preg_match('~(?:^| )'.$handle.' (?:to )?(?:please |independently |also )?'.$directive.'\b~iu', $step)
                 || preg_match('~\b(?:ask|tell|have|let|instruct|invite) (?:the |my |our |another )?(?:'.$address.'|agent\b)~iu', $step)
                 || preg_match('~^(?:please )?(?:delegate|assign|request)\b.*?(?:'.$address.'|\bagent\b)~iu', $step)
                 || preg_match('~\b(?:send|pass|hand ?off|hand over|forward|share|transfer|give|route|submit)\b.*? (?:to|with|over to|for) (?:the |my |our )?'.$address.'~iu', $step)
@@ -307,9 +310,6 @@ class LocalAgents
                 || preg_match('/(?:^agent |\b(?:use|get) agent )[\w -]+ to \w/i', $step)) {
                 return '<p data-no-history>Try “Ask Codex to fix checkout, then have Claude review the changes” or request each step separately.</p>';
             }
-        }
-        if (($plan = $this->namedPlan($text, $pieces)) !== null) {
-            return $plan;
         }
         if (preg_match('/^@([a-z][a-z0-9-]{0,39})(?:[,:]?\s+(.+))?$/is', $text, $match)) {
             $id = strtolower($match[1]);

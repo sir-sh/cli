@@ -430,6 +430,8 @@ it('stages two signed worktrees and streams concurrent independent CLI results',
     $preview('Explain the API for billing and update docs for billing');
     $preview('Ask Codex to write tests for checkout and Claude to write docs for checkout');
     $preview('@claude review billing and @codex review checkout');
+    $preview('@codex review billing, and @claude review checkout');
+    $preview('Ask Codex to write tests for checkout, and ask Claude to write docs for checkout');
     $preview('Ask Codex to write tests and Claude to lint the docs');
     $preview('Have Codex review checkout and have Claude review docs');
     $custom = $pieces + ['integration/codex-docs' => [...$this->codex, 'id' => 'codex-docs', 'focus' => 'docs']];
@@ -644,7 +646,7 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         ->toContain('<blockquote>update @param, @return and @throws annotations</blockquote>');
     expect($agents->proposal("@$editor fix checkout, $reviewer review the changes", $pieces))
         ->toContain('data-no-history')->not->toContain('data-handoff');
-    foreach (['; please ask Claude to review the changes', ' then run @claude review it'] as $suffix) {
+    foreach ([' then @claude please review the patch', ' and tell Claude to review the changes', '; please ask Claude to review the changes', ' then run @claude review it'] as $suffix) {
         expect($agents->proposal("@$editor fix checkout".$suffix, $pieces))
             ->toContain('data-no-history')->not->toContain('data-handoff');
     }
