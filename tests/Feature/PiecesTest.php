@@ -630,7 +630,8 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
     foreach (['@test-writer, check my diff', 'use @test-writer for review', 'pass the diff to @test-writer for review', 'send to @test-writer'] as $other) {
         expect($agents->proposal("@$editor fix checkout then $other", $custom))->toContain('data-no-history')->not->toContain('data-handoff');
     }
-    foreach (['check @codex/api then @claude/sdk', 'check API docs then Claude Code docs', 'review the CSS then @media rules',
+    foreach (['inspect checkout then request access to the agent logs', 'inspect checkout then explain how to use Claude Code to review it',
+        'check @codex/api then @claude/sdk', 'check API docs then Claude Code docs', 'review the CSS then @media rules',
         'inspect checkout then update the request timeout in Claude Code settings', 'inspect checkout then add request logging to the agent',
         'inspect checkout then review the changes to Claude Code settings', 'inspect checkout then review the changes to Claude Code docs',
         'read the config then explain Claude Code review settings', 'inspect checkout then update Claude Code review docs',
@@ -647,7 +648,8 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         ->toContain('<blockquote>update @param, @return and @throws annotations</blockquote>');
     expect($agents->proposal("@$editor fix checkout, $reviewer review the changes", $pieces))
         ->toContain('data-no-history')->not->toContain('data-handoff');
-    foreach ([' then @claude please review the patch', ' and tell Claude to review the changes', '; please ask Claude to review the changes', ' then run @claude review it'] as $suffix) {
+    foreach ([" and get @$reviewer to review the changes", " then $reviewer, please review it",
+        ' then @claude please review the patch', ' and tell Claude to review the changes', '; please ask Claude to review the changes', ' then run @claude review it'] as $suffix) {
         expect($agents->proposal("@$editor fix checkout".$suffix, $pieces))
             ->toContain('data-no-history')->not->toContain('data-handoff');
     }

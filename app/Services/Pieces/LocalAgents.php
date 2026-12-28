@@ -287,13 +287,18 @@ class LocalAgents
         // Never pass a recognizable second addressee to the first CLI if the
         // sequence contains unsupported punctuation, aliases or instructions.
         $directive = '(?:review|check|inspect|verify|audit|test|evaluate|assess|explain|fix|implement|write|update|edit|add|create|build|refactor|improve|document|deploy|run)';
-        $steps = preg_split('/\bthen\b|\band\b(?=\s+(?:ask|tell|have|let|delegate|assign|use|send|@))|[;,\r\n]+|[.!?](?=\s)/i', $text);
+        $provider = '(?:codex|claude(?: code)?|open ?code)\b(?!\.\w)';
+        $handle = '@[a-z][\w-]*(?![\w/-])';
+        $address = '(?:'.$provider.'|'.$handle.')';
+        // Keep a vocative comma with its addressee, e.g. “then Claude, please review it”.
+        $sequence = preg_replace('~(?<![\w/])('.$address.'),~iu', '$1 ', $text);
+        $steps = preg_split('/\bthen\b|\band\b(?=\s+(?:ask|tell|have|let|delegate|assign|use|send|get|@))|[;,\r\n]+|[.!?](?=\s)/i', $sequence);
         array_shift($steps);
         foreach ($steps as $step) {
             $step = trim(preg_replace('/[\s,:]+/', ' ', $step));
-            $provider = '(?:codex|claude(?: code)?|open ?code)\b(?!\.\w)';
-            $handle = '@[a-z][\w-]*(?![\w/-])';
-            $address = '(?:'.$provider.'|'.$handle.')';
+            if (preg_match('/^(?:explain|describe|document|show me) how to /i', $step)) {
+                continue;
+            }
             // Match an addressee or delegation cue. A mention in a file task
             // may instead be a package, source annotation or product name.
             if ((preg_match('~^(?:(?:please|also|now|finally|run|use) )*@([a-z][a-z0-9-]*)(?= |$)~i', $step, $target)
@@ -301,7 +306,7 @@ class LocalAgents
                 || preg_match('~^(?:(?:please|also|now|finally|run|use) )*'.$address.' (?:to )?(?:please |independently |also )?'.$directive.'\b~iu', $step)
                 || preg_match('~(?:^| )'.$handle.' (?:to )?(?:please |independently |also )?'.$directive.'\b~iu', $step)
                 || preg_match('~\b(?:ask|tell|have|let|instruct|invite) (?:the |my |our |another )?(?:'.$address.'|agent\b)~iu', $step)
-                || preg_match('~^(?:please )?(?:delegate|assign|request)\b.*?(?:'.$address.'|\bagent\b)~iu', $step)
+                || preg_match('~^(?:please )?(?:delegate|assign|request)\b.*?(?:'.$address.'|\bagent [\w-]+ (?:to |for ))~iu', $step)
                 || preg_match('~\b(?:send|pass|hand ?off|hand over|forward|share|transfer|give|route|submit)\b.*? (?:to|with|over to|for) (?:the |my |our )?'.$address.'~iu', $step)
                 || preg_match('~\b(?:get|use) (?:the |my |our )?'.$address.' to \w~iu', $step)
                 || preg_match('~\b(?:review|feedback|verification|inspection|audit|testing) to (?:the |my |our )?'.$address.'~iu', $step)
