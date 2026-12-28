@@ -652,7 +652,8 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         ->toContain('data-no-history')->not->toContain('data-handoff');
     expect($agents->proposal('Ask Codex to fix checkout then Claude Code should review the changes', $pieces))
         ->toContain('data-no-history')->not->toContain('data-handoff');
-    foreach ([" then $reviewer reviews the changes", " then $reviewer, can you review the changes?",
+    foreach ([" -> @$reviewer review the diff", " & @$reviewer review the changes", " followed by @$reviewer reviewing the changes",
+        " then $reviewer reviews the changes", " then $reviewer, can you review the changes?",
         " and $reviewer review the changes", " and get @$reviewer to review the changes", " then $reviewer, please review it",
         ' then @claude please review the patch', ' and tell Claude to review the changes', '; please ask Claude to review the changes', ' then run @claude review it'] as $suffix) {
         expect($agents->proposal("@$editor fix checkout".$suffix, $pieces))

@@ -297,7 +297,16 @@ class LocalAgents
         $reviewTarget = '\b(?:changes?|edits?|diff|patch|it|them)\b';
         $reviewClause = $provider.'[^,;.!?\r\n]*\breview\w*\b[^,;.!?\r\n]*'.$reviewTarget;
         $steps = preg_split('~\bthen\b|\band\b(?=\s+(?:ask|tell|have|let|delegate|assign|use|send|get|@|'.$reviewClause.'))|[;,\r\n]+|[.!?](?=\s)~i', $sequence);
-        array_shift($steps);
+        $clarify = '<p data-no-history>Try “Ask Codex to fix checkout, then have Claude review the changes” or request each step separately.</p>';
+        // An installed reviewer can be addressed directly even without a
+        // recognized separator. Exclude the primary address and package paths.
+        $first = array_shift($steps);
+        preg_match_all('~(?<=[\s>&→])@([a-z][a-z0-9-]*)(?=[\s:][^@]*\breview\w*\b)~iu', $first, $mentions);
+        foreach ($mentions[1] as $mention) {
+            if (isset($pieces['integration/'.strtolower($mention)])) {
+                return $clarify;
+            }
+        }
         foreach ($steps as $step) {
             $step = trim(preg_replace('/[\s,:]+/', ' ', $step));
             if (preg_match('/^(?:explain|describe|document|show me) how to /i', $step)) {
@@ -320,7 +329,7 @@ class LocalAgents
                 || (preg_match('~\b(?:use|to|by|with|from|at) @([a-z][\w-]*)(?![\w/-])~iu', $step, $target)
                     && isset($pieces['integration/'.strtolower($target[1])]))
                 || preg_match('/(?:^agent |\b(?:use|get) agent )[\w -]+ to \w/i', $step)) {
-                return '<p data-no-history>Try “Ask Codex to fix checkout, then have Claude review the changes” or request each step separately.</p>';
+                return $clarify;
             }
         }
         if (preg_match('/^@([a-z][a-z0-9-]{0,39})(?:[,:]?\s+(.+))?$/is', $text, $match)) {
