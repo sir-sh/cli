@@ -283,14 +283,16 @@ class LocalAgents
         }
         // Never pass a recognizable second addressee to the first CLI if the
         // sequence contains unsupported punctuation, aliases or instructions.
-        if (preg_match('/\bthen\b(.*)$/is', $text, $sequence)) {
-            $step = trim(preg_replace('/[\s,:]+/', ' ', $sequence[1]));
-            $address = '(?:@[\w-]+(?![\w\/-])|(?:codex|claude|open ?code)\b(?!\.\w))';
-            $addressed = preg_match('~^(?:please )?'.$address.'~iu', $step)
-                || preg_match('~\b(?:ask|tell|have|let|get|use|delegate|assign|pass|hand off|send|at)\b.*?(?:'.$address.'|\bagent\s+\S)~iu', $step)
-                || preg_match('~\b(?:to|by|with|from)\s+'.$address.'~iu', $step)
-                || preg_match('/^agent\s+[\w -]+\s+to\s+\w/i', $step);
-            if ($addressed) {
+        $steps = preg_split('/\bthen\b/i', $text);
+        array_shift($steps);
+        foreach ($steps as $step) {
+            $step = trim(preg_replace('/[\s,:]+/', ' ', $step));
+            $provider = '(?:codex|claude(?: code)?|open ?code)\b(?!\.\w)';
+            if (preg_match('~(?:^|[^\w@])@[a-z][\w-]*(?![\w/-])~iu', $step)
+                || preg_match('~^(?:please |also )?'.$provider.'~iu', $step)
+                || preg_match('~\b(?:ask|tell|have|let|get|use|delegate|assign|pass|hand off|send|at|to|by|with|from) '.$provider.'~iu', $step)
+                || preg_match('~\b'.$provider.' (?:to )?(?:review|check|inspect|verify|audit|test)\b~iu', $step)
+                || preg_match('/(?:^|\b(?:ask|tell|have|let|get|use|delegate to) )agent [\w -]+ to \w/i', $step)) {
                 return '<p data-no-history>Try “Ask Codex to fix checkout, then have Claude review the changes” or request each step separately.</p>';
             }
         }

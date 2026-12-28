@@ -609,7 +609,8 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         expect($agents->proposal("@$editor fix checkout then $other review the changes", $pieces))
             ->toContain('data-no-history')->not->toContain('data-handoff');
     }
-    foreach (["delegate review to $reviewer", "ask $reviewer — review the changes", "review by $reviewer"] as $other) {
+    foreach (["also @$reviewer review it", "run tests then @$reviewer check the changes",
+        "delegate review to $reviewer", "ask $reviewer — review the changes", "review by $reviewer"] as $other) {
         expect($agents->proposal("@$editor fix checkout then $other", $pieces))
             ->toContain('data-no-history')->not->toContain('data-handoff');
     }
@@ -617,7 +618,7 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         expect($agents->proposal("@$editor $compound then @$reviewer review the changes", $pieces))
             ->toContain('data-no-history')->not->toContain('data-handoff');
     }
-    foreach (['update dependencies then install @types/node', 'inspect checkout then update the Claude Code docs',
+    foreach (['inspect checkout then use the agent logs to identify errors', 'update dependencies then install @types/node', 'inspect checkout then update the Claude Code docs',
         'inspect server logs then agent logs', 'read the code then update Claude.md', 'inspect checkout then update the agent configuration'] as $single) {
         expect($agents->proposal("@$editor $single", $pieces))->toContain('<blockquote>'.$single.'</blockquote>');
     }
