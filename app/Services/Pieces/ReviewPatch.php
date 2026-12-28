@@ -28,7 +28,8 @@ final class ReviewPatch
         foreach ($files as $name) {
             $file = $this->tree.'/'.$name;
             clearstatcache(true);
-            if (! is_file($file) || realpath($file) !== realpath($this->tree).'/'.$name
+            // Git interprets a literal dash as stdin, even after the option separator.
+            if ($name === '-' || ! is_file($file) || realpath($file) !== realpath($this->tree).'/'.$name
                 || stat($file)['nlink'] !== 1 || filesize($file) > self::LIMIT
                 || preg_match('/[\x00-\x1f\x7f]/', $name)) {
                 throw new RuntimeException('Unsupported new file.');
@@ -40,6 +41,8 @@ final class ReviewPatch
         }
         if ($patch === '' || ! mb_check_encoding($patch, 'UTF-8')
             || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]|[\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', $patch)
+            // An unchanged gitlink with local edits can omit the index and mode lines.
+            || preg_match('/^[+-]Subproject commit [a-f0-9]{40,64}(?:-dirty)?$/m', $patch)
             || preg_match('/^(?:Binary files |GIT binary patch|(?:new|deleted) file mode (?:120|160)|(?:new|old) mode (?:120|160)|index .* (?:120000|160000)$)/m', $patch)) {
             throw new RuntimeException('No supported text diff.');
         }

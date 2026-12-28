@@ -655,6 +655,9 @@ it('rejects unsupported review snapshots instead of sending partial text', funct
         expect(fn () => $patch->capture($head))->toThrow(RuntimeException::class);
     }
     unlink('other.txt');
+    file_put_contents('-', 'not stdin');
+    expect(fn () => $patch->capture($head))->toThrow(RuntimeException::class);
+    unlink('-');
     symlink('price.txt', 'other.txt');
     expect(fn () => $patch->capture($head))->toThrow(RuntimeException::class);
     unlink('other.txt');
@@ -676,5 +679,26 @@ it('rejects unsupported review snapshots instead of sending partial text', funct
         touch("note-$i");
     }
     $git('add', 'note-0', 'note-1');
+    expect(fn () => $patch->capture($head))->toThrow(RuntimeException::class);
+});
+
+it('declines a dirty nested repository even when the gitlink commit did not move', function () {
+    if (PHP_OS_FAMILY === 'Windows') {
+        $this->markTestSkipped('Local POSIX CLIs');
+    }
+    $git = static fn (...$args) => (new Process(['git', '-c', 'user.name=Tester', '-c', 'user.email=test@example.com',
+        '-c', 'commit.gpgsign=false', ...$args]))->mustRun();
+    $git('init', '-q');
+    $git('init', '-q', 'nested');
+    file_put_contents('nested/example', 'base');
+    $git('-C', 'nested', 'add', 'example');
+    $git('-C', 'nested', 'commit', '-qm', 'Nested');
+    $sha = trim($git('-C', 'nested', 'rev-parse', 'HEAD')->getOutput());
+    $git('update-index', '--add', '--cacheinfo', '160000,'.$sha.',nested');
+    $git('commit', '-qm', 'Base');
+    $head = trim($git('rev-parse', 'HEAD')->getOutput());
+    file_put_contents('nested/example', 'dirty');
+    file_put_contents('valid.txt', 'visible');
+    $patch = new ReviewPatch(getcwd(), ['LC_ALL' => 'C'], false);
     expect(fn () => $patch->capture($head))->toThrow(RuntimeException::class);
 });
