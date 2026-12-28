@@ -609,7 +609,8 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         expect($agents->proposal("@$editor fix checkout then $other review the changes", $pieces))
             ->toContain('data-no-history')->not->toContain('data-handoff');
     }
-    foreach (['ask agent test writer: review the changes', 'ask agent test-writer, review it',
+    foreach (['ask the Claude Code agent to review it', 'ask the agent test-writer to review it',
+        'ask agent test writer: review the changes', 'ask agent test-writer, review it',
         "also @$reviewer review it", "run tests then @$reviewer check the changes",
         "delegate review to $reviewer", "ask $reviewer — review the changes", "review by $reviewer"] as $other) {
         expect($agents->proposal("@$editor fix checkout then $other", $pieces))
@@ -619,7 +620,8 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         expect($agents->proposal("@$editor $compound then @$reviewer review the changes", $pieces))
             ->toContain('data-no-history')->not->toContain('data-handoff');
     }
-    foreach (['inspect checkout then use the agent logs to identify errors', 'update dependencies then install @types/node', 'inspect checkout then update the Claude Code docs',
+    foreach (['inspect Checkout.php then add @deprecated to the old method', 'inspect code then add the @return annotation',
+        'inspect checkout then use the agent logs to identify errors', 'update dependencies then install @types/node', 'inspect checkout then update the Claude Code docs',
         'inspect server logs then agent logs', 'read the code then update Claude.md', 'inspect checkout then update the agent configuration'] as $single) {
         expect($agents->proposal("@$editor $single", $pieces))->toContain('<blockquote>'.$single.'</blockquote>');
     }

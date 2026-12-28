@@ -288,12 +288,15 @@ class LocalAgents
         foreach ($steps as $step) {
             $step = trim(preg_replace('/[\s,:]+/', ' ', $step));
             $provider = '(?:codex|claude(?: code)?|open ?code)\b(?!\.\w)';
-            if (preg_match('/\b(?:ask|tell|have|let|get|delegate to) agent\b/i', $step)
-                || preg_match('~(?:^|[^\w@])@[a-z][\w-]*(?![\w/-])~iu', $step)
-                || preg_match('~^(?:please |also )?'.$provider.'~iu', $step)
-                || preg_match('~\b(?:ask|tell|have|let|get|use|delegate|assign|pass|hand off|send|at|to|by|with|from) '.$provider.'~iu', $step)
-                || preg_match('~\b'.$provider.' (?:to )?(?:review|check|inspect|verify|audit|test)\b~iu', $step)
-                || preg_match('/(?:^|\b(?:ask|tell|have|let|get|use|delegate to) )agent [\w -]+ to \w/i', $step)) {
+            $handle = '@[a-z][\w-]*(?![\w/-])';
+            $address = '(?:'.$provider.'|'.$handle.')';
+            // Match an addressee or delegation cue. A mention in a file task
+            // may instead be a package, source annotation or product name.
+            if (preg_match('~^(?:(?:please|also|now|finally) )*'.$address.'~iu', $step)
+                || preg_match('~\b(?:ask|tell|have|let|get|delegate|assign|instruct|invite|request)\b.*?(?:'.$address.'|\bagent\b)~iu', $step)
+                || preg_match('~\b(?:use|to|by|with|from|at) (?:the |my |our )?'.$address.'~iu', $step)
+                || preg_match('~(?:^| )'.$address.' (?:agent )?(?:to )?(?:review|check|inspect|verify|audit|test)\b~iu', $step)
+                || preg_match('/(?:^agent |\buse agent )[\w -]+ to \w/i', $step)) {
                 return '<p data-no-history>Try “Ask Codex to fix checkout, then have Claude review the changes” or request each step separately.</p>';
             }
         }
