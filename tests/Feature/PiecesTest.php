@@ -7,6 +7,7 @@ use App\Services\Pieces\ImagePreview;
 use App\Services\Pieces\LocalAgents;
 use App\Services\Pieces\Piece;
 use App\Services\Pieces\Publisher;
+use App\Services\Pieces\ReviewPatch;
 use Illuminate\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
 
@@ -483,6 +484,9 @@ it('stages two signed worktrees and streams concurrent independent CLI results',
     $agents->parallel($tokens, $modes, $emit);
     $reports = array_column(array_filter($events, fn ($event) => isset($event['result'])), 'result', 'slot');
     expect(array_keys($reports))->toBe([1, 0])
+        ->and($reports[0]['review']['id'])->toBe('claude')
+        ->and($reports[0]['review']['patch'])->toContain('+codex')
+        ->and($reports[1])->not->toHaveKey('review')
         ->and($reports[0]['text'])->toBe('Codex result')
         ->and($reports[1]['text'])->toBe('Claude result')
         ->and($reports[1]['worktree'])->toBeNull()
@@ -543,4 +547,113 @@ it('stages two signed worktrees and streams concurrent independent CLI results',
             ->and(is_file($this->root.'/'.$name.'.finished'))->toBeFalse();
         fclose($lock);
     }
+});
+
+it('offers a separate read-only review of the completed snapshot in a clean checkout', function (string $editor, string $reviewer, string $prompt) {
+    if (PHP_OS_FAMILY === 'Windows') {
+        $this->markTestSkipped('Local POSIX CLIs');
+    }
+    $git = static fn (...$args) => (new Process(['git', ...$args]))->mustRun();
+    $git('init', '-q');
+    file_put_contents('price.txt', "old\n");
+    file_put_contents('.gitignore', "ignored.txt\n");
+    $git('add', '.');
+    $git('-c', 'user.name=Tester', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '-m', 'Initial');
+    file_put_contents('price.txt', "local draft\n");
+    foreach (['codex', 'claude'] as $name) {
+        $bin = $this->root.'/'.$name;
+        file_put_contents($bin, '#!'.PHP_BINARY."\n".<<<'STUB'
+        <?php
+        $me = basename(__FILE__);
+        $input = stream_get_contents(STDIN);
+        file_put_contents(getenv('HOME')."/$me.request", $input);
+        if (file_get_contents('price.txt') !== "old\n" || is_file('notes.txt')) exit(2);
+        if (in_array('workspace-write', $argv, true) || in_array('acceptEdits', $argv, true)) {
+            if (str_contains($input, 'Noop')) { echo '{"result":"No edits"}'; exit; }
+            file_put_contents('price.txt', "new\n");
+            file_put_contents('notes.txt', "new file\n");
+            file_put_contents('ignored.txt', "ignore this\n");
+            if (str_contains($input, 'Fail')) exit(3);
+            $result = 'private editor report';
+        } else {
+            if (!in_array('read-only', $argv, true) && !in_array('dontAsk', $argv, true)) exit(4);
+            $result = 'Reviewed snapshot';
+        }
+        echo $me === 'claude' ? json_encode(['result'=>$result]) : $result;
+        STUB);
+        chmod($bin, 0700);
+        putenv('SIR_'.strtoupper($name).'_BIN='.$bin);
+        Piece::install('integration/'.$name, Piece::encode([...$this->codex, 'id' => $name, 'provider' => $name]));
+    }
+    $agents = new LocalAgents;
+    $pieces = Piece::installed();
+    $ticket = function ($question) use ($agents, $pieces) {
+        $preview = $agents->proposal($question, $pieces);
+        expect($preview)->toContain('review-next')->not->toContain('data-parallel', 'data-mode="review"');
+        preg_match('/data-handoff="([^"]+)"/', $preview, $matches);
+
+        return $matches[1];
+    };
+    $first = $ticket($prompt);
+    expect(fn () => $agents->delegate($first, 'review'))->toThrow(RuntimeException::class);
+    $answer = $agents->delegate($first, 'edit');
+    $offer = $answer['review'];
+    expect($offer)->toHaveKey('patch')
+        ->and($offer['patch'])->toContain('-old', '+new', '+new file')
+        ->not->toContain('ignore this', 'local draft')
+        ->and($offer['id'])->toBe($reviewer)
+        ->and(is_file($this->root.'/'.$reviewer.'.request'))->toBeFalse();
+    $token = $offer['ticket'];
+    expect(fn () => $agents->delegate($token, 'edit'))->toThrow(RuntimeException::class)
+        ->and(fn () => $agents->delegate($token.'x', 'review'))->toThrow(RuntimeException::class);
+    file_put_contents($answer['worktree'].'/price.txt', 'later edits');
+    $review = $agents->delegate($token, 'review');
+    expect($review['text'])->toBe('Reviewed snapshot')
+        ->and($review['worktree'])->toBeNull()
+        ->and($review)->not->toHaveKey('review')
+        ->and(file_get_contents($this->root.'/'.$reviewer.'.request'))->toContain($offer['patch'])
+        ->not->toContain('later edits', 'private editor report', 'local draft', 'ignore this')
+        ->and(file_get_contents('price.txt'))->toBe("local draft\n")
+        ->and(file_get_contents($answer['worktree'].'/price.txt'))->toBe('later edits')
+        ->and(fn () => $agents->delegate($token, 'review'))->toThrow(RuntimeException::class);
+    foreach (['Fail', 'Noop'] as $task) {
+        $result = $agents->delegate($ticket("@$editor $task then @$reviewer review the changes"), 'edit');
+        expect($result['review'])->toHaveKey('reason')->not->toHaveKey('ticket');
+    }
+    $pending = $agents->delegate($ticket($prompt), 'edit');
+    unlink(Piece::path('integration/'.$reviewer));
+    expect(fn () => $agents->delegate($pending['review']['ticket'], 'review'))->toThrow(RuntimeException::class);
+})->with([
+    ['codex', 'claude', 'Ask Codex to fix checkout, then have Claude review the changes.'],
+    ['claude', 'codex', '@claude fix checkout then @codex review the diff'],
+]);
+
+it('rejects unsupported review snapshots instead of sending partial text', function () {
+    if (PHP_OS_FAMILY === 'Windows') {
+        $this->markTestSkipped('Local POSIX CLIs');
+    }
+    $git = static fn (...$args) => (new Process(['git', ...$args]))->mustRun();
+    $git('init', '-q');
+    file_put_contents('price.txt', "old\n");
+    $git('add', '.');
+    $git('-c', 'user.name=Tester', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '-m', 'Initial');
+    $head = trim($git('rev-parse', 'HEAD')->getOutput());
+    $patch = new ReviewPatch(getcwd(), ['LC_ALL' => 'C'], false);
+    expect(fn () => $patch->capture($head))->toThrow(RuntimeException::class);
+    file_put_contents('price.txt', "new\n");
+    $git('add', 'price.txt');
+    file_put_contents('other.txt', 'other');
+    expect($patch->capture($head))->toContain('+new', '+other');
+    foreach (["\0binary", "\xff", str_repeat('x', 17000)] as $invalid) {
+        file_put_contents('other.txt', $invalid);
+        expect(fn () => $patch->capture($head))->toThrow(RuntimeException::class);
+    }
+    unlink('other.txt');
+    symlink('price.txt', 'other.txt');
+    expect(fn () => $patch->capture($head))->toThrow(RuntimeException::class);
+    unlink('other.txt');
+    for ($i = 0; $i < 13; $i++) {
+        touch("note-$i");
+    }
+    expect(fn () => $patch->capture($head))->toThrow(RuntimeException::class);
 });

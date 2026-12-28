@@ -11,6 +11,7 @@ class Element {
     this.children = [];
   }
   after() {}
+  focus() {}
   append(...items) { this.children.push(...items); }
   prepend(...items) { this.children.unshift(...items); }
   replaceChildren(...items) { this.children = items; }
@@ -135,4 +136,54 @@ test('a truncated or unexpected stream cannot claim success', async () => {
     assert.ok(rows.every(row=>row.dataset.state === 'failed'));
     assert.equal(state.active,false);
   }
+});
+
+test('reviewing a snapshot requires a separate click, sends only its read-only ticket once and preserves the edit report', async () => {
+  const {window,rows} = page();
+  const offer = {id:'claude',label:'Claude Code',focus:'General coding',patch:'+<strong>data</strong>',base:'abcd',ticket:'signed'};
+  const row = rows[0];
+  const calls = [];
+  let ended = 0;
+  let ready = false;
+  const controls = {
+    face(){},activity(){},reveal(){},ready:()=>true,begin:()=>ready,end(){ended++;},csrf:'guard',
+    async delegate(body) {
+      calls.push([...body]);
+      return {text:'Reviewed'};
+    }
+  };
+  window.sirParallel.offer(row,offer,controls);
+  row.button('Preview diff').onclick();
+  assert.ok(row.all().some(el=>el.tag==='pre' && el.textContent===offer.patch));
+  const send = row.button('Send to Claude Code');
+  await send.onclick();
+  assert.equal(calls.length,0);
+  ready = true;
+  await Promise.all([send.onclick(),send.onclick()]);
+  assert.deepEqual(calls,[[['_csrf','guard'],['ticket','signed'],['mode','review']]]);
+  assert.equal(ended,1);
+  assert.ok(row.all().some(el=>el.textContent==='Reviewed'));
+  assert.ok(row.all().some(el=>el.textContent==='Task for codex'));
+  assert.ok(!row.all().some(el=>el.textContent===offer.patch));
+  window.sirParallel.offer(rows[1],offer,controls);
+  rows[1].button('Skip review').onclick();
+  assert.ok(!rows[1].button('Preview diff'));
+  assert.equal(calls.length,1);
+});
+
+test('stopping a review releases controls without erasing the preceding report', async () => {
+  const {window,rows} = page();
+  let ended = false;
+  const row = rows[0];
+  window.sirParallel.offer(row,{id:'codex',label:'Codex',ticket:'review'}, {
+    face(){},activity(){},reveal(){},ready:()=>true,begin:()=>true,end(){ended=true;},
+    delegate:(_,status,signal)=>new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(Error('stop'))))
+  });
+  row.button('Preview diff').onclick();
+  const wait = row.button('Send to Codex').onclick();
+  row.button('Stop review').onclick();
+  await wait;
+  assert.ok(ended);
+  assert.ok(row.all().some(el=>el.textContent.startsWith('Stop requested')));
+  assert.ok(row.all().some(el=>el.textContent==='Task for codex'));
 });

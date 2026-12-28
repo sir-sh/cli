@@ -748,3 +748,18 @@ summary > .agent-avatar + .agent-avatar { margin-left:-12px; }
   #reader .pair-options {gap:5px}
   #reader #thread .pair-options button {font-size:14px;padding:8px}
 }
+
+#reader .review-next {color:#97d7ff}
+#reader .patch-review {
+  border:1px solid #315c91;border-radius:16px;margin:14px 0 0;padding:16px;
+  background:linear-gradient(120deg,#10294e,#07162d);overflow-wrap:anywhere;min-width:0
+}
+#reader .patch-review strong {display:flex;align-items:center;gap:8px;color:#c1ddff;font-size:17px}
+#reader .patch-review [role=status] {color:#87e8da;font-size:15px;margin:7px 0}
+#reader .patch-review small {display:block;font-size:14px;color:#b1c9e6;line-height:1.5}
+#reader #thread .patch-review .patch-lines {
+  font:14px/1.55 ui-monospace,monospace;color:#c5e1ff;background:#030c1b;
+  max-height:28vh;white-space:pre;overflow:auto;tab-size:2;border-radius:9px;padding:12px
+}
+#reader #thread .patch-review .patch-send {background:#164f9b;border-color:#629ff5}
+#reader #thread .patch-review button {margin:10px 8px 0 0}

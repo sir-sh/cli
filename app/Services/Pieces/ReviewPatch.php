@@ -1,0 +1,80 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Pieces;
+
+use Fiber;
+use RuntimeException;
+use Symfony\Component\Process\Process;
+
+/** Capture a bounded text snapshot without staging, copying or applying the agent's files. */
+final class ReviewPatch
+{
+    private const LIMIT = 16384;
+
+    public function __construct(private string $tree, private array $env, private bool $paired) {}
+
+    public function capture(string $head): string
+    {
+        $diff = ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames',
+            '--no-relative', '--src-prefix=a/', '--dst-prefix=b/', '--unified=3'];
+        $patch = $this->git([...$diff, '--ignore-submodules=none', '--submodule=short', $head, '--']);
+        $others = $this->git(['ls-files', '--others', '--exclude-standard', '-z']);
+        $files = $others === '' ? [] : explode("\0", rtrim($others, "\0"));
+        if (count($files) > 12) {
+            throw new RuntimeException('Too many new files.');
+        }
+        foreach ($files as $name) {
+            $file = $this->tree.'/'.$name;
+            clearstatcache(true);
+            if (! is_file($file) || realpath($file) !== realpath($this->tree).'/'.$name
+                || stat($file)['nlink'] !== 1 || filesize($file) > self::LIMIT
+                || preg_match('/[\x00-\x1f\x7f]/', $name)) {
+                throw new RuntimeException('Unsupported new file.');
+            }
+            $patch .= $this->git([...$diff, '--no-index', '--', '/dev/null', $name], 1);
+            if (strlen($patch) > self::LIMIT) {
+                throw new RuntimeException('Patch too large.');
+            }
+        }
+        if ($patch === '' || ! mb_check_encoding($patch, 'UTF-8')
+            || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]|[\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', $patch)
+            || preg_match('/^(?:Binary files |GIT binary patch|(?:new|deleted) file mode (?:120|160)|(?:new|old) mode (?:120|160)|index .* (?:120000|160000)$)/m', $patch)) {
+            throw new RuntimeException('No supported text diff.');
+        }
+
+        return $patch;
+    }
+
+    private function git(array $args, int $expected = 0): string
+    {
+        $process = new Process(['git', '-c', 'core.hooksPath=/dev/null', ...$args], $this->tree, $this->env, null, 5);
+        $process->start();
+        try {
+            while ($process->isRunning()) {
+                $process->checkTimeout();
+                if (strlen($process->getOutput()) + strlen($process->getErrorOutput()) > self::LIMIT) {
+                    throw new RuntimeException('Patch too large.');
+                }
+                if ($this->paired) {
+                    if (Fiber::suspend() === false) {
+                        throw new RuntimeException('Stopped.');
+                    }
+                } else {
+                    usleep(10000);
+                }
+            }
+            $output = $process->getOutput();
+            if ($process->getExitCode() !== $expected || strlen($output) > self::LIMIT) {
+                throw new RuntimeException('Cannot capture the complete patch.');
+            }
+
+            return $output;
+        } finally {
+            if ($process->isRunning()) {
+                $process->stop(0);
+            }
+        }
+    }
+}
