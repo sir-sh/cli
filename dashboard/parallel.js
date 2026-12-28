@@ -1,0 +1,180 @@
+// A shared stream lets the loopback server service two approved jobs without
+// a second listener. Slot numbers always refer to the displayed order.
+(() => {
+  async function consume(stream, receive) {
+    const reader = stream.getReader();
+    const decoder = new TextDecoder();
+    const finished = new Set();
+    let buffer = '';
+    try {
+      while (finished.size < 2) {
+        const {value,done} = await reader.read();
+        if (done) throw Error('Incomplete handoff');
+        buffer += decoder.decode(value,{stream:true});
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        for (const line of lines) {
+          const event = JSON.parse(line);
+          if (![0,1].includes(event.slot) || finished.has(event.slot)) throw Error('Unexpected handoff');
+          if (event.result) finished.add(event.slot);
+          else if (typeof event.stage !== 'string') throw Error('Missing status');
+          receive(event);
+        }
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  }
+
+  const create = (tag,text) => {
+    const el = document.createElement(tag);
+    if (text) el.textContent = text;
+    return el;
+  };
+  function button(label,fn) {
+    const el = create('button',label);
+    el.type = 'button';
+    el.onclick = fn;
+    return el;
+  }
+
+  function bind(plan, controls) {
+    const rows = [...plan.querySelectorAll('.assignment')];
+    const status = plan.querySelector('[data-plan-status]');
+    const intro = plan.querySelector(':scope > p');
+    const bar = create('div');
+    bar.className = 'pair-bar';
+    const jobs = rows.map(row => {
+      const card = row.querySelector('[data-handoff]');
+      const {provider, specialist, handoff} = card.dataset;
+      delete card.dataset.handoff;
+      return {row,card,provider,specialist,handoff,task:card.querySelector('blockquote').textContent};
+    });
+    intro.textContent = 'Check that the tasks are independent. Separate worktrees start at the same commit and share your account and Git repository.';
+    const start = button('Run in parallel',run);
+    start.className = 'pair-start';
+    start.disabled = true;
+    const separate = button('Run separately',() => {
+      if (!controls.ready()) return;
+      bar.remove();
+      plan.removeAttribute('data-parallel');
+      status.textContent = '2 awaiting a decision';
+      intro.textContent = 'Choose one agent at a time. Each approval starts that agent immediately.';
+      for (const job of jobs) {
+        job.card.dataset.handoff = job.handoff;
+        job.row.replaceChildren(job.card);
+        controls.single(job.row);
+      }
+    });
+    const cancel = button('Cancel pair',() => {
+      if (running) return;
+      plan.replaceChildren(create('p','Cancelled. Neither task was sent.'));
+    });
+    bar.append(start,separate,cancel);
+    plan.append(bar);
+    let running = false;
+    for (const job of jobs) {
+      const heading = create('strong',job.provider + ' · ' + job.card.querySelector('strong').textContent);
+      controls.face(heading,job.specialist);
+      const brief = job.card.querySelector('blockquote').cloneNode(true);
+      const scope = create('small',job.card.querySelector('code').parentElement.textContent);
+      const options = create('div');
+      options.className = 'pair-options';
+      const review = button('Review only',() => choose('review'));
+      const edit = button('Allow edits',() => choose('edit'));
+      function choose(mode) {
+        if (running || !controls.ready()) return;
+        job.mode = mode;
+        review.setAttribute('aria-pressed',mode === 'review');
+        edit.setAttribute('aria-pressed',mode === 'edit');
+        const ready = jobs.filter(item => item.mode).length;
+        status.textContent = ready === 2 ? 'Ready for your confirmation' : 'Choose permissions for the other agent';
+        start.disabled = ready !== 2;
+      }
+      for (const option of [review,edit]) {
+        option.setAttribute('aria-pressed','false');
+        option.setAttribute('aria-label',job.provider + ' · ' + option.textContent);
+      }
+      options.append(review,edit);
+      job.row.dataset.private = '';
+      job.row.replaceChildren(heading,brief,scope,options);
+    }
+    const notice = create('p','Only delegate trusted projects. Each CLI may send its task and committed code to its provider and run tools. Both providers may charge for usage. Sir won’t merge edits.');
+    notice.className = 'note';
+    bar.prepend(notice);
+
+    function update() {
+      const live = jobs.filter(job => !job.done);
+      controls.activity(live.map(job => job.specialist));
+      status.textContent = live.length ? live.map(job => job.provider).join(' + ') + ' running' :
+        jobs.every(job => job.reported) ? 'Both agents reported back' : 'Review the individual results';
+    }
+    async function run() {
+      if (running || !jobs.every(job => job.mode) || !controls.begin()) return;
+      running = true;
+      const abort = new AbortController();
+      const stop = button('Stop both agents',() => {
+        stop.disabled = true;
+        abort.abort();
+      });
+      const body = new URLSearchParams({_csrf:controls.csrf});
+      const onHide = () => abort.abort();
+      window.addEventListener('pagehide',onHide);
+      try {
+        intro.textContent = 'Each agent receives only its own task. Stopping requests cancellation of all unfinished work.';
+        bar.replaceChildren(stop);
+        intro.after(bar);
+        for (const job of jobs) {
+          body.append('tickets[]',job.handoff);
+          body.append('modes[]',job.mode);
+          job.row.dataset.state = 'running';
+          job.progress = create('p','Preparing workspace…');
+          job.progress.setAttribute('role','status');
+          job.row.replaceChildren(job.row.firstChild,create('blockquote',job.task),
+            create('small',job.mode === 'edit' ? 'Edits allowed' : 'Review only'),job.progress);
+        }
+        update();
+        controls.reveal(plan);
+        const response = await fetch('delegate-pair',{method:'POST',body,signal:abort.signal,redirect:'error'});
+        if (!response.ok || !response.headers.get('Content-Type')?.startsWith('application/x-ndjson')) throw Error();
+        await consume(response.body,({slot,result,stage,elapsed}) => {
+          const job = jobs[slot];
+          if (!result) {
+            job.progress.textContent = stage + ' · ' + elapsed + 's';
+            return;
+          }
+          job.done = true;
+          job.reported = !!result.text;
+          job.row.dataset.state = result.text ? 'reported' : 'failed';
+          job.progress.textContent = result.text ? 'Reported back' : 'No report. Check CLI login and permissions before retrying.';
+          if (result.text) job.row.append(create('pre',result.text));
+          job.row.append(create('small',result.worktree ? 'Inspect edits in ' + result.worktree : 'No worktree changes retained.'));
+          const follow = button('Ask a follow-up',() => controls.follow(job));
+          follow.disabled = true;
+          job.follow = follow;
+          job.row.append(follow);
+          stop.textContent = 'Stop remaining agent';
+          update();
+        });
+      } catch {
+        const stopped = abort.signal.aborted;
+        abort.abort();
+        for (const job of jobs) {
+          if (job.done) continue;
+          job.row.dataset.state = stopped ? 'stopped' : 'failed';
+          job.progress.textContent = stopped ? 'Stop requested. Provider usage may continue.' :
+            'No confirmed result. Check the provider and worktree before retrying.';
+        }
+        status.textContent = stopped ? 'Stop requested' : 'Pair incomplete';
+      } finally {
+        window.removeEventListener('pagehide',onHide);
+        controls.end();
+        controls.activity([]);
+        bar.remove();
+        intro.textContent = 'Inspect retained changes in ~/.sir/agent-runs before starting fresh work. Nothing was merged by Sir.';
+        for (const job of jobs) if (job.follow) job.follow.disabled = false;
+      }
+    }
+  }
+  window.sirParallel = {bind,consume};
+})();

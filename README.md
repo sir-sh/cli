@@ -181,9 +181,11 @@ task for review, in a fresh worktree. Reports are not forwarded.
 Choose **Ask for review**, **Allow edits in worktree**, or **Cancel**.
 The preview expires after ten minutes and can be used once. Any change to
 HEAD, installed profile or resolved CLI path requires a fresh request.
-Sir delegates to one signed-in local CLI at a time. Wait on this page while
-it runs. The dashboard server waits synchronously for up to 120 seconds of
-agent execution. Navigation does not cancel a confirmed request.
+A single assignment runs one signed-in local CLI. For two independent
+assignments, see [Paired coding tasks](#paired-coding-tasks). Each CLI has
+up to 120 seconds to run. Stay on this page for the reports. Leaving the
+page requests cancellation for a parallel pair, but confirmed work can
+continue at the provider.
 
 - For example, ask `@codex create a poster of a sunrise`. For image creation
   requests, the edit confirmation includes a PNG preview. Sir asks the agent
@@ -306,12 +308,33 @@ or explanation. Try **Review the code for checkout and write tests for checkout*
 or **Explain the API for billing and update docs for billing**. A general
 profile handles code review and explanation. Sir prefers a matching
 specialist for tests or docs. More complex prompts stay together.
-Each preview shows the provider, exact task and project revision. Review,
-allow edits or cancel each separately. Approved jobs run one at a time
-in separate worktrees. Neither sees the other’s edits. Review each result
-before integrating changes. Use an explicit @name for a single agent or
-when one task depends on another. Ordinary single-agent routing remains
-available when a pair cannot be formed. Provider usage can incur charges.
+For two named assignments, install the Codex and Claude integration profiles,
+sign in to their CLIs and start Sir from the root of a trusted Git project.
+Try **Ask Codex to write tests for checkout and Claude to write docs for checkout**
+or **@claude review billing and @codex review checkout**. Keep tasks independent.
+Sir recognizes short verb-and-object assignments with an optional scope
+such as “for checkout”. Review both previews for missing context or
+shared instructions. If one task needs the other’s edits, run it separately
+after reviewing and committing the first result.
+
+When the pair uses Codex and Claude Code, choose **Review only** or **Allow
+edits** for each preview. Nothing is sent until you select **Run in parallel**.
+Both agents start from the displayed commit in separate detached Git worktrees.
+Each receives its own task and the committed project, excluding local edits.
+This separates file changes. The processes still share the host, user account
+and Git repository. The CLIs can use paid services and send data to their
+respective providers. Only approve projects you trust.
+
+Each result appears as soon as it finishes. **Stop both agents** requests
+cancellation of unfinished work. A request may already have reached a
+provider. Check retained worktrees in `~/.sir/agent-runs` after a disconnect
+or failure. Sir removes clean worktrees and never merges changes for you.
+A follow-up starts with a new preview and a fresh worktree.
+
+Choose **Run separately** to start just one agent or decide one at a time.
+Other provider combinations keep the individual approval flow. If one task
+needs the other’s changes, review and integrate them first, then ask for
+a new preview at the updated commit.
 
 #### Chat and dictation
 

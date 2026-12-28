@@ -101,7 +101,7 @@ it('declines paired assignments before the first commit without issuing partial 
     ];
     $agent = new LocalAgents;
     expect($agent->proposal('Review code for checkout and write tests for checkout', $pieces))
-        ->toContain('Git repository with a commit')
+        ->toContain('Git repository with a commit', 'data-no-history')
         ->not->toContain('data-handoff=')
         ->not->toContain('team-plan');
     expect($agent->proposal('@checker', $pieces))->toContain('Try @checker');
@@ -360,5 +360,187 @@ it('round trips a dashboard without accepting arbitrary calculations, sizes or s
     foreach ([['items' => ['mean-0']], ['wide' => ['clock']], ['compact' => ['earnings']], ['layout' => 'evil'],
         ['items' => ['mean-3', 'earnings', 'peak-8']], ['wide' => new stdClass], ['compact' => new stdClass], ['wide' => [[]]], ['token' => 'test'], ['schema' => 1]] as $bad) {
         expect(fn () => Piece::parse('widget/pulse', Piece::encode([...$data, ...$bad])))->toThrow(RuntimeException::class);
+    }
+});
+
+it('stages two signed worktrees and streams concurrent independent CLI results', function () {
+    if (PHP_OS_FAMILY === 'Windows') {
+        $this->markTestSkipped('Local POSIX CLIs');
+    }
+    $git = static fn (...$args) => (new Process(['git', ...$args]))->mustRun();
+    $git('init', '-q');
+    file_put_contents('code.txt', 'committed');
+    $git('add', 'code.txt');
+    $git('-c', 'user.name=Tester', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '-m', 'Initial');
+    file_put_contents('code.txt', 'local');
+    foreach (['codex', 'claude'] as $name) {
+        $bin = $this->root.'/'.$name;
+        file_put_contents($bin, '#!'.PHP_BINARY."\n".<<<'PHP'
+        <?php
+        $me = basename(__FILE__);
+        $other = $me === 'codex' ? 'claude' : 'codex';
+        if (getenv('SIR_DASHBOARD_KEY') || file_get_contents('code.txt') !== 'committed') exit(2);
+        $input = stream_get_contents(STDIN);
+        $home = getenv('HOME');
+        file_put_contents("$home/$me.input", $input);
+        file_put_contents("$home/$me.cwd", getcwd());
+        if (str_contains($input, 'Slow status')) {
+            file_put_contents('.gitattributes', "code.txt filter=slow\n");
+            file_put_contents('code.txt', 'different'); touch('code.txt', 1000000000);
+        }
+        if (str_contains($input, 'Hold')) {
+            $lock = fopen("$home/$me.lock", 'w');
+            flock($lock, LOCK_EX);
+            sleep(8);
+            touch("$home/$me.finished");
+            exit(1);
+        }
+        if (str_contains($input, 'Single')) { echo '{"result":"single"}'; exit; }
+        if (in_array('workspace-write',$argv,true) || in_array('acceptEdits',$argv,true)) file_put_contents('code.txt', $me);
+        touch("$home/$me.ready");
+        for ($i=0; $i<200 && !is_file("$home/$other.ready"); $i++) usleep(10000);
+        if (!is_file("$home/$other.ready") || file_get_contents('code.txt') === $other) exit(3);
+        if (str_contains($input,'Fail')) exit(4);
+        if ($me === 'codex') { usleep(350000); echo 'Codex result'; }
+        else echo '{"result":"Claude result","is_error":false}';
+        PHP);
+        chmod($bin, 0700);
+        putenv('SIR_'.strtoupper($name).'_BIN='.$bin);
+        Piece::install('integration/'.$name, Piece::encode([...$this->codex, 'id' => $name, 'provider' => $name]));
+    }
+    $agents = new LocalAgents;
+    $pieces = Piece::installed();
+    $preview = function ($prompt) use ($agents, $pieces) {
+        $html = $agents->proposal($prompt, $pieces);
+        expect($html)->toContain('data-parallel');
+        preg_match_all('/data-handoff="([^"]+)"/', $html, $matches);
+
+        return $matches[1];
+    };
+    $tokens = $preview('Write tests for checkout and update docs for checkout');
+    $named = $preview('Ask Codex to Fail the task and Claude Code to review checkout');
+    expect($agents->proposal('@claude code a parser and @codex review docs', $pieces))->toContain('<blockquote>code a parser</blockquote>')
+        ->and($agents->proposal('@codex review docs and @claude code a parser', $pieces))->toContain('<blockquote>code a parser</blockquote>')
+        ->and($agents->proposal('Ask Codex to compare Codex and Claude to the competition', $pieces))->toContain('<blockquote>compare Codex and Claude to the competition</blockquote>')
+        ->and($agents->proposal('Ask Codex to write a parser and Claude to document it', $pieces))->not->toContain('data-handoff')
+        ->and($agents->proposal('Ask Codex to write tests and Claude to check docs and Codex to review code', $pieces))->not->toContain('data-handoff');
+    $preview('Write tests for checkout and update the README for checkout');
+    $preview('Review the code for checkout and write tests for checkout');
+    $preview('Explain the API for billing and update docs for billing');
+    $preview('Ask Codex to write tests for checkout and Claude to write docs for checkout');
+    $preview('@claude review billing and @codex review checkout');
+    $preview('Ask Codex to write tests and Claude to lint the docs');
+    $preview('Have Codex review checkout and have Claude review docs');
+    $custom = $pieces + ['integration/codex-docs' => [...$this->codex, 'id' => 'codex-docs', 'focus' => 'docs']];
+    expect($agents->proposal('@codex-docs compare Codex and Claude to their competitors', $custom))
+        ->toContain('data-specialist="codex-docs"', '<blockquote>compare Codex and Claude to their competitors</blockquote>');
+    $preview('@codex review checkout and @claude review checkout');
+    $preview('@codex write tests for billing and @claude write tests for checkout');
+    expect($agents->proposal('Have Claude code a parser and have Codex review checkout', $pieces))->toContain('<blockquote>code a parser</blockquote>');
+    expect($agents->proposal('Ask Codex to compare Codex and Claude to test performance', $pieces))->toContain('<blockquote>compare Codex and Claude to test performance</blockquote>');
+    expect($agents->proposal('Ask Codex to compare Gemini and Claude to measure latency', $pieces))->toContain('<blockquote>compare Gemini and Claude to measure latency</blockquote>');
+    foreach (['@codex implement checkout and @claude review Codex’s changes',
+        'Ask Codex to compare branches for checkout and Claude to document billing',
+        '@codex add tests and @claude run the test suite',
+        '@codex create api docs and @claude read docs',
+        '@codex create a release plan and @claude review the plan',
+        '@codex fix a bug and @claude write tests based on the fix',
+        '@codex create NewClass.php and @claude review ./NewClass.php.',
+        '@codex create Example.php in src and @claude review src/Example.php',
+        '@claude review src/./Example.php and @codex create Example.php in src',
+        'Ask Codex to write a parser and Claude to document the parser',
+        '@claude write tests for checkout and @codex build checkout',
+        '@codex write unit tests for checkout and @claude run tests for checkout',
+        '@codex create a test and @claude run the tests',
+        '@codex develop a parser and @claude document the parser',
+        '@codex add tests and @claude run the new tests',
+        '@codex fix login and @claude verify the fix',
+        '@codex fix login and @claude verify the fix.',
+        '@codex implement sorting and @claude test the implementation.',
+        'Ask Codex to regenerate tests and Claude to run the generated tests',
+        'Ask Codex to review documentation for Codex and Claude to fix tests',
+        'Ask Codex to implement a parser and Claude to review the resulting changes',
+        'Ask Codex to write tests for checkout and Claude to update docs for checkout when the tests pass',
+        'Ask Codex to write tests and Claude to review each change',
+        'Ask Codex to review auth and Claude to review billing, no changes to either'] as $dependent) {
+        expect($agents->proposal($dependent, $pieces))->toContain('data-no-history')->not->toContain('data-handoff');
+    }
+    $discard = static fn ($event) => null;
+    $modes = ['edit', 'review'];
+    expect($agents->proposal('Ask Codex to review after deployment and Claude to document checkout', $pieces))->not->toContain('data-handoff')
+        ->and($agents->proposal('Ask Codex to compare OpenCode and Claude behavior', $pieces))->not->toContain('data-parallel')
+        ->and($agents->proposal('@codex review code and @claude check tests', []))->toContain('Install both', 'data-no-history')
+        ->and(fn () => $agents->parallel(null, $modes, $discard))->toThrow(RuntimeException::class)
+        ->and(fn () => $agents->parallel($tokens, ['edit'], $discard))->toThrow(RuntimeException::class)
+        ->and(fn () => $agents->parallel(array_reverse($tokens), $modes, $discard))->toThrow(RuntimeException::class)
+        ->and(fn () => $agents->parallel([$tokens[0], $named[1]], $modes, $discard))->toThrow(RuntimeException::class)
+        ->and(fn () => $agents->parallel($tokens, ['review', 'unknown'], $discard))->toThrow(RuntimeException::class)
+        ->and(file_exists($this->root.'/codex.input'))->toBeFalse();
+    $events = [];
+    $emit = static function ($event) use (&$events) {
+        $events[] = $event;
+    };
+    $agents->parallel($tokens, $modes, $emit);
+    $reports = array_column(array_filter($events, fn ($event) => isset($event['result'])), 'result', 'slot');
+    expect(array_keys($reports))->toBe([1, 0])
+        ->and($reports[0]['text'])->toBe('Codex result')
+        ->and($reports[1]['text'])->toBe('Claude result')
+        ->and($reports[1]['worktree'])->toBeNull()
+        ->and(file_get_contents($reports[0]['worktree'].'/code.txt'))->toBe('codex')
+        ->and(file_get_contents('code.txt'))->toBe('local')
+        ->and(file_get_contents($this->root.'/codex.input'))->toContain('Write tests for checkout')->not->toContain('update docs')
+        ->and(file_get_contents($this->root.'/claude.input'))->toContain('update docs for checkout')->not->toContain('Write tests')
+        ->and(file_get_contents($this->root.'/claude.cwd'))->not->toBe(file_get_contents($this->root.'/codex.cwd'))
+        ->and(fn () => $agents->parallel($tokens, $modes, $discard))->toThrow(RuntimeException::class);
+    $events = [];
+    $agents->parallel($named, ['review', 'edit'], $emit);
+    $partial = array_column(array_filter($events, fn ($event) => isset($event['result'])), 'result', 'slot');
+    expect($partial[0]['text'])->toBeNull()
+        ->and($partial[1]['text'])->toBe('Claude result')
+        ->and(file_get_contents($partial[1]['worktree'].'/code.txt'))->toBe('claude');
+
+    // Make Claude's Git status wait for the other agent's result event.
+    file_put_contents($this->root.'/slow.php', <<<'PHP'
+    <?php
+    $home = getenv('HOME');
+    touch("$home/checking");
+    for ($i=0; $i<250 && !is_file("$home/reported"); $i++) usleep(10000);
+    if (!is_file("$home/reported")) touch("$home/blocked");
+    echo stream_get_contents(STDIN);
+    PHP);
+    $git('config', 'filter.slow.clean', escapeshellarg(PHP_BINARY).' "$HOME/slow.php"');
+    $slow = $preview('@codex review code and @claude Slow status');
+    $agents->parallel($slow, ['review', 'review'], function ($event) {
+        if (isset($event['result']) && $event['slot'] === 0) {
+            touch($this->root.'/reported');
+        }
+    });
+    expect(is_file($this->root.'/checking'))->toBeTrue()
+        ->and(is_file($this->root.'/blocked'))->toBeFalse();
+
+    $used = $preview('@codex review Single and @claude review Single');
+    $agents->delegate($used[1], 'review');
+    unlink($this->root.'/codex.input');
+    expect(fn () => $agents->parallel($used, $modes, $discard))->toThrow(RuntimeException::class)
+        ->and(file_exists($this->root.'/codex.input'))->toBeFalse();
+    $stop = $preview('@codex Hold first and @claude Hold second');
+    $updates = 0;
+    $disconnect = function ($event) use (&$updates) {
+        if (($event['stage'] ?? null) === 'Reviewing' && ++$updates > 2) {
+            foreach (['codex', 'claude'] as $name) {
+                if (! is_file($this->root.'/'.$name.'.lock')) {
+                    return;
+                }
+            }
+            throw new RuntimeException('Client disconnected');
+        }
+    };
+    expect(fn () => $agents->parallel($stop, ['review', 'review'], $disconnect))->toThrow(RuntimeException::class)
+        ->and(glob($this->root.'/.sir/agent-runs/*/project'))->toHaveCount(3);
+    foreach (['codex', 'claude'] as $name) {
+        $lock = fopen($this->root.'/'.$name.'.lock', 'r+');
+        expect(flock($lock, LOCK_EX | LOCK_NB))->toBeTrue()
+            ->and(is_file($this->root.'/'.$name.'.finished'))->toBeFalse();
+        fclose($lock);
     }
 });

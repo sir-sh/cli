@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Pieces;
 
+use Fiber;
 use RuntimeException;
 use Symfony\Component\Process\Process;
 
@@ -43,11 +44,21 @@ class LocalAgents
         return $env;
     }
 
-    private function git(array $args): ?string
+    private function git(array $args, bool $paired = false): ?string
     {
         $git = new Process(['git', '-c', 'core.hooksPath=/dev/null', ...$args], getcwd(), $this->env(), null, 25);
         try {
-            return $git->run() === 0 ? trim($git->getOutput()) : null;
+            if ($paired) {
+                $git->start();
+                while ($git->isRunning()) {
+                    $git->checkTimeout();
+                    Fiber::suspend();
+                }
+            } else {
+                $git->run();
+            }
+
+            return $git->isSuccessful() ? trim($git->getOutput()) : null;
         } catch (\Throwable) {
             return null;
         }
@@ -134,25 +145,125 @@ class LocalAgents
         }
         if (! $owners) {
             return preg_match('/^ask (?:the|your) team to /i', $text)
-                ? '<p>Two independent agents need two available profiles with matching capabilities. Check the <a href="registry">registry</a> or ask one agent directly with @name.</p>'
+                ? '<p data-no-history>Two independent agents need two available profiles with matching capabilities. Check the <a href="registry">registry</a> or ask one agent directly with @name.</p>'
                 : null;
         }
+
+        return $this->cards($owners, $parts, $pieces);
+    }
+
+    private function cards(array $owners, array $parts, array $pieces): string
+    {
+        $providers = array_map(fn ($id) => $pieces['integration/'.$id]['provider'], $owners);
+        $parallel = in_array('codex', $providers, true) && in_array('claude', $providers, true);
+        $pair = $parallel ? bin2hex(random_bytes(16)) : null;
         $cards = '';
         foreach ($owners as $index => $id) {
-            $card = $this->proposal('@'.$id.' '.$parts[$index], $pieces);
+            $card = $this->preview($id, $parts[$index], $pieces, $pair, $index);
             if (! str_contains($card ?? '', 'data-handoff=')) {
                 return $card;
             }
             $cards .= '<div class="assignment">'.$card.'</div>';
         }
 
-        return '<div class="team-plan"><strong data-plan-status role="status">2 awaiting a decision</strong><p>Two independent assignments. Approve each separately. Each starts from the committed project, without the other agent’s edits.</p>'
+        $option = $parallel ? ' data-parallel' : '';
+
+        return '<div class="team-plan"'.$option.'><strong data-plan-status role="status">2 awaiting a decision</strong><p>Two independent assignments. Approve each separately. Each starts from the committed project, without the other agent’s edits.</p>'
             .$cards.'</div>';
+    }
+
+    /** Named pairs can also cover two tasks of the same kind. */
+    private function namedPlan(string $text, array $pieces): ?string
+    {
+        $parts = preg_split('/,?\s+and\s+(?=@(?:codex|claude)(?![a-z0-9-])|(?:ask |have )(?:codex|claude)(?![a-z0-9-])|(?:codex|claude(?: code)?) to )/i', $text);
+        if (count($parts) < 2 || ! preg_match('/^(?:@|ask |have )(?:codex|claude)(?![a-z0-9-])/i', $text)) {
+            return null;
+        }
+        $clarify = '<p data-no-history>Give each agent an independent assignment or ask one agent at a time. Include any restrictions in each task.</p>';
+        if (count($parts) !== 2) {
+            return $clarify;
+        }
+        $owners = $tasks = [];
+        foreach ($parts as $part) {
+            // A literal @claude ends at the space. In "@claude code a parser", code is the verb.
+            if (! preg_match('/^@(codex|claude)\s+(?:to )?(\S.*)$/is', $part, $match)
+                && ! preg_match('/^(?:ask |have )(codex|claude(?: code(?= to ))?) (?:to )?(\S.*)$/is', $part, $match)
+                && ! preg_match('/^(codex|claude(?: code)?) to (\S.*)$/is', $part, $match)) {
+                return $clarify;
+            }
+            $owners[] = strtolower(explode(' ', $match[1])[0]);
+            $tasks[] = $match[2];
+        }
+        // Keep clear product comparisons intact. Require explicit handles if ambiguous.
+        if (preg_match('/^(?:codex|claude)\b/i', $parts[1])) {
+            if (preg_match('/\bcompare\b/i', $tasks[0])) {
+                return preg_match('/^(?i:compare) (?:(?i:codex|claude(?: code)?|open ?code)|\p{Lu}[\pL\pN.-]*)$/u', $tasks[0])
+                    ? null : $clarify;
+            }
+            if (preg_match('/\b(?:codex|claude(?: code)?|open ?code)$/i', $tasks[0])) {
+                return $clarify;
+            }
+        }
+        if ($owners[0] === $owners[1]) {
+            return $clarify;
+        }
+        // A short verb + object, optionally scoped to a single module or path.
+        // Leave longer clauses for individual review rather than guessing their scope.
+        $word = '[\pL\pN_.\/#-]+';
+        $brief = '/^(\pL+) (?:the |an? )?((?:unit |integration |functional |api |release |test |code |pull )?'.$word.')(?: (?:for|covering|on|about|in|of) ('.$word.'))?[!?]?\z/iu';
+        $normalize = static function (string $value): string {
+            // Compare the final name conservatively. "File.php in src" and
+            // "src/./File.php" may refer to the same file in either checkout.
+            $value = mb_strtolower(basename(rtrim($value, './')));
+            if ($value === 'test suite') {
+                return 'tests';
+            }
+            $value = preg_replace('/^.* /', '', $value);
+
+            return match (true) {
+                in_array($value, ['test', 'tests'], true) => 'tests',
+                in_array($value, ['docs', 'doc', 'documentation', 'readme', 'readme.md'], true) => 'docs',
+                default => $value,
+            };
+        };
+        $subjects = [];
+        $scopes = [];
+        $writes = [];
+        foreach ($tasks as $task) {
+            if (! preg_match($brief, $task, $parts) || ImagePreview::requested($task)
+                || preg_match('/\b(?:codex|claude|open ?code|based|using|depends?|depending|wait|following|resulting|results?|outputs?|changes?|edits|patch|diff|new|updated|generated|added|created|modified|revised|previous|former|latter)\b/iu', $task)
+                || preg_match('/\s(?:fix(?:es)?|update|implementation|solution|revision|report|response|summary|commit|work|rewrite)\b/iu', $task)
+                || preg_match('/\b(?:and|or|if|unless|when|while|until|then|after|before|once|without|no|not|never|avoid|except|instead|but|it|its|them|their|this|that|those|these|each|both|either|neither|other|same)\b/iu', $task)) {
+                return $clarify;
+            }
+            $subjects[] = $normalize($parts[2]);
+            $scopes[] = $normalize($parts[3] ?? '');
+            // Treat unfamiliar verbs conservatively when the same object is named.
+            $writes[] = ! preg_match('/^(?:review|inspect|audit|explain|read|analy[sz]e|check|verify|assess|evaluate|compare|describe|summari[sz]e)$/i', $parts[1]);
+        }
+        // A consumer cannot rely on an artifact another agent is creating.
+        foreach ([0, 1] as $i) {
+            $peer = 1 - $i;
+            if ($writes[$i] && ($subjects[$i] === $scopes[$peer]
+                || ($subjects[$i] === $subjects[$peer] && (! $scopes[$i] || ! $scopes[$peer] || $scopes[$i] === $scopes[$peer])))) {
+                return $clarify;
+            }
+        }
+        foreach ($owners as $owner) {
+            if (($pieces['integration/'.$owner]['provider'] ?? null) !== $owner) {
+                return '<p data-no-history>Install both Codex and Claude profiles from the <a href="registry">registry</a> before asking them together.</p>';
+            }
+        }
+
+        return $this->cards($owners, $tasks, $pieces);
     }
 
     public function proposal(string $text, array $pieces): ?string
     {
         $text = preg_replace('/^(?:(?:can|could|would|will) you )?(?:please )?/i', '', $text);
+        if (($plan = $this->namedPlan($text, $pieces)) !== null) {
+            return $plan;
+        }
         if (preg_match('/^@([a-z][a-z0-9-]{0,39})(?:[,:]?\s+(.+))?$/is', $text, $match)) {
             $id = strtolower($match[1]);
         } elseif (preg_match('/^ask agent\b(.*)$/is', $text, $request)) {
@@ -169,7 +280,7 @@ class LocalAgents
                 }
             }
             if (count($matches) !== 1) {
-                return '<p>Use the exact @name from your installed shortcuts, followed by the task.</p>';
+                return '<p data-no-history>Use the exact @name from your installed shortcuts, followed by the task.</p>';
             }
             $id = array_key_first($matches);
             $match = [2 => $matches[$id]];
@@ -181,31 +292,39 @@ class LocalAgents
         } elseif (($id = array_key_first($this->ranked($text, $pieces))) !== null) {
             $match = [2 => $text];
         } elseif (ImagePreview::requested($text)) {
-            return '<p>For automatic image routing, install an image-capable Codex profile from the <a href="registry">registry</a> and sign in to its CLI.</p>';
+            return '<p data-no-history>For automatic image routing, install an image-capable Codex profile from the <a href="registry">registry</a> and sign in to its CLI.</p>';
         } else {
             return null;
         }
+
+        return $this->preview($id, trim($match[2] ?? ''), $pieces);
+    }
+
+    private function preview(string $id, string $task, array $pieces, ?string $pair = null, int $slot = 0): ?string
+    {
         $piece = $pieces['integration/'.$id] ?? null;
         if (! $piece) {
-            return isset(self::LABELS[$id]) ? '<p>Install integration/'.$id.' from the <a href="registry">registry</a> to ask '.self::LABELS[$id].'.</p>' : null;
+            return isset(self::LABELS[$id]) ? '<p data-no-history>Install integration/'.$id.' from the <a href="registry">registry</a> to ask '.self::LABELS[$id].'.</p>' : null;
         }
-        $task = trim($match[2] ?? '');
         if ($task === '') {
-            return '<p>Try @'.$id.' explain the test suite.</p>';
+            return '<p data-no-history>Try @'.$id.' explain the test suite.</p>';
         }
         $provider = $piece['provider'];
         $bin = $this->binary($provider);
         if (! $bin) {
-            return '<p>Install '.self::LABELS[$provider].' locally or set SIR_'.strtoupper($provider).'_BIN before starting Sir.</p>';
+            return '<p data-no-history>Install '.self::LABELS[$provider].' locally or set SIR_'.strtoupper($provider).'_BIN before starting Sir.</p>';
         }
         try {
             $head = $this->head();
         } catch (RuntimeException $error) {
-            return '<p>'.$error->getMessage().'</p>';
+            return '<p data-no-history>'.$error->getMessage().'</p>';
         }
         $label = self::LABELS[$provider];
         $ticket = ['id' => $id, 'task' => $task, 'head' => $head, 'profile' => hash('sha256', Piece::encode($piece).$bin),
             'until' => time() + 600, 'nonce' => bin2hex(random_bytes(12))];
+        if ($pair !== null) {
+            $ticket += ['pair' => $pair, 'slot' => $slot];
+        }
         $payload = base64_encode(json_encode($ticket, JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR));
         $signature = hash_hmac('sha256', 'agent:'.$payload, (string) getenv('SIR_DASHBOARD_KEY'));
 
@@ -221,7 +340,7 @@ class LocalAgents
             .'<button type="button" data-mode="review">Ask for review</button> <button type="button" data-mode="edit">Allow edits in worktree</button> <button type="button" data-mode="cancel">Cancel</button></div></section>';
     }
 
-    public function delegate(mixed $token, mixed $mode, ?callable $progress = null): array
+    private function validate(mixed $token, mixed $mode): array
     {
         $secret = getenv('SIR_DASHBOARD_KEY');
         if (! $secret || ! is_string($token) || ! in_array($mode, ['review', 'edit'], true) || strlen($token) > 12000) {
@@ -237,6 +356,90 @@ class LocalAgents
             || $ticket['profile'] !== hash('sha256', Piece::encode($piece).$bin) || $this->head() !== $ticket['head']) {
             throw new RuntimeException('The project, agent or preview changed. Ask again to review it.');
         }
+
+        return [$ticket, $piece, $bin, $mode];
+    }
+
+    public function delegate(mixed $token, mixed $mode, ?callable $progress = null): array
+    {
+        return $this->run($this->validate($token, $mode), $progress, false);
+    }
+
+    /** Validate both signed slots and stage both worktrees before either CLI receives a prompt. */
+    public function parallel(mixed $tokens, mixed $modes, callable $emit): void
+    {
+        if (! is_array($tokens) || ! is_array($modes) || array_keys($tokens) !== [0, 1] || array_keys($modes) !== [0, 1]) {
+            throw new RuntimeException('Confirm both assignments first.');
+        }
+        $jobs = [$this->validate($tokens[0], $modes[0]), $this->validate($tokens[1], $modes[1])];
+        [$a, $b] = [$jobs[0][0], $jobs[1][0]];
+        if (! isset($a['pair']) || $a['pair'] !== ($b['pair'] ?? null) || $a['slot'] !== 0 || $b['slot'] !== 1 || $a['head'] !== $b['head']) {
+            throw new RuntimeException('Request a new pair of assignments from the same commit.');
+        }
+
+        $live = [];
+        $start = time();
+        $pulse = microtime(true);
+        $closing = false;
+        $stages = [];
+        try {
+            foreach ($jobs as $i => $job) {
+                $progress = static function (string $stage) use ($emit, $i, $start, &$closing, &$stages) {
+                    $stages[$i] = $stage;
+                    if (! $closing) {
+                        $emit(['slot' => $i, 'stage' => $stage, 'elapsed' => time() - $start]);
+                    }
+                };
+                $live[$i] = new Fiber(fn () => $this->run($job, $progress, true));
+                $live[$i]->start();
+            }
+            // Both processes run under their own deadlines. Resume only long enough to drain
+            // output, propagate progress and finish a workspace when its process exits.
+            while ($live) {
+                foreach ($live as $i => $fiber) {
+                    $fiber->resume();
+                    if ($fiber->isTerminated()) {
+                        unset($live[$i]);
+                        $emit(['slot' => $i, 'result' => $fiber->getReturn()]);
+                    }
+                }
+                if (microtime(true) - $pulse >= 1) {
+                    foreach (array_keys($live) as $i) {
+                        $emit(['slot' => $i, 'stage' => $stages[$i], 'elapsed' => time() - $start]);
+                    }
+                    $pulse = microtime(true);
+                }
+                if ($live) {
+                    usleep(50000);
+                }
+            }
+        } finally {
+            $closing = true;
+            // On disconnect, signal every live CLI before draining any Git cleanup.
+            // A job already inspecting its worktree can finish that inspection.
+            while ($live) {
+                foreach ($live as $i => $fiber) {
+                    if ($fiber->isSuspended()) {
+                        try {
+                            $fiber->resume(false);
+                        } catch (\Throwable) {
+                            // Preserve the original stream or setup error.
+                        }
+                    }
+                    if (! $fiber->isSuspended()) {
+                        unset($live[$i]);
+                    }
+                }
+                if ($live) {
+                    usleep(50000);
+                }
+            }
+        }
+    }
+
+    private function run(array $job, ?callable $progress, bool $paired): array
+    {
+        [$ticket, $piece, $bin, $mode] = $job;
         $dir = getenv('HOME');
         if (! $dir || ! str_starts_with($dir, '/') || ! is_dir($dir)) {
             throw new RuntimeException('A local home directory is required.');
@@ -263,21 +466,27 @@ class LocalAgents
             $task .= "\nIf you create an image, save a PNG preview of that new image as ".$preview.' in the worktree root. Limit the preview to 5 MiB and 2048 pixels per side. Do not copy unrelated files.';
         }
         try {
-            $result = $this->invoke($bin, $piece, $mode, $tree, $task, $progress);
+            if ($paired && Fiber::suspend() === false) {
+                throw new RuntimeException('Pair stopped.');
+            }
+            $result = $this->invoke($bin, $piece, $mode, $tree, $task, $progress, $paired);
             $progress?->__invoke('Checking results');
             $image = $preview ? ImagePreview::read($tree, $preview) : null;
         } finally {
+            if ($paired) {
+                Fiber::suspend();
+            }
             // Never force removal, even on failure. Preserve edits and unexpected commits.
-            $clean = $this->git(['-C', $tree, 'rev-parse', 'HEAD']) === $ticket['head']
-                && $this->git(['-C', $tree, 'status', '--porcelain', '--ignored', '--untracked-files=all', '--ignore-submodules=none']) === '';
-            $kept = ! $clean || $this->git(['worktree', 'remove', $tree]) === null;
+            $clean = $this->git(['-C', $tree, 'rev-parse', 'HEAD'], $paired) === $ticket['head']
+                && $this->git(['-C', $tree, 'status', '--porcelain', '--ignored', '--untracked-files=all', '--ignore-submodules=none'], $paired) === '';
+            $kept = ! $clean || $this->git(['worktree', 'remove', $tree], $paired) === null;
         }
 
         return ['label' => self::LABELS[$piece['provider']], 'text' => $result,
             'worktree' => $kept ? $tree : null, 'image' => $image];
     }
 
-    protected function invoke(string $bin, array $piece, string $mode, string $tree, string $task, ?callable $progress = null): ?string
+    protected function invoke(string $bin, array $piece, string $mode, string $tree, string $task, ?callable $progress = null, bool $paired = false): ?string
     {
         $edit = $mode === 'edit';
         $input = 'You are a delegated coding specialist. Focus: '.self::FOCUS[$piece['focus']].'. '
@@ -290,9 +499,9 @@ class LocalAgents
         };
         $process = new Process($argv, $tree, $this->env(), $input."\n", 120);
         $response = '';
+        $phase = $mode === 'review' ? 'Reviewing' : 'Working';
+        $progress?->__invoke($phase);
         try {
-            $phase = $mode === 'review' ? 'Reviewing' : 'Working';
-            $progress?->__invoke($phase);
             $process->start();
             $next = microtime(true) + 1;
             // Keep the connection live even for CLIs that buffer the entire reply.
@@ -304,11 +513,17 @@ class LocalAgents
 
                     return null;
                 }
-                if ($progress && microtime(true) >= $next) {
+                if (! $paired && $progress && microtime(true) >= $next) {
                     $progress($phase);
                     $next = microtime(true) + 1;
                 }
-                usleep(50000);
+                if ($paired) {
+                    if (Fiber::suspend() === false) {
+                        return null;
+                    }
+                } else {
+                    usleep(50000);
+                }
             }
             $response = $process->getOutput();
             if (strlen($response) > 1048576) {

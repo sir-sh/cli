@@ -480,7 +480,25 @@
       if (compose(reply)) return;
       const specialist = reply.querySelector('strong[data-specialist]');
       addFace(specialist, specialist?.dataset.specialist);
-      const assignments = reply.querySelector('.team-plan')?.querySelectorAll('.assignment');
+      const team = reply.querySelector('.team-plan');
+      const assignments = team?.querySelectorAll('.assignment');
+      if (team?.hasAttribute('data-parallel') && window.sirParallel) {
+        end();
+        window.sirParallel.bind(team,{
+          ...planner,
+          ready:() => !busy && !capturing(),
+          face:addFace, single:row => bindHandoff(row,false), activity:showWork,
+          reveal:plan => window.sirWorkspace?.reveal(plan),
+          follow({specialist,task}) {
+            if (busy || capturing() || message.value || window.sirAttachments?.count) return;
+            message.value = '@' + specialist + ' Previous request: ' + task.slice(0,400) + '. In a fresh workspace, ';
+            refreshSend();
+            window.sirWorkspace?.conversation();
+            message.focus();
+          }
+        });
+        return;
+      }
       if (assignments?.length) {
         for (const assignment of assignments) bindHandoff(assignment, spoken && !handsFree);
       } else bindHandoff(reply, spoken && !handsFree);
@@ -495,7 +513,7 @@
       const financial = reply.matches('[data-finance]') || reply.querySelector('[data-finance]');
       const context = financial ? 'Displayed local earnings.' : summary(reply).slice(0, 600);
       const action = failed || reply.querySelector('.action-card, [data-no-history]');
-      const handoff = reply.querySelector('.handoff');
+      const handoff = reply.querySelector('.handoff, [data-parallel]');
       if (!attached && !action && !handoff && context) {
         const turn = {user:question.textContent.slice(0, 500), sir:context};
         if (window.sirSession) window.sirSession.record(turn);
