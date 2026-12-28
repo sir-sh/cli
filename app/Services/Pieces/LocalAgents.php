@@ -296,12 +296,13 @@ class LocalAgents
                 || preg_match('~\b(?:ask|tell|have|let|instruct|invite) (?:the |my |our |another )?(?:'.$address.'|agent\b)~iu', $step)
                 || preg_match('~\b(?:delegate|assign|request)\b.*?(?:'.$address.'|\bagent\b)~iu', $step)
                 || preg_match('~\b(?:send|pass|hand ?off|hand over|forward|share|transfer|give|route|submit)\b.*? (?:to|with|over to|for) (?:the |my |our )?'.$address.'~iu', $step)
-                || preg_match('~\bget (?:the |my |our )?(?:'.$address.'|agent [\w -]+) to \w~iu', $step)
-                || preg_match('~\b(?:review(?:ed)?|feedback|verification|verified|inspection|inspected|audit(?:ed)?|tested|testing|checked)\b.*? (?:to|by|with|from|using) (?:the |my |our )?'.$address.'~iu', $step)
+                || preg_match('~\b(?:get|use) (?:the |my |our )?'.$address.' to \w~iu', $step)
+                || preg_match('~\b(?:review|feedback|verification|inspection|audit|testing) to (?:the |my |our )?'.$address.'~iu', $step)
+                || preg_match('~\b(?:review(?:ed)?|feedback|verification|verified|inspection|inspected|audit(?:ed)?|tested|testing|checked)\b.*? (?:by|with|from|using) (?:the |my |our )?'.$address.'~iu', $step)
                 || preg_match('~(?:^| )'.$address.' (?:agent )?(?:for |to |as )(?:a )?(?:code |peer |diff |patch )?(?:review(?:er)?|feedback|check|inspect|verify|audit|test(?:ing)?)\b~iu', $step)
                 || (preg_match('~\b(?:use|to|by|with|from|at) @([a-z][\w-]*)(?![\w/-])~iu', $step, $target)
                     && isset($pieces['integration/'.strtolower($target[1])]))
-                || preg_match('/(?:^agent |\buse agent )[\w -]+ to \w/i', $step)) {
+                || preg_match('/(?:^agent |\b(?:use|get) agent )[\w -]+ to \w/i', $step)) {
                 return '<p data-no-history>Try “Ask Codex to fix checkout, then have Claude review the changes” or request each step separately.</p>';
             }
         }

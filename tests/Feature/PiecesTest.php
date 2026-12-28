@@ -609,7 +609,8 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         expect($agents->proposal("@$editor fix checkout then $other review the changes", $pieces))
             ->toContain('data-no-history')->not->toContain('data-handoff');
     }
-    foreach (['do a review of the diff with Claude Code', 'run a code review using Claude Code',
+    foreach (['use Claude to independently review the changes', 'use Claude Code to do a code review',
+        'do a review of the diff with Claude Code', 'run a code review using Claude Code',
         'get the changes reviewed by Claude', 'send the diff to Claude', 'hand off the changes to Claude Code', 'send the diff to Claude Code for code review',
         'use Claude Code for a code review', 'ask the Claude Code agent to review it', 'ask the agent test-writer to review it',
         'ask agent test writer: review the changes', 'ask agent test-writer, review it',
@@ -626,7 +627,8 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
     foreach (['use @test-writer for review', 'pass the diff to @test-writer for review', 'send to @test-writer'] as $other) {
         expect($agents->proposal("@$editor fix checkout then $other", $custom))->toContain('data-no-history')->not->toContain('data-handoff');
     }
-    foreach (['read the config then explain Claude Code review settings', 'inspect checkout then update Claude Code review docs',
+    foreach (['inspect checkout then review the changes to Claude Code settings', 'inspect checkout then review the changes to Claude Code docs',
+        'read the config then explain Claude Code review settings', 'inspect checkout then update Claude Code review docs',
         'inspect checkout then tell me what the agent logs say', 'read the code then tell me where to put @deprecated',
         'inspect checkout then get the agent logs', 'inspect checkout then get the Claude Code documentation',
         'inspect checkout then compare the results with Claude Code docs',
