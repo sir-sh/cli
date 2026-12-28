@@ -283,7 +283,7 @@ class LocalAgents
         }
         // Never pass a recognizable second addressee to the first CLI if the
         // sequence contains unsupported punctuation, aliases or instructions.
-        if (preg_match('/\bthen[\s,:]+(?:(?:please|ask|have|tell|delegate to|use|at|agent)\s+)*(?:@[\w-]+|(?:codex|claude|open ?code)\b)/i', $text)) {
+        if (preg_match('/\bthen\b.*?(?:@[\w-]+|\b(?:agent|codex|claude|open ?code)\b)/is', $text)) {
             return '<p data-no-history>Try “Ask Codex to fix checkout, then have Claude review the changes” or request each step separately.</p>';
         }
         if (($plan = $this->namedPlan($text, $pieces)) !== null) {

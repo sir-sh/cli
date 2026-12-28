@@ -604,6 +604,10 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         ->toContain('data-no-history')->not->toContain('data-handoff');
     expect($agents->proposal("Ask agent $editor to fix checkout then @$reviewer check the fix", $pieces))
         ->toContain('data-no-history')->not->toContain('data-handoff');
+    foreach (['ask agent test-writer to', 'ask agent test writer to', "let $reviewer", 'tell @my-reviewer to'] as $other) {
+        expect($agents->proposal("@$editor fix checkout then $other review the changes", $pieces))
+            ->toContain('data-no-history')->not->toContain('data-handoff');
+    }
     $first = $ticket($prompt);
     expect(fn () => $agents->delegate($first, 'review'))->toThrow(RuntimeException::class);
     $answer = $agents->delegate($first, 'edit');
