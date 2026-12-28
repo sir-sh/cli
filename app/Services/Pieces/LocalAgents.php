@@ -288,7 +288,8 @@ class LocalAgents
         foreach ($steps as $step) {
             $step = trim(preg_replace('/[\s,:]+/', ' ', $step));
             $provider = '(?:codex|claude(?: code)?|open ?code)\b(?!\.\w)';
-            if (preg_match('~(?:^|[^\w@])@[a-z][\w-]*(?![\w/-])~iu', $step)
+            if (preg_match('/\b(?:ask|tell|have|let|get|delegate to) agent\b/i', $step)
+                || preg_match('~(?:^|[^\w@])@[a-z][\w-]*(?![\w/-])~iu', $step)
                 || preg_match('~^(?:please |also )?'.$provider.'~iu', $step)
                 || preg_match('~\b(?:ask|tell|have|let|get|use|delegate|assign|pass|hand off|send|at|to|by|with|from) '.$provider.'~iu', $step)
                 || preg_match('~\b'.$provider.' (?:to )?(?:review|check|inspect|verify|audit|test)\b~iu', $step)

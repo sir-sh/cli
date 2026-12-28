@@ -609,7 +609,8 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         expect($agents->proposal("@$editor fix checkout then $other review the changes", $pieces))
             ->toContain('data-no-history')->not->toContain('data-handoff');
     }
-    foreach (["also @$reviewer review it", "run tests then @$reviewer check the changes",
+    foreach (['ask agent test writer: review the changes', 'ask agent test-writer, review it',
+        "also @$reviewer review it", "run tests then @$reviewer check the changes",
         "delegate review to $reviewer", "ask $reviewer — review the changes", "review by $reviewer"] as $other) {
         expect($agents->proposal("@$editor fix checkout then $other", $pieces))
             ->toContain('data-no-history')->not->toContain('data-handoff');

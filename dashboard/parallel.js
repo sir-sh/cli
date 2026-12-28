@@ -66,7 +66,7 @@
       diff.className = 'patch-lines';
       diff.tabIndex = 0;
       const note = create('small','Check for sensitive data. This sends the captured diff and allows access to committed code at ' + base +
-        '. Later edits are excluded. Both worktrees share your account and repository. Provider fees may apply. Approval expires in 10 minutes.');
+        '. Later edits are excluded. Both worktrees share your account and repository. Provider fees may apply. Approval expires 10 minutes after the snapshot is created.');
       const approve = button('Send to ' + label,run);
       approve.className = 'patch-send';
       panel.replaceChildren(header,status,diff,note,approve,skip);
