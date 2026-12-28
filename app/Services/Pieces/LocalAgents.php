@@ -285,8 +285,10 @@ class LocalAgents
         // sequence contains unsupported punctuation, aliases or instructions.
         if (preg_match('/\bthen\b(.*)$/is', $text, $sequence)) {
             $step = trim(preg_replace('/[\s,:]+/', ' ', $sequence[1]));
-            $addressed = preg_match('/@[\w-]+|\b(?:codex|claude(?: code)?|open ?code)\s+(?:to\s+)?\w/iu', $step)
-                || preg_match('/\b(?:ask|tell|have|let|get|use|delegate to)\s+(?:the )?agent\s+\S/i', $step)
+            $address = '(?:@[\w-]+(?![\w\/-])|(?:codex|claude|open ?code)\b(?!\.\w))';
+            $addressed = preg_match('~^(?:please )?'.$address.'~iu', $step)
+                || preg_match('~\b(?:ask|tell|have|let|get|use|delegate|assign|pass|hand off|send|at)\b.*?(?:'.$address.'|\bagent\s+\S)~iu', $step)
+                || preg_match('~\b(?:to|by|with|from)\s+'.$address.'~iu', $step)
                 || preg_match('/^agent\s+[\w -]+\s+to\s+\w/i', $step);
             if ($addressed) {
                 return '<p data-no-history>Try “Ask Codex to fix checkout, then have Claude review the changes” or request each step separately.</p>';
