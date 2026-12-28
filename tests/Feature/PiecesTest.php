@@ -594,11 +594,15 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
 
         return $matches[1];
     };
-    foreach (['review checkout', 'explain checkout', 'fix checkout without editing files'] as $readOnly) {
+    $ticket("@$editor: fix checkout then @$reviewer review it");
+    foreach (['review checkout', 'explain checkout', 'fix checkout without editing files', 'code review checkout',
+        'fix checkout in dry run mode', 'fix checkout as a dry-run'] as $readOnly) {
         expect($agents->proposal("@$editor $readOnly then @$reviewer review the changes", $pieces))
             ->toContain('data-no-history')->not->toContain('data-handoff');
     }
     expect($agents->proposal("@$editor fix checkout then @$reviewer deploy checkout", $pieces))
+        ->toContain('data-no-history')->not->toContain('data-handoff');
+    expect($agents->proposal("Ask agent $editor to fix checkout then @$reviewer check the fix", $pieces))
         ->toContain('data-no-history')->not->toContain('data-handoff');
     $first = $ticket($prompt);
     expect(fn () => $agents->delegate($first, 'review'))->toThrow(RuntimeException::class);
