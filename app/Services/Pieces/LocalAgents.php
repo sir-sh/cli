@@ -283,8 +283,14 @@ class LocalAgents
         }
         // Never pass a recognizable second addressee to the first CLI if the
         // sequence contains unsupported punctuation, aliases or instructions.
-        if (preg_match('/\bthen[\s,:]+(?:please\s+)?(?:(?:ask|have|let|tell|delegate to|use|at)\s+)?(?:@[\w-]+|(?:agent|codex|claude|open ?code)(?=[\s,:]|$))/i', $text)) {
-            return '<p data-no-history>Try “Ask Codex to fix checkout, then have Claude review the changes” or request each step separately.</p>';
+        if (preg_match('/\bthen\b(.*)$/is', $text, $sequence)) {
+            $step = trim(preg_replace('/[\s,:]+/', ' ', $sequence[1]));
+            $addressed = preg_match('/@[\w-]+|\b(?:codex|claude(?: code)?|open ?code)\s+(?:to\s+)?\w/iu', $step)
+                || preg_match('/\b(?:ask|tell|have|let|get|use|delegate to)\s+(?:the )?agent\s+\S/i', $step)
+                || preg_match('/^agent\s+[\w -]+\s+to\s+\w/i', $step);
+            if ($addressed) {
+                return '<p data-no-history>Try “Ask Codex to fix checkout, then have Claude review the changes” or request each step separately.</p>';
+            }
         }
         if (($plan = $this->namedPlan($text, $pieces)) !== null) {
             return $plan;

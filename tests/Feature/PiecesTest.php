@@ -604,7 +604,8 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         ->toContain('data-no-history')->not->toContain('data-handoff');
     expect($agents->proposal("Ask agent $editor to fix checkout then @$reviewer check the fix", $pieces))
         ->toContain('data-no-history')->not->toContain('data-handoff');
-    foreach (['ask agent test-writer to', 'ask agent test writer to', "let $reviewer", 'tell @my-reviewer to'] as $other) {
+    foreach (['ask agent test-writer to', 'ask agent test writer to', "let $reviewer", 'tell @my-reviewer to',
+        "get @$reviewer to", "ask: @$reviewer", "delegate   to $reviewer to"] as $other) {
         expect($agents->proposal("@$editor fix checkout then $other review the changes", $pieces))
             ->toContain('data-no-history')->not->toContain('data-handoff');
     }
@@ -612,7 +613,7 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         expect($agents->proposal("@$editor $compound then @$reviewer review the changes", $pieces))
             ->toContain('data-no-history')->not->toContain('data-handoff');
     }
-    foreach (['read the code then update Claude.md', 'inspect checkout then update the agent configuration'] as $single) {
+    foreach (['inspect server logs then agent logs', 'read the code then update Claude.md', 'inspect checkout then update the agent configuration'] as $single) {
         expect($agents->proposal("@$editor $single", $pieces))->toContain('<blockquote>'.$single.'</blockquote>');
     }
     $first = $ticket($prompt);
