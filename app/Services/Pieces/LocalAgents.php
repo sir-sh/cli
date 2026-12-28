@@ -297,8 +297,8 @@ class LocalAgents
                 || preg_match('~\b(?:delegate|assign|request)\b.*?(?:'.$address.'|\bagent\b)~iu', $step)
                 || preg_match('~\b(?:send|pass|hand ?off|hand over|forward|share|transfer|give|route|submit)\b.*? (?:to|with|over to|for) (?:the |my |our )?'.$address.'~iu', $step)
                 || preg_match('~\bget (?:the |my |our )?(?:'.$address.'|agent [\w -]+) to \w~iu', $step)
-                || preg_match('~\b(?:review(?:ed)?|feedback|verification|verified|inspection|inspected|audit(?:ed)?|tested|testing|checked) (?:to|by|with|from) (?:the |my |our )?'.$address.'~iu', $step)
-                || preg_match('~(?:^| )'.$address.' (?:agent )?(?:for |to |as )?(?:a )?(?:code |peer |diff |patch )?(?:review(?:er)?|feedback|check|inspect|verify|audit|test(?:ing)?)\b~iu', $step)
+                || preg_match('~\b(?:review(?:ed)?|feedback|verification|verified|inspection|inspected|audit(?:ed)?|tested|testing|checked)\b.*? (?:to|by|with|from|using) (?:the |my |our )?'.$address.'~iu', $step)
+                || preg_match('~(?:^| )'.$address.' (?:agent )?(?:for |to |as )(?:a )?(?:code |peer |diff |patch )?(?:review(?:er)?|feedback|check|inspect|verify|audit|test(?:ing)?)\b~iu', $step)
                 || (preg_match('~\b(?:use|to|by|with|from|at) @([a-z][\w-]*)(?![\w/-])~iu', $step, $target)
                     && isset($pieces['integration/'.strtolower($target[1])]))
                 || preg_match('/(?:^agent |\buse agent )[\w -]+ to \w/i', $step)) {
