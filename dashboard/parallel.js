@@ -55,7 +55,14 @@
     status.setAttribute('role','status');
     const inspect = button('Preview diff',() => {
       if (!controls.ready()) return;
-      const diff = create('pre',patch);
+      const diff = create('pre');
+      // Keep every byte of the displayed text, including line endings, out of HTML parsing.
+      for (const line of patch.split(/(?<=\n)/)) {
+        const span = create('span',line);
+        if (line.startsWith('+')) span.className = 'added';
+        if (line.startsWith('-')) span.className = 'removed';
+        diff.append(span);
+      }
       diff.className = 'patch-lines';
       diff.tabIndex = 0;
       const note = create('small','Check for sensitive data. This sends the captured diff and allows access to committed code at ' + base +

@@ -22,7 +22,7 @@ final class ReviewPatch
         $patch = $this->git([...$diff, '--ignore-submodules=none', '--submodule=short', $head, '--']);
         $others = $this->git(['ls-files', '--others', '--exclude-standard', '-z']);
         $files = $others === '' ? [] : explode("\0", rtrim($others, "\0"));
-        if (count($files) > 12) {
+        if (count($files) + preg_match_all('/^new file mode /m', $patch) > 12) {
             throw new RuntimeException('Too many new files.');
         }
         foreach ($files as $name) {
@@ -66,7 +66,7 @@ final class ReviewPatch
                 }
             }
             $output = $process->getOutput();
-            if ($process->getExitCode() !== $expected || strlen($output) > self::LIMIT) {
+            if ($process->getExitCode() !== $expected || $process->getErrorOutput() !== '' || strlen($output) > self::LIMIT) {
                 throw new RuntimeException('Cannot capture the complete patch.');
             }
 

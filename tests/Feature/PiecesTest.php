@@ -594,6 +594,12 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
 
         return $matches[1];
     };
+    foreach (['review checkout', 'explain checkout', 'fix checkout without editing files'] as $readOnly) {
+        expect($agents->proposal("@$editor $readOnly then @$reviewer review the changes", $pieces))
+            ->toContain('data-no-history')->not->toContain('data-handoff');
+    }
+    expect($agents->proposal("@$editor fix checkout then @$reviewer deploy checkout", $pieces))
+        ->toContain('data-no-history')->not->toContain('data-handoff');
     $first = $ticket($prompt);
     expect(fn () => $agents->delegate($first, 'review'))->toThrow(RuntimeException::class);
     $answer = $agents->delegate($first, 'edit');
@@ -617,7 +623,7 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         ->and(file_get_contents($answer['worktree'].'/price.txt'))->toBe('later edits')
         ->and(fn () => $agents->delegate($token, 'review'))->toThrow(RuntimeException::class);
     foreach (['Fail', 'Noop'] as $task) {
-        $result = $agents->delegate($ticket("@$editor $task then @$reviewer review the changes"), 'edit');
+        $result = $agents->delegate($ticket("@$editor fix $task then @$reviewer review the changes"), 'edit');
         expect($result['review'])->toHaveKey('reason')->not->toHaveKey('ticket');
     }
     $pending = $agents->delegate($ticket($prompt), 'edit');
@@ -652,8 +658,23 @@ it('rejects unsupported review snapshots instead of sending partial text', funct
     symlink('price.txt', 'other.txt');
     expect(fn () => $patch->capture($head))->toThrow(RuntimeException::class);
     unlink('other.txt');
+    if (PHP_OS_FAMILY !== 'Windows') {
+        mkdir('unreadable');
+        file_put_contents('unreadable/file', 'hidden');
+        chmod('unreadable', 0000);
+        try {
+            if (! is_readable('unreadable')) {
+                expect(fn () => $patch->capture($head))->toThrow(RuntimeException::class);
+            }
+        } finally {
+            chmod('unreadable', 0700);
+        }
+        unlink('unreadable/file');
+        rmdir('unreadable');
+    }
     for ($i = 0; $i < 13; $i++) {
         touch("note-$i");
     }
+    $git('add', 'note-0', 'note-1');
     expect(fn () => $patch->capture($head))->toThrow(RuntimeException::class);
 });

@@ -263,11 +263,13 @@ class LocalAgents
         $text = preg_replace('/^(?:(?:can|could|would|will) you )?(?:please )?/i', '', $text);
         // A dependent review needs the completed diff, so issue only the editor's ticket.
         $owner = '(?:@(codex|claude)|(?:ask |have )?(codex|claude(?: code(?= to | review ))?)(?: to)?)';
-        if (preg_match('/^'.$owner.' (.+?),? (?:and )?then '.$owner.' review (?:the |those |these |its )?(?:changes|edits|diff|patch)[.!?]?$/i', $text, $chain)) {
+        if (preg_match('/^'.$owner.' (.+?),? (?:and )?then '.$owner.' review (?:it|them|(?:the |those |these |its )?(?:changes|edits|diff|patch))[.!?]?$/i', $text, $chain)) {
             $editor = strtolower(explode(' ', $chain[1] ?: $chain[2])[0]);
             $reviewer = strtolower(explode(' ', $chain[4] ?: $chain[5])[0]);
             $task = trim($chain[3]);
             if ($editor === $reviewer || ImagePreview::requested($task)
+                || ! preg_match('/^(?:fix|implement|write|update|edit|add|create|build|code|refactor|improve|change|remove|rename|replace|rewrite|modify|document|correct|repair|adjust|patch)\s+\S/i', $task)
+                || preg_match('/\b(?:read[- ]only|without|avoid|no|only (?:review|explain|inspect))\b/iu', $task)
                 || preg_match('/@|\b(?:then|unless|if|never|not|don.t|after|before|and (?:ask|have|codex|claude))\b/iu', $task)) {
                 return '<p data-no-history>Ask for one edit followed by a different reviewer.</p>';
             }
@@ -278,6 +280,9 @@ class LocalAgents
             }
 
             return $this->preview($editor, $task, $pieces, reviewer: $reviewer);
+        }
+        if (preg_match('/^'.$owner.' .*\bthen\s+(?:ask |have )?@?(?:codex|claude)\b/is', $text)) {
+            return '<p data-no-history>Try “Ask Codex to fix checkout, then have Claude review the changes” or request each step separately.</p>';
         }
         if (($plan = $this->namedPlan($text, $pieces)) !== null) {
             return $plan;

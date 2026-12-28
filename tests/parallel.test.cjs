@@ -154,7 +154,7 @@ test('reviewing a snapshot requires a separate click, sends only its read-only t
   };
   window.sirParallel.offer(row,offer,controls);
   row.button('Preview diff').onclick();
-  assert.ok(row.all().some(el=>el.tag==='pre' && el.textContent===offer.patch));
+  assert.ok(row.all().some(el=>el.tag==='span' && el.className==='added' && el.textContent===offer.patch));
   const send = row.button('Send to Claude Code');
   await send.onclick();
   assert.equal(calls.length,0);
@@ -175,7 +175,7 @@ test('stopping a review releases controls without erasing the preceding report',
   const {window,rows} = page();
   let ended = false;
   const row = rows[0];
-  window.sirParallel.offer(row,{id:'codex',label:'Codex',ticket:'review'}, {
+  window.sirParallel.offer(row,{id:'codex',label:'Codex',ticket:'review',patch:'-old\n+new'}, {
     face(){},activity(){},reveal(){},ready:()=>true,begin:()=>true,end(){ended=true;},
     delegate:(_,status,signal)=>new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(Error('stop'))))
   });
