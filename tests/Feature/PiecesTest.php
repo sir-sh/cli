@@ -608,6 +608,13 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         expect($agents->proposal("@$editor fix checkout then $other review the changes", $pieces))
             ->toContain('data-no-history')->not->toContain('data-handoff');
     }
+    foreach (['fix checkout and tell OpenCode to test it', 'fix checkout, delegate to Claude', 'fix checkout and use Codex'] as $compound) {
+        expect($agents->proposal("@$editor $compound then @$reviewer review the changes", $pieces))
+            ->toContain('data-no-history')->not->toContain('data-handoff');
+    }
+    foreach (['read the code then update Claude.md', 'inspect checkout then update the agent configuration'] as $single) {
+        expect($agents->proposal("@$editor $single", $pieces))->toContain('<blockquote>'.$single.'</blockquote>');
+    }
     $first = $ticket($prompt);
     expect(fn () => $agents->delegate($first, 'review'))->toThrow(RuntimeException::class);
     $answer = $agents->delegate($first, 'edit');

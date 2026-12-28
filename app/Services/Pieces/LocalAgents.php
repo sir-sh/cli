@@ -270,7 +270,7 @@ class LocalAgents
             if ($editor === $reviewer || ImagePreview::requested($task)
                 || ! preg_match('/^(?:fix|implement|write|update|edit|add|create|build|code|refactor|improve|change|remove|rename|replace|rewrite|modify|document|correct|repair|adjust|patch)\s+\S/i', $task)
                 || preg_match('/\b(?:code[- ]review|dry[- ]?run|read[- ]?only|preview|simulate|without|avoid|no|(?:review|explain|inspect|plan|draft|suggestions?) only|only (?:review|explain|inspect|plan))\b/iu', $task)
-                || preg_match('/@|\b(?:then|unless|if|never|not|don.t|after|before|and (?:ask|have|codex|claude))\b/iu', $task)) {
+                || preg_match('/[@,;:]|[.!?]\s|\b(?:then|unless|if|never|not|don.t|after|before|and|or|ask|tell|have|delegate|let|codex|claude|open ?code)\b/iu', $task)) {
                 return '<p data-no-history>Ask for one edit followed by a different reviewer.</p>';
             }
             foreach ([$editor, $reviewer] as $id) {
@@ -283,7 +283,7 @@ class LocalAgents
         }
         // Never pass a recognizable second addressee to the first CLI if the
         // sequence contains unsupported punctuation, aliases or instructions.
-        if (preg_match('/\bthen\b.*?(?:@[\w-]+|\b(?:agent|codex|claude|open ?code)\b)/is', $text)) {
+        if (preg_match('/\bthen[\s,:]+(?:please\s+)?(?:(?:ask|have|let|tell|delegate to|use|at)\s+)?(?:@[\w-]+|(?:agent|codex|claude|open ?code)(?=[\s,:]|$))/i', $text)) {
             return '<p data-no-history>Try “Ask Codex to fix checkout, then have Claude review the changes” or request each step separately.</p>';
         }
         if (($plan = $this->namedPlan($text, $pieces)) !== null) {
