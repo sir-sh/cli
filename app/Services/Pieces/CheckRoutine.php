@@ -25,6 +25,8 @@ steps:
   - name: Verify the staged revision
     shell: |
       set -eu
+      root=$(git rev-parse --show-toplevel)
+      cd "$root"
       base=$(git rev-parse --verify --end-of-options {{shellQuote(base)}}'^{commit}')
       git diff --quiet --no-ext-diff
       git diff --cached --no-ext-diff --check "$base" --

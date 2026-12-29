@@ -378,6 +378,8 @@ it('runs the parameterized workflow repeatedly with zero provider calls and refu
     foreach (range(1, 2) as $i) {
         $run()->mustRun();
     }
+    mkdir('nested');
+    $run()->setWorkingDirectory(getcwd().'/nested')->mustRun();
     $broken = str_replace('--name-only', '--invalid-enumeration-flag', $content);
     file_put_contents('.sir/workflows/verify-staged-revision.yml', $broken);
     expect($run()->run())->not->toBe(0);
