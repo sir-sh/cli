@@ -99,3 +99,30 @@ test('only opt-in, validated, repeated checklists survive reload, forget and cle
   b.clear.onclick();
   assert.equal(page(store).session.scripts().length,0);
 });
+
+test('assignment snapshots are explicit, bounded and isolated from model history and approvals', () => {
+  const store = new Map();
+  const a = page(store);
+  const item = {brief:'Keep API',limit:1,steps:[{type:'edit',state:'done',id:'codex',path:'secret'}],
+    ticket:'secret',patch:'secret',report:'secret'};
+  assert.match(a.session.saveTimeline(item),/Remember chats/);
+  assert.equal(store.size,0);
+  a.remember.onclick();
+  assert.equal(a.session.timelines().length,0);
+  for (let i=0;i<10;i++) a.session.saveTimeline({...item,brief:'Keep API '+i});
+  assert.equal(JSON.stringify([...store]).includes('secret'),false);
+  assert.equal(page(store,'other').session.timelines().length,0);
+  const b = page(store);
+  assert.equal(b.session.history.length,0);
+  assert.equal(b.session.timelines().length,8);
+  assert.equal(b.session.timelines()[0].brief,'Keep API 2');
+  assert.match(b.session.saveTimeline({...item,limit:6}),/Cannot/);
+  assert.match(b.session.saveTimeline({...item,steps:[{type:'execute'}]}),/Cannot/);
+  b.clear.onclick();
+  assert.equal(page(store).session.timelines().length,0);
+  a.session.saveTimeline(item);
+  assert.equal(page(store).session.timelines().length,0);
+  b.session.saveTimeline(item);
+  b.remember.onclick();
+  assert.equal(store.size,0);
+});

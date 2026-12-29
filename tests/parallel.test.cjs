@@ -241,3 +241,44 @@ test('skipping and stopping corrections leave the reviewed changes alone', async
   assert.equal(runs,1);
   assert.ok(!rows[1].button('Preview diff'));
 });
+
+test('the first review sends the selected limit and the timeline follows every approval', async () => {
+  const {window,rows:[row]} = page();
+  const timeline = require('node:fs').readFileSync(__dirname+'/../dashboard/timeline.js','utf8');
+  const document = {createElement:tag=>new Element(tag)};
+  vm.runInNewContext(timeline,{window,document});
+  const chain = window.sirTimeline(row,'codex','Fix checkout');
+  chain.state('done');
+  const review = {id:'claude',label:'Claude Code',patch:'+first',ticket:'review',
+    assignment:{round:0,limit:2,max:5}};
+  const correction = {id:'codex',label:'Codex',brief:'Fix checkout',feedback:'Check price',patch:'+first',ticket:'fix'};
+  const sent = [];
+  const controls = {
+    face(){},activity(){},reveal(){},ready:()=>true,begin:()=>true,end(){},csrf:'guard',
+    async delegate(body) {
+      sent.push(body.get('correctionLimit'));
+      return sent.length===1 ? {text:'REQUEST_CHANGES\nCheck price',correction} :
+        sent.length===2 ? {text:'Corrected',review:{...review,assignment:{round:1,limit:1}}} :
+        {text:'REQUEST_CHANGES\nAnother finding',correction:{reason:'Limit reached',limited:true}};
+    }
+  };
+  window.sirParallel.offer(row,review,controls,false,chain);
+  const states = () => chain.box.all().filter(n=>n.tag==='li').map(n=>n.dataset.state);
+  assert.deepEqual(states(),['done','pending']);
+  row.button('Preview diff').onclick();
+  const limit = row.all().find(n=>n.tag==='select');
+  assert.equal(limit.value,'2');
+  limit.value='1';
+  limit.onchange();
+  await row.button('Send to Claude Code').onclick();
+  row.button('Preview corrections').onclick();
+  assert.ok(row.all().some(n=>n.tag==='pre' && n.textContent==='Fix checkout'));
+  await row.button('Allow fixes by Codex').onclick();
+  assert.deepEqual(states(),['done','changes','done','pending']);
+  row.button('Preview diff').onclick();
+  assert.ok(!row.all().some(n=>n.tag==='select'));
+  await row.button('Send to Claude Code').onclick();
+  assert.deepEqual(sent,['1',null,null]);
+  assert.deepEqual(states(),['done','changes','done','limited']);
+  assert.ok(!row.button('Preview corrections'));
+});

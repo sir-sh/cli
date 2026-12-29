@@ -215,7 +215,7 @@ if ($method === 'POST' && $route === '/delegate') {
     }
     try {
         $agent = app(LocalAgents::class);
-        $response = $agent->delegate($_POST['ticket'] ?? null, $_POST['mode'] ?? null, $progress);
+        $response = $agent->delegate($_POST['ticket'] ?? null, $_POST['mode'] ?? null, $progress, $_POST['correctionLimit'] ?? null);
     } catch (RuntimeException $error) {
         if (! headers_sent()) {
             http_response_code(400);
@@ -240,7 +240,7 @@ if ($method === 'POST' && $audio) {
     return;
 }
 
-$assets = ['/parallel.js' => 'application/javascript; charset=utf-8', '/plans.js' => 'application/javascript; charset=utf-8', '/actions.js' => 'application/javascript; charset=utf-8', '/session.js' => 'application/javascript', '/image-preview.js' => 'application/javascript; charset=utf-8', '/agents.webp' => 'image/webp', '/attachments.js' => 'application/javascript; charset=utf-8', '/talk.js' => 'application/javascript', '/pcm.js' => 'application/javascript', '/butler.js' => 'application/javascript', '/widgets.js' => 'application/javascript', '/presence.js' => 'application/javascript', '/workspace.js' => 'application/javascript', '/layout.js' => 'application/javascript', '/workspace.css' => 'text/css', '/portrait.webp' => 'image/webp', '/team.js' => 'application/javascript; charset=utf-8', '/local-voice.js' => 'application/javascript; charset=utf-8', '/home.js' => 'application/javascript; charset=utf-8', '/home.css' => 'text/css; charset=utf-8', '/sir.webp' => 'image/webp'];
+$assets = ['/timeline.js' => 'application/javascript; charset=utf-8', '/parallel.js' => 'application/javascript; charset=utf-8', '/plans.js' => 'application/javascript; charset=utf-8', '/actions.js' => 'application/javascript; charset=utf-8', '/session.js' => 'application/javascript', '/image-preview.js' => 'application/javascript; charset=utf-8', '/agents.webp' => 'image/webp', '/attachments.js' => 'application/javascript; charset=utf-8', '/talk.js' => 'application/javascript', '/pcm.js' => 'application/javascript', '/butler.js' => 'application/javascript', '/widgets.js' => 'application/javascript', '/presence.js' => 'application/javascript', '/workspace.js' => 'application/javascript', '/layout.js' => 'application/javascript', '/workspace.css' => 'text/css', '/portrait.webp' => 'image/webp', '/team.js' => 'application/javascript; charset=utf-8', '/local-voice.js' => 'application/javascript; charset=utf-8', '/home.js' => 'application/javascript; charset=utf-8', '/home.css' => 'text/css; charset=utf-8', '/sir.webp' => 'image/webp'];
 if ($method === 'GET' && isset($assets[$route])) {
     header('Content-Type: '.$assets[$route]);
     readfile(__DIR__.$route);

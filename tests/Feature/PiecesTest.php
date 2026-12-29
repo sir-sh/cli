@@ -573,8 +573,9 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         file_put_contents(getenv('HOME')."/$me.request", $input);
         if (is_file('notes.txt')) {
             if (!in_array('workspace-write', $argv, true) && !in_array('acceptEdits', $argv, true)) exit(8);
-            if (file_get_contents('notes.txt') !== "new file\n" || file_get_contents('price.txt') !== "new\n" || is_file('ignored.txt')) exit(9);
-            if (!is_file(getenv('HOME').'/unchanged')) file_put_contents('price.txt', "corrected\n");
+            $previous = file_get_contents('price.txt');
+            if (file_get_contents('notes.txt') !== "new file\n" || !in_array($previous, ["new\n","corrected\n"]) || is_file('ignored.txt')) exit(9);
+            if (!is_file(getenv('HOME').'/unchanged')) file_put_contents('price.txt', $previous === "new\n" ? "corrected\n" : "second\n");
             echo $me === 'claude' ? '{"result":"Corrected"}' : 'Corrected';
             exit;
         }
@@ -592,7 +593,7 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
             $result = 'private editor report';
         } else {
             if (!in_array('read-only', $argv, true) && !in_array('dontAsk', $argv, true)) exit(4);
-            $result = str_contains($input, '+corrected') ? 'APPROVE' : "REQUEST_CHANGES\nprice.txt:1 Fix rounding";
+            $result = str_contains($input, '+corrected') && !is_file(getenv('HOME').'/repeat') ? 'APPROVE' : "REQUEST_CHANGES\nprice.txt:1 Fix rounding";
             if (is_file(getenv('HOME').'/empty-report')) $result = 'REQUEST_CHANGES';
             if (is_file(getenv('HOME').'/long-report')) $result .= str_repeat(' ', 16000).'second finding';
         }
@@ -735,6 +736,31 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
     expect($same['review']['reason'])->toContain('unchanged')
         ->and($same['review'])->not->toHaveKey('ticket');
     unlink($this->root.'/unchanged');
+    $brief = 'fix checkout preserving the Silver API';
+    $start = $ticket("@$editor $brief then @$reviewer review the changes");
+    expect(fn () => $agents->delegate($start, 'edit', null, '1'))->toThrow(RuntimeException::class);
+    $once = $agents->delegate($start, 'edit')['review'];
+    expect($once['assignment'])->toMatchArray(['brief' => $brief, 'editor' => $editor, 'round' => 0, 'limit' => 2]);
+    foreach (['-1', '6', '1.2', '00', ['1']] as $invalid) {
+        expect(fn () => $agents->delegate($once['ticket'], 'review', null, $invalid))->toThrow(RuntimeException::class);
+    }
+    $off = $agents->delegate($once['ticket'], 'review', null, '0');
+    expect($off['correction']['limited'])->toBeTrue()->and($off['correction'])->not->toHaveKey('ticket');
+    touch($this->root.'/repeat');
+    $round = $agents->delegate($ticket("@$editor $brief then @$reviewer review the changes"), 'edit')['review'];
+    for ($i = 1; $i <= 2; $i++) {
+        $proposal = $agents->delegate($round['ticket'], 'review', null, $i === 1 ? '2' : null)['correction'];
+        expect($proposal['brief'])->toBe($brief)
+            ->and(file_get_contents($this->root.'/'.$reviewer.'.request'))->not->toContain($brief);
+        $round = $agents->delegate($proposal['ticket'], 'edit')['review'];
+        expect($round['assignment'])->toMatchArray(['round' => $i, 'limit' => 2, 'brief' => $brief])
+            ->and(substr_count(file_get_contents($this->root.'/'.$editor.'.request'), $brief))->toBe(1)
+            ->and(fn () => $agents->delegate($round['ticket'], 'review', null, '5'))->toThrow(RuntimeException::class);
+    }
+    $last = $agents->delegate($round['ticket'], 'review');
+    expect($last['text'])->toContain('Fix rounding')
+        ->and($last['correction']['limited'])->toBeTrue()->and($last['correction'])->not->toHaveKey('ticket');
+    unlink($this->root.'/repeat');
     touch($this->root.'/empty-report');
     $empty = $agents->delegate($ticket($prompt), 'edit');
     $missing = $agents->delegate($empty['review']['ticket'], 'review');
