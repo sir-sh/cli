@@ -5,6 +5,8 @@ const source = require('node:fs').readFileSync(__dirname+'/../dashboard/assignme
 
 class Element {
   dataset = {};
+  isConnected = true;
+  replaceWith(value) {this.replacement=value;}
   children = [];
   textContent = '';
   append(...items) {this.children.push(...items);}
@@ -13,16 +15,17 @@ class Element {
   querySelectorAll(){return [];}
   all(){return [this,...this.children.flatMap(n=>n.all())];}
 }
-function fixture(items) {
+function fixture(items,respond) {
   const calls=[];
+  let timer;
   const window={sirParallel:{offer(){}}};
-  const document={createElement:()=>new Element(),querySelector:()=>({form:{elements:{_csrf:{value:'local'}}}})};
+  const document={querySelectorAll:()=>[],createElement:()=>new Element(),querySelector:()=>({form:{elements:{_csrf:{value:'local'}}}})};
   const fetch=async(path,{body})=>{
     calls.push(Object.fromEntries(body));
-    return {ok:true,json:async()=>({items,offer:{}})};
+    return {ok:true,json:async()=>respond && body.get('action')!=='list'?respond(body.get('action')):({items,offer:{}})};
   };
-  vm.runInNewContext(source,{window,document,URLSearchParams,fetch});
-  return {api:window.sirAssignments,calls,reply:new Element()};
+  vm.runInNewContext(source,{window,document,URLSearchParams,fetch,setTimeout:fn=>{timer=fn;},clearTimeout:()=>{timer=null;}});
+  return {tick:()=>timer(),api:window.sirAssignments,calls,reply:new Element()};
 }
 const local={id:'a',version:4,name:'shop',state:'waiting',brief:'Fix checkout',local:true,steps:[],head:'base',next:'review'};
 
@@ -50,4 +53,17 @@ test('inbox does not intercept unrelated work or reveal another project brief',a
   assert.equal(calls.length,0);
   assert.ok(await api.handle('What needs me?',reply,{}));
   assert.equal(reply.all().some(n=>n.textContent.includes('private')),false);
+});
+test('cancellation during an outstanding phone poll survives the pending response',async()=>{
+  let respond;
+  const waiting=new Promise(resolve=>{respond=resolve;});
+  const phone={summary:{provider:'claude',kind:'review'},id:'pending'};
+  const {api,calls,reply,tick}=fixture([{...local,phone}],action=>action==='phone-poll'?waiting:{assignment:{...local,state:'paused'}});
+  await api.handle('What needs me?',reply,{reveal(){}});
+  const poll=tick();
+  reply.all().find(n=>n.textContent==='Cancel phone decision').onclick();
+  respond({pending:true});
+  await poll;
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls.map(c=>c.action),['list','phone-poll','phone-cancel']);
 });

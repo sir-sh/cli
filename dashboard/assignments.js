@@ -208,6 +208,10 @@
       content.append(node('small',data.commands+' · isolated checkout'),node('pre',data.patch),
         button('Run checks',()=>run('check',{approval:data.approval})));
       if (['waiting','paused'].includes(row.state) && ['review','fix'].includes(row.next)) {
+        if(data.correction) {
+          content.append(node('strong','Original brief for the editor'),node('pre',data.correction.brief),
+            node('strong','Complete reviewer feedback for the editor'),node('pre',data.correction.feedback));
+        }
         content.append(node('small','Paid gateway · Offer one '+row.next+' by @'+row.nextOwner+' to phones with coding approval access for up to five minutes. Share the revision fingerprint, change counts, provider and budget only. Approval starts one paid CLI call and may send code to its provider. Correction limit '+(row.limit??2)+'.'),
           button('Request phone approval',()=>run('phone-offer',{approval:data.approval})));
       }
@@ -309,23 +313,41 @@
       const offer=row.phone;
       const title='Waiting for phone · '+offer.summary.kind+' by '+offer.summary.provider+' · '+offer.id.slice(0,8);
       note.textContent=title+' · Keep this inbox open';
-      let polling=false;
-      const poll=async cancel=>{
-        if(polling||!box.isConnected) return;
+      let polling=false, cancelling=false, done=false, timer;
+      const poll=async()=>{
+        if(done || polling || (!cancelling && !box.isConnected)) return;
         polling=true;
+        const cancel=cancelling;
         try {
           const answer=await request(cancel?'phone-cancel':'phone-poll',row);
-          if(answer.pending) {setTimeout(()=>poll(false),4000);return;}
+          if(answer.pending) {
+            if(!cancelling) timer=setTimeout(poll,4000);
+            return;
+          }
+          done=true;
           const updated=entry(answer.assignment,controls);
+          if(cancelling && !cancel) updated.append(node('small','Decision already collected. Check activity for any call started.'));
           if(answer.text) updated.append(node('pre',answer.text));
           box.replaceWith(updated);
           notify(answer.assignment);
           controls.reveal(updated);
-        } catch(e) {note.textContent='Cannot confirm the decision. Refresh or cancel locally. '+e.message;}
-        finally {polling=false;}
+        } catch(e) {
+          note.textContent='Cannot confirm the decision. Refresh or cancel locally. '+e.message;
+          if(cancel) {cancelling=false;stop.disabled=false;}
+        } finally {
+          polling=false;
+          if(cancelling && !cancel && !done) void poll();
+        }
       };
-      actions.append(button('Cancel phone decision',()=>poll(true)),button('Refresh',openInbox));
-      setTimeout(()=>poll(false),700);
+      const stop=button('Cancel phone decision',()=>{
+        cancelling=true;
+        stop.disabled=true;
+        clearTimeout(timer);
+        note.textContent='Cancelling unless the decision has already been collected…';
+        void poll();
+      });
+      actions.append(stop,button('Refresh',openInbox));
+      timer=setTimeout(poll,700);
       return box;
     }
     if (row.next && ['waiting','failed','stopped','paused'].includes(row.state)) {

@@ -278,7 +278,7 @@ it('retains a completed review with no further correction budget and no actionab
 });
 
 it('refuses secret assignments and changed binaries even if their path is identical', function () {
-    foreach (['DB_PASSWORD=sample', 'API_TOKEN=sample', 'client_secret=sample', '{"password":"sample"}'] as $sensitive) {
+    foreach (['--password sample-fixture', 'password is sample-fixture', 'Cookie: session=sample-fixture', 'DB_PASSWORD=sample', 'API_TOKEN=sample', 'client_secret=sample', '{"password":"sample"}'] as $sensitive) {
         expect(AssignmentStore::safe($sensitive))->toBeFalse();
     }
     $edit = ($this->start)();
@@ -328,7 +328,10 @@ it('offers only a summary, invalidates local previews, and consumes each phone d
     $review = ($this->action)($row, 'phone-poll')['assignment'];
     expect($review['next'])->toBe('fix')->and(fn () => ($this->action)($row, 'phone-poll'))->toThrow(RuntimeException::class);
     $client->result = 'pending';
+    $correction = ($this->action)($review, 'inspect')['correction'];
+    expect($correction['feedback'])->toBe('cart.txt:1 Guard negative quantities')->and($correction['brief'])->toBe($review['brief']);
     $fix = $share($review);
+    expect(json_encode($client->sent))->not->toContain('Guard negative', 'cart.txt', 'checkout');
     $client->result = 'decline';
     $paused = ($this->action)($fix, 'phone-poll')['assignment'];
     expect($paused['state'])->toBe('paused');
@@ -347,14 +350,14 @@ it('runs the parameterized workflow repeatedly with zero provider calls and refu
     expect($metadata['content'])->toContain('task: vault.github-quota')->not->toContain(getcwd());
     $content = $routine->handle(new AssignmentStore, $row, ['action' => 'routine'])['content'];
     file_put_contents('.sir/workflows/verify-staged-revision.yml', $content);
-    file_put_contents('index.php', "<?php echo 1;\n");
-    ($this->git)('add', 'index.php');
+    file_put_contents('index.PHP', "<?php echo 1;\n");
+    ($this->git)('add', 'index.PHP');
     $run = fn () => new Process([PHP_BINARY, dirname(__DIR__, 2).'/application', 'run', 'verify-staged-revision', '--input=base=HEAD', '--non-interactive'], getcwd(), ['HOME' => $this->root]);
     foreach (range(1, 2) as $i) {
         $run()->mustRun();
     }
-    file_put_contents('index.php', "<?php echo ;\n");
-    ($this->git)('add', 'index.php');
+    file_put_contents('index.PHP', "<?php echo ;\n");
+    ($this->git)('add', 'index.PHP');
     expect($run()->run())->not->toBe(0)->and(is_file($this->root.'/events'))->toBeFalse();
 });
 

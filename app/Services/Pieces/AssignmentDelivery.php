@@ -167,6 +167,9 @@ class AssignmentDelivery extends Publisher
         $draft = in_array($action, ['draft', 'publish'], true) ? $this->draft($row, $input) : null;
         $data = ['id' => $row['id'], 'version' => $row['version'], 'baseCommit' => $row['head'], 'digest' => $row['digest'],
             'patch' => $patch, 'commands' => self::CHECK, 'check' => $row['check'] ?? null, 'findings' => $row['findings'] ?? [], 'draft' => $draft];
+        if (($row['next']['kind'] ?? null) === 'fix') {
+            $data['correction'] = ['brief' => $row['brief'], 'feedback' => $row['feedback']];
+        }
         if ($draft && (! isset($row['check']) || $row['check']['digest'] !== $row['digest'] || $row['check']['failed']
             || $row['state'] !== 'completed' || end($row['steps'])['verdict'] !== 'approved' || ! AssignmentStore::safe($patch))) {
             throw new RuntimeException('Require a clean check and an approved review on the current diff. Check for sensitive data.');
