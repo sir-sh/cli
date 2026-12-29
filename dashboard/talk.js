@@ -75,7 +75,8 @@
       if (turn !== active || document.hidden) return;
       if (!text) return stop('I didn’t catch that. Tap to try again.');
       if (input.value) return stop('Your draft is still here. Voice cancelled.');
-      if (turn.command && turn.command(text)) return stop('Pause requested for that step.', true);
+      const response=turn.command?.(text);
+      if (response) return stop(typeof response==='string'?response:'Pause requested for that step.', true);
       if (turn.command) {
         input.value=text;
         return stop('Review your draft before sending it.');

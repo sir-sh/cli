@@ -278,13 +278,25 @@
     });
   });
   let activeTurn;
-  async function delegate(body,progress,signal) {
-    const turn={progress,pause:false};
+  async function openHandoff(turn,command) {
     await window.sirMic?.prepare?.();
     activeTurn=turn;
+    window.sirHandoffCommand=command;
+    thread.setAttribute('data-handoff-active','true');
+    submit.disabled=false;
+    return () => {
+      activeTurn=null;
+      window.sirMic?.releasePrepared?.();
+      delete window.sirHandoffCommand;
+      thread.removeAttribute('data-handoff-active');
+      submit.disabled=busy;
+    };
+  }
+  async function delegate(body,progress,signal) {
+    const turn={progress,pause:false};
     // A transcript can arrive after this worker releases the single loopback server.
     // Bind it to this handoff only, never the next item in the inbox.
-    window.sirHandoffCommand=text=>{
+    const close=await openHandoff(turn,text=>{
       if(!/^(?:sir[, ]+)?(?:please )?pause after this step[.!?]*$/i.test(text.trim())) return false;
       turn.pause=true;
       if(turn.assignment?.state==='waiting') {
@@ -294,9 +306,7 @@
         }).catch(()=>{if(!busy) window.sirAssignments.openInbox();});
       } else progress.textContent='Pausing after this step…';
       return true;
-    };
-    thread.setAttribute('data-handoff-active','true');
-    submit.disabled=false;
+    });
     try {
       const result=await sendHandoff(body,progress,signal);
       turn.assignment=result.assignment;
@@ -312,11 +322,7 @@
       }
       return result;
     } finally {
-      activeTurn=null;
-      window.sirMic?.releasePrepared?.();
-      delete window.sirHandoffCommand;
-      thread.removeAttribute('data-handoff-active');
-      submit.disabled=busy;
+      close();
     }
   }
 
@@ -343,7 +349,7 @@
 
   function reviewControls() {
     return {
-      ...planner,delegate,
+      ...planner,delegate,openHandoff,
       ready:() => !busy && !capturing(),
       face:addFace,activity:showWork,
       reveal:panel => window.sirWorkspace?.reveal(panel)

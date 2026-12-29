@@ -58,7 +58,7 @@
     const status = create('p',correction ? 'Return to @' + id + ' · Edit access' : 'Review available · Read only');
     if (correction) panel.className += ' correction';
     status.setAttribute('role','status');
-    let limit;
+    let limit,pause;
     const inspect = button(correction ? 'Preview corrections' : 'Preview diff',() => {
       if (!controls.ready()) return;
       const diff = create('pre');
@@ -95,6 +95,7 @@
         findings.push(field);
       }
       panel.replaceChildren(header,status,...findings,diff,note,approve,skip);
+      if (pause) panel.append(pause);
       controls.reveal(panel);
       diff.focus();
     });
@@ -110,7 +111,7 @@
     });
     panel.append(header,status,inspect,skip);
     if (checkpoint) {
-      panel.append(button('Pause assignment',async()=>{
+      pause=button('Pause assignment',async()=>{
         if (started || !controls.ready()) return;
         started = true;
         try {
@@ -118,7 +119,8 @@
           controls.refreshAssignment?.(result.assignment);
           panel.replaceChildren(create('small','Paused. Continue from the assignment inbox.'),button('Open inbox',window.sirAssignments.openInbox));
         } catch { status.textContent='Refresh the inbox to see current state.'; }
-      }));
+      });
+      panel.append(pause);
     }
 
     async function run() {
@@ -164,6 +166,7 @@
         controls.reveal(parent.lastElementChild || panel);
       }
     }
+    return panel;
   }
 
 
@@ -239,6 +242,41 @@
       status.textContent = live.length ? live.map(job => job.provider).join(' + ') + ' running' :
         jobs.every(job => job.reported) ? 'Both agents reported back' : 'Review the individual results';
     }
+    // The pair shares a response stream. Queue the intent locally and only pause the
+    // returned version of each selected branch. A late transcript stays bound to this pair.
+    function pauseJob(job) {
+      if (job.pausing) return;
+      job.pause=true;
+      job.pauseButton.disabled=true;
+      job.pauseButton.textContent='Pausing after this step…';
+      if (!job.done) return;
+      job.pausing=true;
+      if (job.checkpoint?.state!=='waiting') {
+        job.pauseButton.textContent='No pending step';
+        return;
+      }
+      job.review=null;
+      window.sirAssignments.request('pause',job.checkpoint).then(({assignment})=>{
+        job.pauseButton.textContent='Paused · Resume in inbox';
+        if(job.panel) job.panel.replaceChildren(create('small','Paused · Resume in inbox'));
+        window.sirAssignments.notify(assignment);
+      }).catch(()=>{job.pauseButton.textContent='Check current status in the inbox';});
+    }
+    function pairCommand(text) {
+      const match=/^(?:sir[, ]+)?(?:please )?pause(?: @?([\w-]+))? after this step[.!?]*$/i.exec(text.trim());
+      if (!match) return false;
+      const name=match[1]?.toLowerCase();
+      const selected=jobs.filter(job=>job.specialist===name);
+      if (name==='both') jobs.forEach(pauseJob);
+      else if (selected.length===1) pauseJob(selected[0]);
+      else {
+        intro.textContent='Which branch? Choose Pause for an individual agent or say “Pause both after this step” while running.';
+        controls.reveal(plan);
+        return intro.textContent;
+      }
+      return true;
+    }
+
     async function run() {
       if (running || !jobs.every(job => job.mode) || !controls.begin()) return;
       running = true;
@@ -247,6 +285,7 @@
         stop.disabled = true;
         abort.abort();
       });
+      let close;
       const body = new URLSearchParams({_csrf:controls.csrf});
       const onHide = () => abort.abort();
       window.addEventListener('pagehide',onHide);
@@ -264,6 +303,13 @@
           job.row.replaceChildren(job.row.firstChild,create('blockquote',job.task),
             create('small',job.mode === 'edit' ? 'Edits allowed' : 'Review only'),job.progress);
           if (job.mode === 'edit') job.chain = window.sirTimeline?.(job.row,job.specialist,job.task);
+        }
+        if (body.has('checkpoint[calls]')) {
+          for (const job of jobs) {
+            job.pauseButton=button('Pause @'+job.specialist+' after this step',()=>pauseJob(job));
+            job.row.append(job.pauseButton);
+          }
+          close=await controls.openHandoff({progress:intro},pairCommand);
         }
         update();
         controls.reveal(plan);
@@ -304,15 +350,18 @@
         status.textContent = stopped ? 'Stop requested' : 'Pair incomplete';
       } finally {
         window.removeEventListener('pagehide',onHide);
+        close?.();
         controls.end();
         controls.activity([]);
         bar.remove();
         intro.textContent = 'Inspect retained changes in ~/.sir/agent-runs before starting fresh work. Nothing was merged by Sir.';
         for (const job of jobs) {
           if (job.follow) job.follow.disabled = false;
+          if (job.pause && job.done) pauseJob(job);
+          else job.pauseButton?.remove();
           if (!job.done) job.chain?.state(job.row.dataset.state === 'stopped' ? 'stopped' : 'failed',job.progress);
           job.chain?.move(job.row);
-          offer(job.row,job.review,controls,false,job.chain,job.checkpoint);
+          job.panel=offer(job.row,job.review,controls,false,job.chain,job.checkpoint);
         }
       }
     }
