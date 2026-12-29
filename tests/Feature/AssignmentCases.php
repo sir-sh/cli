@@ -10,6 +10,10 @@ use App\Services\Pieces\LocalAgents;
 use App\Services\Pieces\Piece;
 use App\Services\Relay\RelayClient;
 use App\Services\Relay\RelayState;
+use GuzzleHttp\Client;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Psr7\Response;
 use Symfony\Component\Process\Process;
 
 it('recovers the exact next step after restart with fresh approvals and no duplicate runs', function () {
@@ -299,14 +303,14 @@ it('runs the parameterized workflow repeatedly with zero provider calls and refu
     expect($run()->run())->not->toBe(0)->and(is_file($this->root.'/events'))->toBeFalse();
 });
 
-it('omits sensitive multi-line reports from persisted findings at every correction limit', function (string $limit) {
-    touch($this->root.'/sensitive');
+it('omits sensitive multi-line reports from persisted findings at every correction limit', function (string $limit, string $fixture) {
+    touch($this->root.'/'.$fixture);
     $edit = ($this->start)();
     $result = $this->agents->delegate($edit['review']['ticket'], 'review', null, $limit);
     $row = $result['assignment'];
     expect($row['next'])->toBeNull()->and(json_encode($row))->not->toContain('synthetic-private-value', 'DB_PASSWORD')
         ->and(file_get_contents($this->root.'/.sir/assignments/'.$row['id'].'.json'))->not->toContain('synthetic-private-value', 'DB_PASSWORD');
-})->with(['0', '2']);
+})->with([['0', 'sensitive'], ['2', 'sensitive'], ['0', 'oversized']]);
 
 it('round trips the inbox tile with no assignment data', function () {
     $manifest = ['schema' => 2, 'kind' => 'widget', 'id' => 'decisions', 'version' => 1, 'title' => 'Decisions',
@@ -371,4 +375,22 @@ it('does not propose a retry after the last call is stopped', function () {
     $row = $this->agents->assignment([])['items'][0];
     expect($row)->toMatchArray(['state' => 'stopped', 'next' => null, 'reason' => 'Provider call limit reached.']);
     expect(fn () => ($this->action)($row))->toThrow(RuntimeException::class, 'No safe next step');
+});
+
+it('releases a stale phone poll without treating a network failure or duplicate offer as cancellation', function () {
+    $client = new class extends RelayClient
+    {
+        public int $status = 409;
+
+        protected function http(): Client
+        {
+            return new Client(['handler' => HandlerStack::create(new MockHandler([new Response($this->status)]))]);
+        }
+    };
+    $poll = ['operation' => 'poll', 'id' => str_repeat('a', 64)];
+    $url = 'https://example.test';
+    expect($client->post($url, 'assignments', $poll))->toBe(['id' => $poll['id'], 'result' => 'cancelled']);
+    expect(fn () => $client->post($url, 'assignments', ['operation' => 'offer'] + $poll))->toThrow(RuntimeException::class);
+    $client->status = 503;
+    expect(fn () => $client->post($url, 'assignments', $poll))->toThrow(RuntimeException::class);
 });

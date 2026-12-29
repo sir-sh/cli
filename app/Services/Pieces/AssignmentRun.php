@@ -100,7 +100,8 @@ final class AssignmentRun
                     default => 'reported',
                 };
                 if (isset($result['correction'])) {
-                    $safeReport = AssignmentStore::safe($result['text']) && strlen($result['text']) <= 16000;
+                    // The display copy is clipped at 16,000 characters. Never persist a partial report.
+                    $safeReport = strlen($result['text']) < 16000 && AssignmentStore::safe($result['text']);
                     $lines = $safeReport ? array_slice(preg_split('/\R/', trim($result['text'])), 1) : ['Inspect this finding locally.'];
                     foreach (array_slice(array_filter($lines, 'strlen'), 0, 32) as $line) {
                         $safe = AssignmentStore::safe($line) && strlen($line) < 1024;

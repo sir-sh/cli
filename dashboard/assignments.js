@@ -64,6 +64,7 @@
   }
   let alerts = false, focusId;
   const seen = new Map();
+  const watchers = new Map();
   function notify(row) {
     if (!row) return;
     if (alerts && seen.get(row.id)!==row.version && ['waiting','failed','completed','unknown'].includes(row.state)) {
@@ -158,7 +159,7 @@
         const data=await request(action,row,extra);
         status.textContent='';
         if (data.assignment) {
-          box.replaceWith(entry(data.assignment,controls));
+          box.replaceWith(entry(data.assignment,controls,false,false,action==='phone-offer'));
           notify(data.assignment);
         } else {
           content.replaceChildren();
@@ -239,7 +240,13 @@
   }
 
 
-  function entry(row,controls,auto=false,pause=false) {
+  function entry(row,controls,auto=false,pause=false,watch=false) {
+    const previous=watchers.get(row.id);
+    if(previous && previous.version===row.version && previous.id===row.phone?.id) {
+      if(auto && pause) previous.cancel();
+      return previous.box;
+    }
+    previous?.retire();
     const box = node('section');
     box.className = 'assignment-row';
     box.dataset.state = row.state;
@@ -317,19 +324,26 @@
     if (row.phone) {
       const offer=row.phone;
       const title='Waiting for phone · '+offer.summary.kind+' by '+offer.summary.provider+' · '+offer.id.slice(0,8);
-      note.textContent=title+' · Keep this inbox open';
+      note.textContent=title;
       let polling=false, cancelling=false, done=false, timer;
+      const retire=()=>{
+        done=true;
+        clearTimeout(timer);
+        if(watchers.get(row.id)?.box===box) watchers.delete(row.id);
+      };
       const poll=async()=>{
-        if(done || polling || (!cancelling && !box.isConnected)) return;
+        if(done || polling) return;
+        if(!cancelling && !box.isConnected) return retire();
         polling=true;
         const cancel=cancelling;
         try {
           const answer=await request(cancel?'phone-cancel':'phone-poll',row);
+          if(done) return;
           if(answer.pending) {
             if(!cancelling) timer=setTimeout(poll,4000);
             return;
           }
-          done=true;
+          retire();
           const updated=entry(answer.assignment,controls);
           if(cancelling && !cancel) updated.append(node('small','Decision already collected. Check activity for any call started.'));
           if(answer.text) updated.append(node('pre',answer.text));
@@ -337,6 +351,8 @@
           notify(answer.assignment);
           controls.reveal(updated);
         } catch(e) {
+          if(done) return;
+          resume.disabled=false;
           note.textContent='Cannot confirm the decision. Refresh or cancel locally. '+e.message;
           if(cancel) {cancelling=false;stop.disabled=false;}
         } finally {
@@ -344,15 +360,27 @@
           if(cancelling && !cancel && !done) void poll();
         }
       };
-      const stop=button('Cancel phone decision',()=>{
+      const cancel=()=>{
+        if(done || cancelling) return;
         cancelling=true;
+        resume.disabled=true;
         stop.disabled=true;
         clearTimeout(timer);
         note.textContent='Cancelling unless the decision has already been collected…';
         void poll();
-      });
-      actions.append(stop,button('Refresh',openInbox));
-      timer=setTimeout(poll,700);
+      };
+      const stop=button('Cancel phone decision',cancel);
+      const start=()=>{
+        if(done || cancelling || polling || resume.disabled) return;
+        resume.disabled=true;
+        note.textContent=title+' · Keep this inbox open';
+        timer=setTimeout(poll,700);
+      };
+      const resume=button('Watch for phone decision',start);
+      actions.append(stop,resume,button('Refresh',openInbox));
+      watchers.set(row.id,{id:offer.id,version:row.version,box,cancel,retire});
+      if(auto && pause) cancel();
+      else if(watch) start();
       return box;
     }
     if (row.next && ['waiting','failed','stopped','paused'].includes(row.state)) {
@@ -380,10 +408,13 @@
     reply.replaceChildren(card);
     if(issue) {startIssue(card,bind,issue[1]);return true;}
     const {items} = await request('list');
+    for(const [id,watcher] of watchers) {
+      if(!items.some(row=>row.id===id && row.phone?.id===watcher.id && row.version===watcher.version)) watcher.retire();
+    }
     const selected=focusId;
     focusId=null;
     const matches = resume || pause ? items.filter(row=>row.local && row.next &&
-      (pause ? row.state==='waiting' : row.brief.toLowerCase().includes(resume[2].toLowerCase()))) : items;
+      (pause ? row.state==='waiting'||row.phone : row.brief.toLowerCase().includes(resume[2].toLowerCase()))) : items;
     const auto = (pause || resume) && matches.length===1;
     const head = node('div');
     head.append(node('strong',matches.length>1 && (resume||pause) ? 'Choose an assignment' : 'Assignment inbox'),

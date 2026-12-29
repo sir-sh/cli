@@ -60,10 +60,22 @@ test('cancellation during an outstanding phone poll survives the pending respons
   const phone={summary:{provider:'claude',kind:'review'},id:'pending'};
   const {api,calls,reply,tick}=fixture([{...local,phone}],action=>action==='phone-poll'?waiting:{assignment:{...local,state:'paused'}});
   await api.handle('What needs me?',reply,{reveal(){}});
+  reply.all().find(n=>n.textContent==='Watch for phone decision').onclick();
   const poll=tick();
   reply.all().find(n=>n.textContent==='Cancel phone decision').onclick();
   respond({pending:true});
   await poll;
   await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(calls.map(c=>c.action),['list','phone-poll','phone-cancel']);
+});
+test('reopening a shared offer reuses its watcher, and spoken pause cancels without collecting',async()=>{
+  const phone={summary:{provider:'claude',kind:'review'},id:'pending'};
+  const {api,calls,reply}=fixture([{...local,phone}],()=>({assignment:{...local,state:'paused'}}));
+  for (const prompt of ['What needs me?','Assignment inbox','Pause after this step.']) {
+    await api.handle(prompt,reply,{reveal(){}});
+  }
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls.map(c=>c.action),['list','list','list','phone-cancel']);
+  const rows=reply.all().filter(n=>n.className==='assignment-row');
+  assert.equal(new Set(rows).size,1);
 });
