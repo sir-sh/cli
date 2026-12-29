@@ -24,8 +24,9 @@ class Element {
   button(text) { return this.all().find(n=>n.tag === 'button' && n.textContent === text); }
 }
 
-function page(send) {
+function page(send,assignments) {
   const window = new EventTarget();
+  window.sirAssignments=assignments;
   const document = {createElement:tag=>new Element(tag)};
   vm.runInNewContext(source,{window,document,fetch:send,AbortController,TextDecoder,URLSearchParams});
   const rows = ['codex','claude'].map((provider,i) => {
@@ -45,6 +46,7 @@ function page(send) {
   const state = {single:[],active:false,roster:[],busy:false};
   window.sirParallel.bind(plan,{
     csrf:'guard',ready:()=>!state.busy,face(){},reveal(){},
+    openHandoff(turn,command){state.command=command;return ()=>{state.closed=true;};},
     begin(){ if (state.busy) return false; state.active = true; return true; },
     end(){ state.active = false; }, single:row=>state.single.push(row),
     activity:names=>state.roster.push([...names]),
@@ -303,4 +305,57 @@ test('parallel snapshots capture each editor as soon as its report arrives', asy
   await task;
   rows[1].button('Save snapshot').onclick();
   assert.deepEqual(saved,['done','running','stopped']);
+});
+
+test('parallel voice and text clarify a pause and affect only selected versions',async()=>{
+  for (const name of ['codex','both']) {
+    const pauses=[];
+    const assignments={
+      settings:()=>body=>body.set('checkpoint[calls]',6),
+      notify(){},
+      request:async(action,row)=>{pauses.push([action,row.id,row.version]);return {assignment:{...row,state:'paused'}};}
+    };
+    const {plan,rows,state,approve}=page(async()=>{
+      assert.match(state.command('Pause after this step.'),/Which branch/);
+      assert.equal(state.command('Pause '+name+' after this step!'),true);
+      assert.equal(pauses.length,0);
+      const data=[1,0].map(slot=>JSON.stringify({slot,result:{text:'Done',assignment:{id:'job-'+slot,version:slot+4,state:'waiting'},
+        review:{ticket:'signed',label:'review',patch:'+a'}}})+'\n').join('');
+      return new Response(data,{headers:{'Content-Type':'application/x-ndjson'}});
+    },assignments);
+    approve();
+    rows[1].button('Allow edits').onclick();
+    await plan.button('Run in parallel').onclick();
+    assert.equal(state.closed,true);
+    assert.deepEqual(pauses,name==='both'?[['pause','job-0',4],['pause','job-1',5]]:[['pause','job-0',4]]);
+    assert.equal(!!rows[1].button('Preview diff'),name!=='both');
+    assert.equal(!!rows[0].button('Preview diff'),false);
+  }
+});
+test('pause remains available while inspecting a correction or review',async()=>{
+  const {window,rows}=page();
+  let called=0;
+  window.sirAssignments={request:async()=>{called++;return {assignment:{}};}};
+  for (const correction of [true,false]) {
+    const row=rows[Number(correction)];
+    window.sirParallel.offer(row,{patch:'+line',ticket:'ticket'}, {face(){},ready:()=>true,reveal(){}},correction,null,{id:'id'});
+    row.button(correction?'Preview corrections':'Preview diff').onclick();
+    await row.button('Pause assignment').onclick();
+    assert.ok(row.button('Open inbox'));
+  }
+  assert.equal(called,2);
+});
+
+test('late pair commands clarify or report rejected pauses on the original rows',async()=>{
+  const data=[0,1].map(slot=>JSON.stringify({slot,result:{text:'Done',assignment:{id:'job-'+slot,version:4,state:slot?'completed':'waiting'}}})+'\n').join('');
+  const {plan,rows,state,approve}=page(async()=>new Response(data,{headers:{'Content-Type':'application/x-ndjson'}}),{
+    settings:()=>body=>body.set('checkpoint[calls]',6),notify(){},request:async()=>{throw Error('expired');}
+  });
+  approve();
+  await plan.button('Run in parallel').onclick();
+  assert.match(state.command('Pause after this step'),/open the inbox/);
+  state.command('Pause both after this step');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(rows[0].all().some(el=>el.textContent==='Check current status in the inbox'));
+  assert.ok(rows[1].all().some(el=>el.textContent==='No pending step'));
 });

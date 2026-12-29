@@ -4,7 +4,7 @@
     earnings: 'Stripe earnings', today: 'Today’s earnings', comparison: 'Previous week',
     workflows: 'Workflows', routines: 'Routines', attention: 'Needs attention',
     pulls: 'Pull requests', issues:'GitHub issues', mail:'Unread mail', calendar:'Calendar today',
-    requests: 'Run requests', clock: 'Local time',
+    assignments:'Assignment inbox', requests: 'Run requests', clock: 'Local time',
   };
   // A widget is a bounded operation over the local 14-day export, never source code.
   const metrics = {mean:'Daily average', peak:'Best day', total:'Total earnings', change:'Change'};

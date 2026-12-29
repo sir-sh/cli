@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const source = fs.readFileSync(__dirname + '/../dashboard/talk.js','utf8');
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-function microphone() {
+function microphone(addModule=async()=>{}) {
   const events = [];
   const port = {};
   const button = Object.assign(new EventTarget(), {dataset:{}});
@@ -18,7 +18,7 @@ function microphone() {
   const elements = {'#sir-message':input, '#sir-voice':button, '#sir-voice-status':status};
   const document = Object.assign(new EventTarget(), {querySelector:id=>elements[id]});
   class AudioContext {
-    audioWorklet = {addModule:async()=>{}};
+    audioWorklet = {addModule};
     resume() {}
     async close() {}
     createMediaStreamSource() { return {connect:node=>node}; }
@@ -158,4 +158,32 @@ test('editing an expired preview retains the form and pending approval locks the
   await first;
   assert.equal(locks.at(-1),false);
   assert.equal(card.children.at(-1).textContent,'Created');
+});
+test('a late transcription stays bound to the turn that opened the microphone',async()=>{
+  const m=microphone();
+  let called;
+  m.window.sirHandoffCommand=text=>{called=text;return true;};
+  m.click();
+  await settle();
+  m.window.sirHandoffCommand=()=>assert.fail('wrong assignment');
+  for(let i=0;i<35;i++) m.port.onmessage({data:new Int16Array(512).fill(i<5?900:0)});
+  await settle();
+  assert.equal(called,'Hello Sir');
+  assert.equal(m.events.length,2);
+});
+test('busy voice loads the capture module before the dashboard worker is occupied',async()=>{
+  let requests=0;
+  const m=microphone(async()=>{if(++requests>1) throw Error('worker blocked');});
+  await m.window.sirMic.prepare();
+  assert.equal(m.button.dataset.capturing,undefined);
+  m.click();
+  await settle();
+  assert.equal(m.button.dataset.phase,'listening');
+  m.click();
+  m.click();
+  await settle();
+  assert.equal(m.button.dataset.phase,'listening');
+  assert.equal(requests,1);
+  m.window.sirMic.finish();
+  m.window.sirMic.releasePrepared();
 });

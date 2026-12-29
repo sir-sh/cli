@@ -24,6 +24,11 @@ class RelayClient
         return $url;
     }
 
+    protected function http(): Client
+    {
+        return new Client;
+    }
+
     public function post(string $url, string $endpoint, array $body, ?string $token = null): array
     {
         $url = $this->validateUrl($url);
@@ -33,7 +38,7 @@ class RelayClient
         }
 
         try {
-            $response = (new Client)->post($url.'/api/v1/device/'.$endpoint, [
+            $response = $this->http()->post($url.'/api/v1/device/'.$endpoint, [
                 'json' => $body,
                 'headers' => $headers,
                 'allow_redirects' => false,
@@ -43,6 +48,12 @@ class RelayClient
                 'stream' => true,
                 'proxy' => '',
             ]);
+            // A stale poll has no collectible answer. Offer conflicts and transport failures
+            // remain errors and cannot grant permission or trigger another request.
+            if ($endpoint === 'assignments' && ($body['operation'] ?? null) === 'poll'
+                && isset($body['id']) && $response->getStatusCode() === 409) {
+                return ['id' => $body['id'], 'result' => 'cancelled'];
+            }
             if ($endpoint === 'sync' && $token !== null && $response->getStatusCode() === 403) {
                 throw new RelayAccessUnavailable;
             }

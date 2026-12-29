@@ -50,7 +50,7 @@ final class Piece
         } else {
             $items = $data['items'] ?? null;
             if (! $items || ! is_array($items) || ! array_is_list($items) || array_filter($items, fn ($item) => ! in_array($item, self::TILES, true)
-                    && ! ($layout && is_string($item) && (in_array($item, ['mail', 'pulls', 'issues', 'calendar'], true) || preg_match('/\A(mean|peak|total|change)-[1-7]\z/', $item))))
+                    && ! ($layout && is_string($item) && (in_array($item, ['mail', 'pulls', 'issues', 'calendar', 'assignments'], true) || preg_match('/\A(mean|peak|total|change)-[1-7]\z/', $item))))
                 || $items !== array_values(array_unique($items))) {
                 throw new RuntimeException('Use a nonempty list of unique built-in tiles.');
             }

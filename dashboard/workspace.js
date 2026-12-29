@@ -286,7 +286,7 @@
       visible().length ? 'What would you like to see?' : 'Ask about your project or open a dashboard.');
     talk.setAttribute('aria-label', voice.hidden ? 'Switch to text' : voice.textContent);
     talk.title = talk.getAttribute('aria-label');
-    talk.disabled = voice.disabled || phase === 'thinking';
+    talk.disabled = voice.disabled || (phase === 'thinking' && !thread.hasAttribute('data-handoff-active'));
     talk.innerHTML = icon(voice.hidden ? 'chat' : capturing ? 'close' : 'mic');
     $('#keyboard').setAttribute('aria-pressed', typed);
     $('#history').setAttribute('aria-pressed', reading);
@@ -815,7 +815,7 @@
     if (!voice.dataset.capturing && message.value) typed = dictated = true;
     displayVoice();
   });
-  new MutationObserver(displayVoice).observe(thread, {attributeFilter:['aria-busy']});
+  new MutationObserver(displayVoice).observe(thread, {attributeFilter:['aria-busy','data-handoff-active']});
   new MutationObserver(displayVoice).observe(voice, {attributes:true, childList:true});
   window.addEventListener('resize', () => {
     if (!layout()) return;

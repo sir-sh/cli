@@ -850,3 +850,8 @@ it('declines a dirty nested repository even when the gitlink commit did not move
     $patch = new ReviewPatch(getcwd(), ['LC_ALL' => 'C'], false);
     expect(fn () => $patch->capture($head))->toThrow(RuntimeException::class);
 });
+
+describe('local assignments', function () {
+    beforeEach(require __DIR__.'/AssignmentFixture.php');
+    require __DIR__.'/AssignmentCases.php';
+});

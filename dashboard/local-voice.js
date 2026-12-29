@@ -27,6 +27,7 @@
 
   button.addEventListener('click', async () => {
     if (active) return stop('Dictation cancelled.');
+    const command=window.sirHandoffCommand;
     let recognizer;
     try {
       recognizer = new Recognition();
@@ -51,6 +52,7 @@
         const text = result[0].transcript.trim().replace(/[.!?]+$/, '');
         if (!text || new TextEncoder().encode(text).length > 240) return stop('Please dictate a shorter message.');
         input.value = text;
+        window.sirAssignments?.bindTranscript(input,command);
         stop('Review the transcript before sending.');
         input.focus();
       };

@@ -68,13 +68,13 @@ async function start() {
 
   const peer = new RTCPeerConnection();
   const channel = peer.createDataChannel('oai-events');
-  const active = { peer, channel, upload: new AbortController() };
+  const active = { command:window.sirHandoffCommand, peer, channel, upload: new AbortController() };
   session = active;
   button.dataset.capturing = 'true';
   button.dispatchEvent(new Event('capturechange'));
   button.disabled = true;
   status.textContent = 'Connecting microphone…';
-  active.deadline = setTimeout(() => stop('Voice session ended. You can type your message.'), 45_000);
+  active.deadline = setTimeout(() => stop('Voice session ended. You can type your message.'), active.command ? 180_000 : 45_000);
 
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -101,6 +101,7 @@ async function start() {
       if (event.type === 'conversation.item.input_audio_transcription.completed'
           && typeof event.transcript === 'string') {
         input.value = event.transcript.trim().replace(/[.!?]+$/, '').slice(0, input.maxLength);
+        window.sirAssignments?.bindTranscript(input,active.command);
         stop('Review or edit the transcript, then choose Ask Sir.');
         input.focus();
       } else if (event.type === 'error' || event.type === 'conversation.item.input_audio_transcription.failed') {

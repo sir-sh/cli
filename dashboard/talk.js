@@ -4,7 +4,22 @@
   const input = document.querySelector('#sir-message');
   const form = input.form;
   const idle = status.textContent;
-  let active;
+  let active, prepared;
+  // Load before a single-worker loopback server starts a long provider request.
+  // This never requests microphone access. Only a user gesture opens the stream.
+  async function prepare() {
+    let context;
+    try {
+      context=new AudioContext({sampleRate:16000});
+      await context.audioWorklet.addModule('pcm.js');
+      prepared=context;
+    } catch { context?.close().catch(()=>{}); }
+  }
+  function releasePrepared() {
+    const context=prepared;
+    prepared=null;
+    if (context && context!==active?.context) context.close().catch(()=>{});
+  }
   if (!navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode || !window.AudioContext) {
     button.hidden = true;
     status.textContent = 'Microphone unavailable here. Try a browser with microphone support or type below.';
@@ -18,7 +33,9 @@
     turn.stream?.getTracks().forEach(track => track.stop());
     if (turn.node) turn.node.port.onmessage = null;
     turn.node?.disconnect();
-    turn.context?.close().catch(() => {});
+    turn.source?.disconnect?.();
+    turn.source=null;
+    if(turn.context!==prepared) turn.context?.close().catch(() => {});
     turn.context = turn.node = turn.stream = null;
   }
 
@@ -46,7 +63,7 @@
   async function send(turn) {
     release(turn);
     phase('transcribing', 'Tap to cancel');
-    turn.timer = setTimeout(() => stop('Transcription timed out. Try again.'), 45000);
+    turn.timer = setTimeout(() => stop('Transcription timed out. Try again.'), turn.command ? 180000 : 45000);
     try {
       const result = await fetch('transcribe', {
         method:'POST', redirect:'error', signal:turn.abort.signal,
@@ -58,6 +75,12 @@
       if (turn !== active || document.hidden) return;
       if (!text) return stop('I didn’t catch that. Tap to try again.');
       if (input.value) return stop('Your draft is still here. Voice cancelled.');
+      const response=turn.command?.(text);
+      if (response) return stop(typeof response==='string'?response:'Pause requested for that step.', true);
+      if (turn.command) {
+        input.value=text;
+        return stop('Review your draft before sending it.');
+      }
       stop(idle, true);
       input.value = text;
       form.dataset.spoken = 'true';
@@ -126,21 +149,23 @@
       return;
     }
     if (form.querySelector('[type=submit]').disabled) return;
-    const turn = active = {monitoring, lead:[], loud:0, abort:new AbortController(), samples:new Int16Array(320000), size:0, voiced:0, last:0};
+    const turn = active = {command:window.sirHandoffCommand,monitoring, lead:[], loud:0, abort:new AbortController(), samples:new Int16Array(320000), size:0, voiced:0, last:0};
     if (!monitoring) phase('connecting', 'Allow microphone access to speak');
     deadline(turn);
     try {
-      const context = turn.context = new AudioContext({sampleRate:16000});
+      const context = turn.context = prepared || new AudioContext({sampleRate:16000});
+      turn.preloaded=context===prepared;
       await context.resume();
       if (active !== turn) return;
-      await context.audioWorklet.addModule('pcm.js');
+      if (context!==prepared && !turn.preloaded) await context.audioWorklet.addModule('pcm.js');
       if (active !== turn) return;
       const stream = await navigator.mediaDevices.getUserMedia({audio:{channelCount:1, echoCancellation:true}});
       if (active !== turn) return stream.getTracks().forEach(track => track.stop());
       turn.stream = stream;
       turn.node = new AudioWorkletNode(context, 'sir-pcm');
       turn.node.port.onmessage = event => capture(turn, event.data);
-      context.createMediaStreamSource(stream).connect(turn.node).connect(context.destination);
+      turn.source=context.createMediaStreamSource(stream);
+      turn.source.connect(turn.node).connect(context.destination);
       if (!turn.monitoring) phase('listening', 'Pause to send · Tap to cancel');
     } catch {
       if (turn === active) stop('Can’t start voice. Check microphone access or type below.');
@@ -148,7 +173,7 @@
   }
   button.addEventListener('click', () => begin());
   window.sirMic = {
-    begin,
+    begin,prepare,releasePrepared,
     finish() { stop(idle); },
     resume() {
       if (!active) return begin();

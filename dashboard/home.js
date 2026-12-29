@@ -277,7 +277,53 @@
       message.focus();
     });
   });
-  async function delegate(body, progress, signal) {
+  let activeTurn;
+  async function openHandoff(turn,command) {
+    await window.sirMic?.prepare?.();
+    activeTurn=turn;
+    window.sirHandoffCommand=command;
+    thread.setAttribute('data-handoff-active','true');
+    submit.disabled=false;
+    return () => {
+      activeTurn=null;
+      window.sirMic?.releasePrepared?.();
+      delete window.sirHandoffCommand;
+      thread.removeAttribute('data-handoff-active');
+      submit.disabled=busy;
+    };
+  }
+  async function delegate(body,progress,signal) {
+    const turn={progress,pause:false};
+    // A transcript can arrive after this worker releases the single loopback server.
+    // Bind it to this handoff only, never the next item in the inbox.
+    const close=await openHandoff(turn,text=>{
+      if(!/^(?:sir[, ]+)?(?:please )?pause after this step[.!?]*$/i.test(text.trim())) return false;
+      if(turn.finished) return window.sirAssignments.latePause(turn,thread);
+      turn.pause=true;
+      progress.textContent='Pausing after this step…';
+      return true;
+    });
+    try {
+      const result=await sendHandoff(body,progress,signal);
+      if (turn.pause && result.assignment?.state==='waiting') {
+        try {
+          result.assignment=(await window.sirAssignments.request('pause',result.assignment)).assignment;
+          delete result.review;
+          delete result.correction;
+          result.text+='\nPaused. Say “What needs me?” to open the inbox.';
+        } catch { result.text+='\nCould not save pause. Check the inbox before continuing.'; }
+      } else if (turn.pause && result.text) {
+        result.text+='\nStopped at this step. No more calls will run without your approval.';
+      }
+      turn.assignment=result.assignment;
+      return result;
+    } finally {
+      turn.finished=true;
+      close();
+    }
+  }
+
+  async function sendHandoff(body, progress, signal) {
     const stream = typeof TextDecoderStream !== 'undefined';
     const response = await fetch('delegate',{method:'POST', body, redirect:'error', signal,
       headers:{Accept:'application/x-ndjson'}});
@@ -300,7 +346,7 @@
 
   function reviewControls() {
     return {
-      ...planner,delegate,
+      ...planner,delegate,openHandoff,
       ready:() => !busy && !capturing(),
       face:addFace,activity:showWork,
       reveal:panel => window.sirWorkspace?.reveal(panel)
@@ -311,6 +357,7 @@
     const card = reply.querySelector('[data-handoff]');
     if (!card) return;
     const ticket = card.dataset.handoff;
+    const checkpoint = !card.hasAttribute('data-image') && window.sirAssignments?.settings(card);
     const plan = reply.closest?.('.team-plan');
     function decision(state) {
       if (!plan) return;
@@ -367,7 +414,9 @@
       }
       try {
         const body = new URLSearchParams({_csrf:form.elements._csrf.value, ticket, mode});
+        if (checkpoint) checkpoint(body);
         const data = await delegate(body, progress, run.signal);
+        window.sirAssignments?.notify(data.assignment);
         if (data.error) {
           preview?.dispose();
           reply.textContent = data.error || 'Could not confirm the handoff.';
@@ -414,7 +463,7 @@
         };
         result.append(more);
         chain?.move(result);
-        if (!run.signal.aborted) window.sirParallel?.offer(result,data.review,reviewControls(),false,chain);
+        if (!run.signal.aborted) window.sirParallel?.offer(result,data.review,reviewControls(),false,chain,data.assignment);
         reply.append(result);
       } catch {
         preview?.dispose();
@@ -440,6 +489,15 @@
     event.preventDefault();
     const uploads = window.sirAttachments;
     const attached = !!uploads?.count;
+    if (attached) window.sirAssignments?.bindTranscript(message,null);
+    else if (window.sirAssignments?.consumeCommand(message,activeTurn && window.sirHandoffCommand)) {
+      message.value='';
+      refreshSend();
+      return;
+    } else if (activeTurn) {
+      activeTurn.progress.textContent='Say “pause after this step” or wait until the current step finishes.';
+      return;
+    }
     if (busy || (!attached && !message.value.trim())) return;
     if (attached && form.dataset.spoken === 'true') {
       uploads.confirm();
@@ -481,6 +539,7 @@
         }
         return;
       }
+      if (window.sirAssignments && await window.sirAssignments.handle(question.textContent,reply,reviewControls(),r=>bindHandoff(r,false))) return;
       if (window.sirWorkspace?.handle(question.textContent, reply)) return;
       if (window.sirPlans?.handle(question.textContent,reply,planner)) {
         end();

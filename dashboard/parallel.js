@@ -38,7 +38,15 @@
     return el;
   }
 
-  function offer(parent, review, controls, correction = false, chain) {
+  // The handoff and its offer share this exact response object, even across a late transcript.
+  const pending=new WeakMap();
+  function paused(checkpoint,assignment) {
+    const retire=pending.get(checkpoint);
+    pending.delete(checkpoint);
+    retire?.(assignment);
+  }
+
+  function offer(parent, review, controls, correction = false, chain, checkpoint) {
     if (!review) return;
     const panel = create('section');
     panel.className = 'patch-review';
@@ -58,7 +66,7 @@
     const status = create('p',correction ? 'Return to @' + id + ' · Edit access' : 'Review available · Read only');
     if (correction) panel.className += ' correction';
     status.setAttribute('role','status');
-    let limit;
+    let limit,pause;
     const inspect = button(correction ? 'Preview corrections' : 'Preview diff',() => {
       if (!controls.ready()) return;
       const diff = create('pre');
@@ -79,7 +87,7 @@
       approve.className = 'patch-send';
       const findings = correction ? [create('small','Original assignment for @' + id),create('pre',review.brief),
         create('small','Findings to send'),create('pre',review.feedback)] : [];
-      if (review.assignment?.round === 0) {
+      if (review.assignment?.round === 0 && !review.assignment.locked) {
         const field = create('label','Correction limit');
         field.className = 'chain-limit';
         limit = create('select');
@@ -95,6 +103,7 @@
         findings.push(field);
       }
       panel.replaceChildren(header,status,...findings,diff,note,approve,skip);
+      if (pause) panel.append(pause);
       controls.reveal(panel);
       diff.focus();
     });
@@ -103,9 +112,28 @@
       if (started) return;
       started = true;
       chain?.state('skipped');
+      if (checkpoint) window.sirAssignments.request('skip',checkpoint).then(result=>controls.refreshAssignment?.(result.assignment)).catch(()=>{
+        panel.append(create('small','Could not update checkpoint. Refresh the inbox.'));
+      });
       panel.replaceChildren(create('small',correction ? 'Skipped. No findings were sent.' : 'Skipped. No diff was sent.'));
     });
     panel.append(header,status,inspect,skip);
+    if (checkpoint) {
+      pending.set(checkpoint,assignment=>{
+        started=true;
+        panel.replaceChildren(create('small','Paused. Continue from the assignment inbox.'),button('Open inbox',window.sirAssignments.openInbox));
+        controls.refreshAssignment?.(assignment);
+      });
+      pause=button('Pause assignment',async()=>{
+        if (started || !controls.ready()) return;
+        started = true;
+        try {
+          const result=await window.sirAssignments.request('pause',checkpoint);
+          paused(checkpoint,result.assignment);
+        } catch { status.textContent='Refresh the inbox to see current state.'; }
+      });
+      panel.append(pause);
+    }
 
     async function run() {
       if (started || !controls.begin()) return;
@@ -124,6 +152,7 @@
         if (limit) body.set('correctionLimit',limit.value);
         const response = await controls.delegate(body,status,abort.signal);
         if (abort.signal.aborted) throw Error('Stopped');
+        window.sirAssignments?.notify(response.assignment);
         panel.replaceChildren(header,status);
         const verdict = !correction && response.text?.match(/^(REQUEST_CHANGES|APPROVE)[ \t]*(?:\r?\n|$)/);
         const done = correction ? 'Correction report' : verdict?.[1] === 'APPROVE' ? 'No changes requested' :
@@ -134,9 +163,9 @@
         if (response.worktree) panel.append(create('small','Worktree · ' + response.worktree));
         chain?.state(response.error || !response.text ? 'failed' : verdict?.[1] === 'APPROVE' ? 'approved' : verdict ? 'changes' : 'done');
         chain?.move(parent);
-        if (!response.error && response.text) {
-          offer(parent,correction ? response.review : response.correction,controls,!correction,chain);
-        }
+        const next=!response.error && response.text && (correction ? response.review : response.correction);
+        if (next) offer(parent,next,controls,!correction,chain,response.assignment);
+        controls.refreshAssignment?.(response.assignment,!!next?.ticket);
       } catch {
         chain?.state(abort.signal.aborted ? 'stopped' : 'failed');
         panel.replaceChildren(header,status);
@@ -149,6 +178,7 @@
         controls.reveal(parent.lastElementChild || panel);
       }
     }
+    return panel;
   }
 
 
@@ -216,6 +246,7 @@
     const notice = create('p','Only delegate trusted projects. Each CLI may send its task and committed code to its provider and run tools. Both providers may charge for usage. Sir won’t merge edits.');
     notice.className = 'note';
     bar.prepend(notice);
+    const checkpoint = window.sirAssignments?.settings(bar,true);
 
     function update() {
       const live = jobs.filter(job => !job.done);
@@ -223,6 +254,52 @@
       status.textContent = live.length ? live.map(job => job.provider).join(' + ') + ' running' :
         jobs.every(job => job.reported) ? 'Both agents reported back' : 'Review the individual results';
     }
+    // The pair shares a response stream. Queue the intent locally and only pause the
+    // returned version of each selected branch. A late transcript stays bound to this pair.
+    let finished=false;
+    function pauseJob(job) {
+      if (job.pausing) return;
+      if (finished && !job.pause) {
+        job.pauseButton=create('small');
+        job.pauseButton.setAttribute('role','status');
+        job.row.append(job.pauseButton);
+        controls.reveal(job.row);
+      }
+      job.pause=true;
+      job.pauseButton.disabled=true;
+      job.pauseButton.textContent='Pausing after this step…';
+      if (!job.done) {
+        if (finished) job.pauseButton.textContent='Outcome uncertain · Check the inbox';
+        return;
+      }
+      job.pausing=true;
+      if (job.checkpoint?.state!=='waiting') {
+        job.pauseButton.textContent='No pending step';
+        return;
+      }
+      job.review=null;
+      window.sirAssignments.request('pause',job.checkpoint).then(({assignment})=>{
+        job.pauseButton.textContent='Paused · Resume in inbox';
+        if(job.panel) job.panel.replaceChildren(create('small','Paused · Resume in inbox'));
+        window.sirAssignments.notify(assignment);
+      }).catch(()=>{job.pauseButton.textContent='Check current status in the inbox';});
+    }
+    function pairCommand(text) {
+      const match=/^(?:sir[, ]+)?(?:please )?pause(?: @?([\w-]+))? after this step[.!?]*$/i.exec(text.trim());
+      if (!match) return false;
+      const name=match[1]?.toLowerCase();
+      const selected=jobs.filter(job=>job.specialist===name);
+      if (name==='both') jobs.forEach(pauseJob);
+      else if (selected.length===1) pauseJob(selected[0]);
+      else {
+        intro.textContent=finished ? 'Which branch? Choose Pause assignment on a pending review or open the inbox.' :
+          'Which branch? Choose a Pause button or say “Pause both after this step”.';
+        controls.reveal(plan);
+        return intro.textContent;
+      }
+      return true;
+    }
+
     async function run() {
       if (running || !jobs.every(job => job.mode) || !controls.begin()) return;
       running = true;
@@ -231,11 +308,13 @@
         stop.disabled = true;
         abort.abort();
       });
+      let close;
       const body = new URLSearchParams({_csrf:controls.csrf});
       const onHide = () => abort.abort();
       window.addEventListener('pagehide',onHide);
       try {
         intro.textContent = 'Each agent receives only its own task. Stopping requests cancellation of all unfinished work.';
+        checkpoint?.(body);
         bar.replaceChildren(stop);
         intro.after(bar);
         for (const job of jobs) {
@@ -248,6 +327,13 @@
             create('small',job.mode === 'edit' ? 'Edits allowed' : 'Review only'),job.progress);
           if (job.mode === 'edit') job.chain = window.sirTimeline?.(job.row,job.specialist,job.task);
         }
+        if (body.has('checkpoint[calls]')) {
+          for (const job of jobs) {
+            job.pauseButton=button('Pause @'+job.specialist+' after this step',()=>pauseJob(job));
+            job.row.append(job.pauseButton);
+          }
+          close=await controls.openHandoff({progress:intro},pairCommand);
+        }
         update();
         controls.reveal(plan);
         const response = await fetch('delegate-pair',{method:'POST',body,signal:abort.signal,redirect:'error'});
@@ -259,6 +345,8 @@
             return;
           }
           job.review = result.review;
+          job.checkpoint = result.assignment;
+          window.sirAssignments?.notify(result.assignment);
           job.done = true;
           job.reported = !!result.text;
           job.chain?.state(job.reported ? 'done' : 'failed',job.progress);
@@ -285,18 +373,22 @@
         status.textContent = stopped ? 'Stop requested' : 'Pair incomplete';
       } finally {
         window.removeEventListener('pagehide',onHide);
+        finished=true;
+        close?.();
         controls.end();
         controls.activity([]);
         bar.remove();
         intro.textContent = 'Inspect retained changes in ~/.sir/agent-runs before starting fresh work. Nothing was merged by Sir.';
         for (const job of jobs) {
           if (job.follow) job.follow.disabled = false;
+          if (job.pause) pauseJob(job);
+          else job.pauseButton?.remove();
           if (!job.done) job.chain?.state(job.row.dataset.state === 'stopped' ? 'stopped' : 'failed',job.progress);
           job.chain?.move(job.row);
-          offer(job.row,job.review,controls,false,job.chain);
+          job.panel=offer(job.row,job.review,controls,false,job.chain,job.checkpoint);
         }
       }
     }
   }
-  window.sirParallel = {bind,consume,offer};
+  window.sirParallel = {bind,consume,offer,paused};
 })();

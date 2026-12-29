@@ -108,6 +108,10 @@
     const heading = document.createElement('h2');
     heading.textContent = window.sirLayout.title(id);
     card.append(heading);
+    if (id === 'assignments') {
+      window.sirAssignments?.widget(card);
+      return card;
+    }
     if (connections.has(id)) {
       const snapshot = snapshots.get(id);
       const note = document.createElement('small');

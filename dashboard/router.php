@@ -184,10 +184,24 @@ if ($method === 'POST' && $route === '/delegate-pair') {
         }
     };
     try {
-        app(LocalAgents::class)->parallel($_POST['tickets'] ?? null, $_POST['modes'] ?? null, $emit);
+        app(LocalAgents::class)->parallel($_POST['tickets'] ?? null, $_POST['modes'] ?? null, $emit, $_POST['checkpoint'] ?? null);
     } catch (Throwable) {
         echo json_encode(['error' => 'Could not finish this pair. Check the worktrees and request fresh previews.'])."\n";
     }
+
+    return;
+}
+
+if ($method === 'POST' && $route === '/assignments') {
+    set_time_limit(150);
+    header('Content-Type: application/json; charset=utf-8');
+    try {
+        $response = app(LocalAgents::class)->assignment($_POST);
+    } catch (Throwable $error) {
+        http_response_code(409);
+        $response = ['error' => get_class($error) === RuntimeException::class ? $error->getMessage() : 'Cannot open assignment. Inspect local state.'];
+    }
+    echo json_encode($response, JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
 
     return;
 }
@@ -215,7 +229,7 @@ if ($method === 'POST' && $route === '/delegate') {
     }
     try {
         $agent = app(LocalAgents::class);
-        $response = $agent->delegate($_POST['ticket'] ?? null, $_POST['mode'] ?? null, $progress, $_POST['correctionLimit'] ?? null);
+        $response = $agent->delegate($_POST['ticket'] ?? null, $_POST['mode'] ?? null, $progress, $_POST['correctionLimit'] ?? null, $_POST['checkpoint'] ?? null);
     } catch (RuntimeException $error) {
         if (! headers_sent()) {
             http_response_code(400);
@@ -240,7 +254,7 @@ if ($method === 'POST' && $audio) {
     return;
 }
 
-$assets = ['/timeline.js' => 'application/javascript; charset=utf-8', '/parallel.js' => 'application/javascript; charset=utf-8', '/plans.js' => 'application/javascript; charset=utf-8', '/actions.js' => 'application/javascript; charset=utf-8', '/session.js' => 'application/javascript', '/image-preview.js' => 'application/javascript; charset=utf-8', '/agents.webp' => 'image/webp', '/attachments.js' => 'application/javascript; charset=utf-8', '/talk.js' => 'application/javascript', '/pcm.js' => 'application/javascript', '/butler.js' => 'application/javascript', '/widgets.js' => 'application/javascript', '/presence.js' => 'application/javascript', '/workspace.js' => 'application/javascript', '/layout.js' => 'application/javascript', '/workspace.css' => 'text/css', '/portrait.webp' => 'image/webp', '/team.js' => 'application/javascript; charset=utf-8', '/local-voice.js' => 'application/javascript; charset=utf-8', '/home.js' => 'application/javascript; charset=utf-8', '/home.css' => 'text/css; charset=utf-8', '/sir.webp' => 'image/webp'];
+$assets = ['/assignments.js' => 'application/javascript; charset=utf-8', '/timeline.js' => 'application/javascript; charset=utf-8', '/parallel.js' => 'application/javascript; charset=utf-8', '/plans.js' => 'application/javascript; charset=utf-8', '/actions.js' => 'application/javascript; charset=utf-8', '/session.js' => 'application/javascript', '/image-preview.js' => 'application/javascript; charset=utf-8', '/agents.webp' => 'image/webp', '/attachments.js' => 'application/javascript; charset=utf-8', '/talk.js' => 'application/javascript', '/pcm.js' => 'application/javascript', '/butler.js' => 'application/javascript', '/widgets.js' => 'application/javascript', '/presence.js' => 'application/javascript', '/workspace.js' => 'application/javascript', '/layout.js' => 'application/javascript', '/workspace.css' => 'text/css', '/portrait.webp' => 'image/webp', '/team.js' => 'application/javascript; charset=utf-8', '/local-voice.js' => 'application/javascript; charset=utf-8', '/home.js' => 'application/javascript; charset=utf-8', '/home.css' => 'text/css; charset=utf-8', '/sir.webp' => 'image/webp'];
 if ($method === 'GET' && isset($assets[$route])) {
     header('Content-Type: '.$assets[$route]);
     readfile(__DIR__.$route);
