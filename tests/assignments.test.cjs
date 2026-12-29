@@ -147,3 +147,19 @@ test('unavailable storage leaves ordinary chat usable and explicit assignment re
   assert.ok(await api.handle('Resume assignment checkout',reply,{}));
   assert.ok(reply.all().some(n=>n.textContent==='Private assignment storage unavailable'));
 });
+
+test('late single-agent dictation keeps verdicts and visibly reports a rejected pause once',async()=>{
+  for (const [state,status] of [['completed',/No pending step/],['failed',/No confirmed/],[undefined,/No confirmed/],['waiting',/Could not pause/]]) {
+    const {api,calls,reply}=fixture([],()=>({error:'Expired'}));
+    const report=new Element();
+    report.textContent=state==='completed'?'Approved':'Review failed';
+    reply.append(report);
+    const turn={finished:true,progress:report,assignment:state?{...local,state}:undefined};
+    api.latePause(turn,reply);
+    api.latePause(turn,reply);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(reply.children[0].textContent,state==='completed'?'Approved':'Review failed');
+    assert.match(reply.children[1].textContent,status);
+    assert.equal(calls.length,state==='waiting'?1:0);
+  }
+});

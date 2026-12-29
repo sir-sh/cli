@@ -55,6 +55,31 @@
   }
 
   const groups = {waiting:'Needs approval',paused:'Paused',unknown:'Inspect locally',failed:'Failed',stopped:'Stopped',running:'Running',completed:'Completed'};
+  // The original progress element may be gone or displaying a verdict by the time dictation arrives.
+  function latePause(turn,thread) {
+    if (turn.notice) return turn.notice.textContent;
+    const notice=turn.notice=node('p');
+    notice.dataset.private='true';
+    notice.dataset.noHistory='true';
+    notice.setAttribute('role','status');
+    thread.append(notice);
+    const row=turn.assignment;
+    if (row?.state==='waiting') {
+      notice.textContent='Checking the previous step…';
+      request('pause',row).then(({assignment})=>{
+        notice.textContent='Previous assignment paused. Resume it in the inbox.';
+        notify(assignment);
+      }).catch(()=>{notice.textContent='Could not pause the previous assignment. Check the inbox.';});
+    } else if (row?.state==='paused') {
+      notice.textContent='Previous assignment already paused.';
+    } else if (row?.state==='completed') {
+      notice.textContent='Previous assignment completed. No pending step.';
+    } else {
+      notice.textContent='No confirmed next step to pause. Check the previous report and inbox.';
+    }
+    return notice.textContent;
+  }
+
   function openInbox() {
     const input = document.querySelector('#sir-message');
     window.sirWorkspace?.conversation();
@@ -480,5 +505,5 @@
     const command=heard?.text===input.value ? heard.command : current;
     return !!command?.(input.value);
   }
-  window.sirAssignments = {bindTranscript,consumeCommand,settings,handle,widget,request,notify,openInbox};
+  window.sirAssignments = {latePause,bindTranscript,consumeCommand,settings,handle,widget,request,notify,openInbox};
 })();

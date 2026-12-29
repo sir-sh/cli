@@ -298,18 +298,13 @@
     // Bind it to this handoff only, never the next item in the inbox.
     const close=await openHandoff(turn,text=>{
       if(!/^(?:sir[, ]+)?(?:please )?pause after this step[.!?]*$/i.test(text.trim())) return false;
+      if(turn.finished) return window.sirAssignments.latePause(turn,thread);
       turn.pause=true;
-      if(turn.assignment?.state==='waiting') {
-        window.sirAssignments.request('pause',turn.assignment).then(({assignment})=>{
-          window.sirAssignments.notify(assignment);
-          if(!busy) window.sirAssignments.openInbox();
-        }).catch(()=>{if(!busy) window.sirAssignments.openInbox();});
-      } else progress.textContent='Pausing after this step…';
+      progress.textContent='Pausing after this step…';
       return true;
     });
     try {
       const result=await sendHandoff(body,progress,signal);
-      turn.assignment=result.assignment;
       if (turn.pause && result.assignment?.state==='waiting') {
         try {
           result.assignment=(await window.sirAssignments.request('pause',result.assignment)).assignment;
@@ -320,8 +315,10 @@
       } else if (turn.pause && result.text) {
         result.text+='\nStopped at this step. No more calls will run without your approval.';
       }
+      turn.assignment=result.assignment;
       return result;
     } finally {
+      turn.finished=true;
       close();
     }
   }
