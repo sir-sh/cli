@@ -128,3 +128,13 @@ test('resumed review keeps the report and inspects the new version without reope
   assert.equal(calls.at(-1).version,'6');
   assert.deepEqual(calls.map(x=>x.action),['list','preview','inspect']);
 });
+
+test('conversation follow-ups fall through while explicitly named workflow assignments can resume',async()=>{
+  const {api,calls,reply}=fixture([{...local,brief:'Fix workflow scheduling'}]);
+  assert.equal(await api.handle('continue explaining the design',reply,{}),false);
+  assert.equal(reply.children.length,0);
+  assert.ok(await api.handle('Resume assignment workflow scheduling',reply,{reveal(){}}));
+  assert.deepEqual(calls.map(x=>x.action),['list','list','preview']);
+  assert.ok(await api.handle('Resume assignment missing',reply,{}));
+  assert.ok(reply.all().some(n=>n.textContent.startsWith('No matching checkpoints')));
+});

@@ -405,11 +405,16 @@
 
   async function handle(text,reply,controls,bind) {
     const input = text.trim().replace(/^(?:sir[, ]+)?(?:please )?/i,'').replace(/[.!?]+$/,'');
-    const resume = /^(resume|continue) (?:assignment )?(.+)$/i.exec(input);
+    const resume = /^(?:resume|continue) (assignment )?(.+)$/i.exec(input);
     const issue = /^(?:start from|import) (?:github )?issue(?: (?:number )?#?(\d+))?$/i.exec(input);
     const pause = /^pause after this step$/i.test(input);
     if (!issue && !pause && !resume && !/^(?:what needs me|(?:show |open )?(?:my )?(?:assignment inbox|assignments))$/i.test(input)) return false;
-    if (resume && /^(?:checks?|routine|workflow|checklist)\b/i.test(resume[2])) return false;
+    if (resume && !resume[1] && /^(?:checks?|routine|workflow|checklist)\b/i.test(resume[2])) return false;
+    const items = issue ? [] : (await request('list')).items;
+    const matches = resume || pause ? items.filter(row=>row.local && row.next &&
+      (pause ? row.state==='waiting'||row.phone : row.brief.toLowerCase().includes(resume[2].toLowerCase()))) : items;
+    // Leave unrelated conversational follow-ups for the existing assistant.
+    if (resume && !resume[1] && !matches.length) return false;
     window.sirWorkspace?.conversation();
     const card = node('section');
     card.dataset.noHistory = 'true';
@@ -417,14 +422,11 @@
     card.className = 'assignment-inbox';
     reply.replaceChildren(card);
     if(issue) {startIssue(card,bind,issue[1]);return true;}
-    const {items} = await request('list');
     for(const [id,watcher] of watchers) {
       if(!items.some(row=>row.id===id && row.phone?.id===watcher.id && row.version===watcher.version)) watcher.retire();
     }
     const selected=focusId;
     focusId=null;
-    const matches = resume || pause ? items.filter(row=>row.local && row.next &&
-      (pause ? row.state==='waiting'||row.phone : row.brief.toLowerCase().includes(resume[2].toLowerCase()))) : items;
     const auto = (pause || resume) && matches.length===1;
     const head = node('div');
     head.append(node('strong',matches.length>1 && (resume||pause) ? 'Choose an assignment' : 'Assignment inbox'),
