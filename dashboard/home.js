@@ -298,6 +298,15 @@
     }
   }
 
+  function reviewControls() {
+    return {
+      ...planner,delegate,
+      ready:() => !busy && !capturing(),
+      face:addFace,activity:showWork,
+      reveal:panel => window.sirWorkspace?.reveal(panel)
+    };
+  }
+
   function bindHandoff(reply, spoken) {
     const card = reply.querySelector('[data-handoff]');
     if (!card) return;
@@ -401,6 +410,7 @@
           message.focus();
         };
         result.append(more);
+        window.sirParallel?.offer(result,data.review,reviewControls());
         reply.append(result);
       } catch {
         preview?.dispose();
@@ -485,10 +495,8 @@
       if (team?.hasAttribute('data-parallel') && window.sirParallel) {
         end();
         window.sirParallel.bind(team,{
-          ...planner,
-          ready:() => !busy && !capturing(),
-          face:addFace, single:row => bindHandoff(row,false), activity:showWork,
-          reveal:plan => window.sirWorkspace?.reveal(plan),
+          ...reviewControls(),
+          single:row => bindHandoff(row,false),
           follow({specialist,task}) {
             if (busy || capturing() || message.value || window.sirAttachments?.count) return;
             message.value = '@' + specialist + ' Previous request: ' + task.slice(0,400) + '. In a fresh workspace, ';

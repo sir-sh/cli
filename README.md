@@ -299,6 +299,30 @@ tickets in the checklist. Use **Forget** or **Clear chat** to remove them.
 The existing chat memory policy still applies to ordinary single questions.
 Checklist replay repeats checks only. Drafts and approvals are never replayed.
 
+#### Review another agent’s changes
+
+Try **Ask Codex to fix checkout, then have Claude review the changes** or
+**@claude fix checkout then @codex review the diff**. Install both default
+integration profiles and sign in to their CLIs first.
+
+1. Approve the edit in its own worktree. Only the editor starts.
+2. After a successful report, choose **Preview diff**. Check the entire
+   snapshot for sensitive content. You can also start here after an ordinary
+   Codex or Claude edit, including either result of a parallel run.
+3. Choose **Send to Claude Code** or **Send to Codex** for a read-only
+   review, or **Skip review**. The second approval is single-use, expires
+   after ten minutes and requires the same project commit and reviewer profile.
+
+The reviewer gets the displayed patch as input and a clean checkout of the
+base commit. Sir does not apply the patch or forward the editor’s report.
+The snapshot stays fixed even if the editor’s files change later. Both CLIs
+share your OS account and repository. Each can send code to its provider
+and incur fees. Stop requests cannot undo provider usage.
+
+Reviews support UTF-8 text diffs up to 16 KiB, including up to 12 new
+non-ignored files. For binary files, symlinks, larger edits or an incomplete
+snapshot, inspect the retained worktree locally. Sir never merges these edits.
+
 #### Paired coding tasks
 
 Try **Write tests for checkout and update the README for checkout**.
@@ -314,8 +338,8 @@ Try **Ask Codex to write tests for checkout and Claude to write docs for checkou
 or **@claude review billing and @codex review checkout**. Keep tasks independent.
 Sir recognizes short verb-and-object assignments with an optional scope
 such as “for checkout”. Review both previews for missing context or
-shared instructions. If one task needs the other’s edits, run it separately
-after reviewing and committing the first result.
+shared instructions. Use **Preview diff** to request a read-only review of
+the first result without committing it.
 
 When the pair uses Codex and Claude Code, choose **Review only** or **Allow
 edits** for each preview. Nothing is sent until you select **Run in parallel**.
@@ -332,9 +356,10 @@ or failure. Sir removes clean worktrees and never merges changes for you.
 A follow-up starts with a new preview and a fresh worktree.
 
 Choose **Run separately** to start just one agent or decide one at a time.
-Other provider combinations keep the individual approval flow. If one task
-needs the other’s changes, review and integrate them first, then ask for
-a new preview at the updated commit.
+Other provider combinations keep the individual approval flow. Snapshot
+reviews work before integration. To build on the edits or run tests against
+them, review and integrate the changes first, then ask for a new preview
+at the updated commit.
 
 #### Chat and dictation
 

@@ -38,6 +38,81 @@
     return el;
   }
 
+  function offer(parent, review, controls) {
+    if (!review) return;
+    const panel = create('section');
+    panel.className = 'patch-review';
+    panel.dataset.private = 'true';
+    parent.append(panel);
+    if (review.reason) {
+      panel.append(create('small',review.reason));
+      return;
+    }
+    const {id,label,focus,base,patch,ticket} = review;
+    const header = create('strong',label + ' · ' + focus);
+    controls.face(header,id);
+    const status = create('p','Review available · Read only');
+    status.setAttribute('role','status');
+    const inspect = button('Preview diff',() => {
+      if (!controls.ready()) return;
+      const diff = create('pre');
+      // Keep every byte of the displayed text, including line endings, out of HTML parsing.
+      for (const line of patch.match(/[^\n]*\n|[^\n]+$/g) || []) {
+        const span = create('span',line);
+        if (line.startsWith('+')) span.className = 'added';
+        if (line.startsWith('-')) span.className = 'removed';
+        diff.append(span);
+      }
+      diff.className = 'patch-lines';
+      diff.tabIndex = 0;
+      const note = create('small','Check for sensitive data. This sends the captured diff and allows access to committed code at ' + base +
+        '. Later edits are excluded. Both worktrees share your account and repository. Provider fees may apply. Approval expires 10 minutes after the snapshot is created.');
+      const approve = button('Send to ' + label,run);
+      approve.className = 'patch-send';
+      panel.replaceChildren(header,status,diff,note,approve,skip);
+      controls.reveal(panel);
+      diff.focus();
+    });
+    let started = false;
+    const skip = button('Skip review',() => {
+      if (started) return;
+      started = true;
+      panel.replaceChildren(create('small','Skipped. No diff was sent.'));
+    });
+    panel.append(header,status,inspect,skip);
+
+    async function run() {
+      if (started || !controls.begin()) return;
+      started = true;
+      const abort = new AbortController();
+      const onHide = () => abort.abort();
+      window.addEventListener('pagehide',onHide);
+      try {
+        controls.activity([id]);
+        status.textContent = 'Preparing read-only review…';
+        const stop = button('Stop review',onHide);
+        panel.replaceChildren(header,status,stop);
+        controls.reveal(panel);
+        const body = new URLSearchParams({_csrf:controls.csrf,ticket,mode:'review'});
+        const response = await controls.delegate(body,status,abort.signal);
+        panel.replaceChildren(header,status);
+        status.textContent = response.error || (response.text ? 'Review complete · ' + base : 'No review report. Check CLI login and permissions.');
+        if (response.text) panel.append(create('pre',response.text));
+        if (response.worktree) panel.append(create('small','Inspect the reviewer’s worktree at ' + response.worktree));
+      } catch {
+        panel.replaceChildren(header,status);
+        status.textContent = abort.signal.aborted ? 'Stop requested. Provider usage may continue.' :
+          'No confirmed review. Check your local worktrees before retrying.';
+      } finally {
+        window.removeEventListener('pagehide',onHide);
+        controls.end();
+        controls.activity([]);
+        controls.reveal(panel);
+      }
+    }
+  }
+
+
   function bind(plan, controls) {
     const rows = [...plan.querySelectorAll('.assignment')];
     const status = plan.querySelector('[data-plan-status]');
@@ -143,6 +218,7 @@
             job.progress.textContent = stage + ' · ' + elapsed + 's';
             return;
           }
+          job.review = result.review;
           job.done = true;
           job.reported = !!result.text;
           job.row.dataset.state = result.text ? 'reported' : 'failed';
@@ -172,9 +248,12 @@
         controls.activity([]);
         bar.remove();
         intro.textContent = 'Inspect retained changes in ~/.sir/agent-runs before starting fresh work. Nothing was merged by Sir.';
-        for (const job of jobs) if (job.follow) job.follow.disabled = false;
+        for (const job of jobs) {
+          if (job.follow) job.follow.disabled = false;
+          offer(job.row,job.review,controls);
+        }
       }
     }
   }
-  window.sirParallel = {bind,consume};
+  window.sirParallel = {bind,consume,offer};
 })();
