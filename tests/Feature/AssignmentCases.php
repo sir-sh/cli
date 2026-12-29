@@ -10,76 +10,7 @@ use App\Services\Pieces\LocalAgents;
 use App\Services\Pieces\Piece;
 use App\Services\Relay\RelayClient;
 use App\Services\Relay\RelayState;
-use Illuminate\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
-
-beforeEach(function () {
-    if (PHP_OS_FAMILY === 'Windows') {
-        $this->markTestSkipped('Local POSIX CLIs');
-    }
-    $this->original = getcwd();
-    $this->root = sys_get_temp_dir().'/sir-assignment-'.bin2hex(random_bytes(6));
-    mkdir($this->root, 0700);
-    mkdir($this->root.'/shop');
-    chdir($this->root.'/shop');
-    $this->env = [];
-    foreach (['HOME', 'SIR_DASHBOARD_KEY', 'SIR_CODEX_BIN', 'SIR_CLAUDE_BIN'] as $name) {
-        $this->env[$name] = getenv($name);
-    }
-    putenv('HOME='.$this->root);
-    putenv('SIR_DASHBOARD_KEY='.bin2hex(random_bytes(32)));
-    $this->git = static fn (...$args) => (new Process(['git', ...$args]))->mustRun();
-    ($this->git)('init', '-q');
-    file_put_contents('cart.txt', 'original');
-    ($this->git)('add', 'cart.txt');
-    ($this->git)('-c', 'user.name=Tester', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '-m', 'Initial');
-    foreach (['codex', 'claude'] as $name) {
-        $bin = $this->root.'/'.$name;
-        file_put_contents($bin, '#!'.PHP_BINARY."\n".<<<'STUB'
-        <?php
-        $me = basename(__FILE__);
-        $task = stream_get_contents(STDIN);
-        $edit = in_array('workspace-write', $argv) || in_array('acceptEdits',$argv);
-        file_put_contents(getenv('HOME').'/events', $me.($edit?' edit':' review')."\n",FILE_APPEND);
-        if (is_file(getenv('HOME').'/fail-'.$me)) exit(2);
-        if ($edit) {
-            $fix = str_contains($task,'Reviewer findings');
-            if ($fix && (!str_contains($task,'fix checkout') || file_get_contents('cart.txt') !== 'private change')) exit(3);
-            file_put_contents('cart.txt',$fix?'corrected':'private change');
-            $result='private output';
-        } else {
-            if (str_contains($task,'fix checkout')) exit(4);
-            $result=str_contains($task,'+corrected')?'APPROVE':"REQUEST_CHANGES\ncart.txt:1 Guard negative quantities";
-        }
-        if (!$edit && is_file(getenv('HOME').'/sensitive')) $result="REQUEST_CHANGES\nDB_PASSWORD:\nsynthetic-private-value";
-        echo $me === 'claude' ? json_encode(['result'=>$result,'total_cost_usd'=>0.01,'usage'=>['input_tokens'=>25,'output_tokens'=>7]]) : $result;
-        STUB);
-        chmod($bin, 0700);
-        putenv('SIR_'.strtoupper($name).'_BIN='.$bin);
-        Piece::install('integration/'.$name, Piece::encode(['schema' => 1, 'kind' => 'integration', 'id' => $name, 'version' => 1, 'title' => ucfirst($name), 'provider' => $name, 'focus' => 'general']));
-    }
-    $this->agents = new LocalAgents;
-    $this->settings = ['calls' => '6', 'seconds' => '60', 'days' => '7'];
-    $this->token = function ($question = '@codex fix checkout then @claude review it') {
-        $html = $this->agents->proposal($question, Piece::installed());
-        preg_match('/data-handoff="([^"]+)"/', $html, $match);
-
-        return $match[1];
-    };
-    $this->start = fn () => $this->agents->delegate(($this->token)(), 'edit', checkpoint: $this->settings);
-    $this->action = fn ($row, $action = 'preview') => $this->agents->assignment(['action' => $action, 'id' => $row['id'], 'version' => (string) $row['version']]);
-});
-
-afterEach(function () {
-    if (! isset($this->root)) {
-        return;
-    }
-    chdir($this->original);
-    foreach ($this->env as $key => $value) {
-        putenv($value === false ? $key : $key.'='.$value);
-    }
-    (new Filesystem)->deleteDirectory($this->root);
-});
 
 it('recovers the exact next step after restart with fresh approvals and no duplicate runs', function () {
     $edited = ($this->start)();
@@ -326,6 +257,7 @@ it('offers only a summary, invalidates local previews, and consumes each phone d
         return $this->agents->assignment(['action' => 'phone-offer', 'id' => $row['id'], 'version' => (string) $row['version'], 'approval' => $preview['approval']])['assignment'];
     };
     $row = $share($edit['assignment']);
+    expect(fn () => ($this->action)($row))->toThrow(RuntimeException::class, 'Cancel the pending phone decision');
     expect(json_encode($client->sent))->not->toContain('cart.txt', 'private', 'checkout', 'ticket', getcwd())
         ->and($client->sent[0]['summary']['kind'])->toBe('review')
         ->and(fn () => $this->agents->delegate($edit['review']['ticket'], 'review'))->toThrow(RuntimeException::class);
@@ -380,4 +312,40 @@ it('round trips the inbox tile with no assignment data', function () {
     $manifest = ['schema' => 2, 'kind' => 'widget', 'id' => 'decisions', 'version' => 1, 'title' => 'Decisions',
         'items' => ['assignments'], 'layout' => 'auto', 'wide' => [], 'compact' => []];
     expect(Piece::parse('widget/decisions', Piece::encode($manifest))['items'])->toBe(['assignments']);
+});
+
+it('requires a new proposal after the project commit or retained checkout changes', function () {
+    $edit = ($this->start)();
+    $row = $edit['assignment'];
+    ($this->git)('worktree', 'remove', '--force', $edit['worktree']);
+    expect(fn () => ($this->action)($row))->toThrow(RuntimeException::class, 'Retained workspace');
+    ($this->git)('-c', 'user.name=Tester', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-m', 'Advance');
+    expect(fn () => ($this->action)($row))->toThrow(RuntimeException::class, 'Project commit changed');
+    expect(file_get_contents($this->root.'/events'))->toBe("codex edit\n");
+});
+
+it('stops before dispatch and only retries the requested editor on a separate decision', function () {
+    $stop = static function (): void {
+        throw new RuntimeException('Handoff stopped.');
+    };
+    expect(fn () => $this->agents->delegate(($this->token)(), 'edit', $stop, checkpoint: $this->settings))->toThrow(RuntimeException::class, 'Handoff stopped.');
+    $row = $this->agents->assignment([])['items'][0];
+    expect($row)->toMatchArray(['state' => 'stopped', 'next' => 'edit']);
+    expect(fn () => ($this->action)($row, 'inspect'))->toThrow(RuntimeException::class, 'No reviewable candidate');
+    expect(fn () => ($this->action)($row, 'routine'))->toThrow(RuntimeException::class, 'two successful checks');
+    expect(fn () => ($this->action)($row, 'unknown'))->toThrow(RuntimeException::class, 'Unknown assignment action');
+    $offer = ($this->action)($row)['offer'];
+    expect(is_file($this->root.'/events'))->toBeFalse();
+    $edit = $this->agents->delegate($offer['ticket'], 'edit');
+    expect($edit['review']['id'])->toBe('claude');
+    $skipped = ($this->action)($edit['assignment'], 'skip')['assignment'];
+    expect($skipped['next'])->toBeNull()->and(file_get_contents($this->root.'/events'))->toBe("codex edit\n");
+});
+
+it('refuses incomplete or sensitive issue plans and missing assignment identifiers', function () {
+    $plan = ['action' => 'plan', 'editor' => 'codex', 'reviewer' => 'claude', 'brief' => 'fix checkout', 'scope' => 'cart'];
+    expect(fn () => $this->agents->assignment($plan))->toThrow(RuntimeException::class, 'acceptance criteria');
+    expect(fn () => $this->agents->assignment($plan + ['criteria' => '--password example']))->toThrow(RuntimeException::class, 'without credentials');
+    expect(fn () => $this->agents->assignment(['action' => 'preview']))->toThrow(RuntimeException::class,'Select a current assignment');
+    expect(is_file($this->root.'/events'))->toBeFalse();
 });
