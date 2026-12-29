@@ -281,9 +281,24 @@
   async function delegate(body,progress,signal) {
     const turn={progress,pause:false};
     activeTurn=turn;
+    // A transcript can arrive after this worker releases the single loopback server.
+    // Bind it to this handoff only, never the next item in the inbox.
+    window.sirHandoffCommand=text=>{
+      if(!/^(?:sir[, ]+)?(?:please )?pause after this step[.!?]*$/i.test(text.trim())) return false;
+      turn.pause=true;
+      if(turn.assignment?.state==='waiting') {
+        window.sirAssignments.request('pause',turn.assignment).then(({assignment})=>{
+          window.sirAssignments.notify(assignment);
+          if(!busy) window.sirAssignments.openInbox();
+        }).catch(()=>{if(!busy) window.sirAssignments.openInbox();});
+      } else progress.textContent='Pausing after this step…';
+      return true;
+    };
+    thread.setAttribute('data-handoff-active','true');
     submit.disabled=false;
     try {
       const result=await sendHandoff(body,progress,signal);
+      turn.assignment=result.assignment;
       if (turn.pause && result.assignment?.state==='waiting') {
         try {
           result.assignment=(await window.sirAssignments.request('pause',result.assignment)).assignment;
@@ -295,7 +310,12 @@
         result.text+='\nStopped at this step. No more calls will run without your approval.';
       }
       return result;
-    } finally {activeTurn=null;submit.disabled=busy;}
+    } finally {
+      activeTurn=null;
+      delete window.sirHandoffCommand;
+      thread.removeAttribute('data-handoff-active');
+      submit.disabled=busy;
+    }
   }
 
   async function sendHandoff(body, progress, signal) {
@@ -464,13 +484,13 @@
     event.preventDefault();
     const uploads = window.sirAttachments;
     const attached = !!uploads?.count;
-    if (busy && activeTurn && !attached) {
-      if (/^(?:sir[, ]+)?(?:please )?pause after this step[.!?]*$/i.test(message.value.trim())) {
-        activeTurn.pause=true;
-        activeTurn.progress.textContent='Pausing after this step…';
+    const bound=message.sirHandoffCommand;
+    delete message.sirHandoffCommand;
+    if ((bound || (busy && activeTurn)) && !attached) {
+      if ((bound || window.sirHandoffCommand)(message.value)) {
         message.value='';
         refreshSend();
-      } else activeTurn.progress.textContent='Say “pause after this step” or wait until the current step finishes.';
+      } else if(activeTurn) activeTurn.progress.textContent='Say “pause after this step” or wait until the current step finishes.';
       return;
     }
     if (busy || (!attached && !message.value.trim())) return;

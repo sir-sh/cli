@@ -159,3 +159,15 @@ test('editing an expired preview retains the form and pending approval locks the
   assert.equal(locks.at(-1),false);
   assert.equal(card.children.at(-1).textContent,'Created');
 });
+test('a late transcription stays bound to the turn that opened the microphone',async()=>{
+  const m=microphone();
+  let called;
+  m.window.sirHandoffCommand=text=>{called=text;return true;};
+  m.click();
+  await settle();
+  m.window.sirHandoffCommand=()=>assert.fail('wrong assignment');
+  for(let i=0;i<35;i++) m.port.onmessage({data:new Int16Array(512).fill(i<5?900:0)});
+  await settle();
+  assert.equal(called,'Hello Sir');
+  assert.equal(m.events.length,2);
+});

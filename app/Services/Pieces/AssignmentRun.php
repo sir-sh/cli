@@ -98,8 +98,8 @@ final class AssignmentRun
                     default => 'reported',
                 };
                 if (isset($result['correction'])) {
-                    $lines = preg_split('/\R/', trim($result['text']));
-                    array_shift($lines);
+                    $safeReport = AssignmentStore::safe($result['text']) && strlen($result['text']) <= 16000;
+                    $lines = $safeReport ? array_slice(preg_split('/\R/', trim($result['text'])), 1) : ['Inspect this finding locally.'];
                     foreach (array_slice(array_filter($lines, 'strlen'), 0, 32) as $line) {
                         $safe = AssignmentStore::safe($line) && strlen($line) < 1024;
                         $line = $safe ? $line : 'Inspect this finding locally.';
@@ -110,7 +110,7 @@ final class AssignmentRun
                     }
                 }
                 if (isset($result['correction']['ticket'])) {
-                    if (AssignmentStore::safe($result['correction']['feedback'])) {
+                    if ($safeReport && AssignmentStore::safe($result['correction']['feedback'])) {
                         $row['feedback'] = $result['correction']['feedback'];
                         $key = 'correction';
                     } else {

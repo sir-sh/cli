@@ -46,6 +46,7 @@ beforeEach(function () {
             if (str_contains($task,'fix checkout')) exit(4);
             $result=str_contains($task,'+corrected')?'APPROVE':"REQUEST_CHANGES\ncart.txt:1 Guard negative quantities";
         }
+        if (!$edit && is_file(getenv('HOME').'/sensitive')) $result="REQUEST_CHANGES\nDB_PASSWORD:\nsynthetic-private-value";
         echo $me === 'claude' ? json_encode(['result'=>$result,'total_cost_usd'=>0.01,'usage'=>['input_tokens'=>25,'output_tokens'=>7]]) : $result;
         STUB);
         chmod($bin, 0700);
@@ -355,4 +356,19 @@ it('runs the parameterized workflow repeatedly with zero provider calls and refu
     file_put_contents('index.php', "<?php echo ;\n");
     ($this->git)('add', 'index.php');
     expect($run()->run())->not->toBe(0)->and(is_file($this->root.'/events'))->toBeFalse();
+});
+
+it('omits sensitive multi-line reports from persisted findings at every correction limit', function (string $limit) {
+    touch($this->root.'/sensitive');
+    $edit = ($this->start)();
+    $result = $this->agents->delegate($edit['review']['ticket'], 'review', null, $limit);
+    $row = $result['assignment'];
+    expect($row['next'])->toBeNull()->and(json_encode($row))->not->toContain('synthetic-private-value', 'DB_PASSWORD')
+        ->and(file_get_contents($this->root.'/.sir/assignments/'.$row['id'].'.json'))->not->toContain('synthetic-private-value', 'DB_PASSWORD');
+})->with(['0', '2']);
+
+it('round trips the inbox tile with no assignment data', function () {
+    $manifest = ['schema' => 2, 'kind' => 'widget', 'id' => 'decisions', 'version' => 1, 'title' => 'Decisions',
+        'items' => ['assignments'], 'layout' => 'auto', 'wide' => [], 'compact' => []];
+    expect(Piece::parse('widget/decisions', Piece::encode($manifest))['items'])->toBe(['assignments']);
 });

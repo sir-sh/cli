@@ -46,7 +46,7 @@
   async function send(turn) {
     release(turn);
     phase('transcribing', 'Tap to cancel');
-    turn.timer = setTimeout(() => stop('Transcription timed out. Try again.'), 45000);
+    turn.timer = setTimeout(() => stop('Transcription timed out. Try again.'), turn.command ? 180000 : 45000);
     try {
       const result = await fetch('transcribe', {
         method:'POST', redirect:'error', signal:turn.abort.signal,
@@ -58,6 +58,11 @@
       if (turn !== active || document.hidden) return;
       if (!text) return stop('I didn’t catch that. Tap to try again.');
       if (input.value) return stop('Your draft is still here. Voice cancelled.');
+      if (turn.command && turn.command(text)) return stop('Pause requested for that step.', true);
+      if (turn.command) {
+        input.value=text;
+        return stop('Review your draft before sending it.');
+      }
       stop(idle, true);
       input.value = text;
       form.dataset.spoken = 'true';
@@ -126,7 +131,7 @@
       return;
     }
     if (form.querySelector('[type=submit]').disabled) return;
-    const turn = active = {monitoring, lead:[], loud:0, abort:new AbortController(), samples:new Int16Array(320000), size:0, voiced:0, last:0};
+    const turn = active = {command:window.sirHandoffCommand,monitoring, lead:[], loud:0, abort:new AbortController(), samples:new Int16Array(320000), size:0, voiced:0, last:0};
     if (!monitoring) phase('connecting', 'Allow microphone access to speak');
     deadline(turn);
     try {
