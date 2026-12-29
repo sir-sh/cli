@@ -574,7 +574,7 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         if (is_file('notes.txt')) {
             if (!in_array('workspace-write', $argv, true) && !in_array('acceptEdits', $argv, true)) exit(8);
             if (file_get_contents('notes.txt') !== "new file\n" || file_get_contents('price.txt') !== "new\n" || is_file('ignored.txt')) exit(9);
-            file_put_contents('price.txt', "corrected\n");
+            if (!is_file(getenv('HOME').'/unchanged')) file_put_contents('price.txt', "corrected\n");
             echo $me === 'claude' ? '{"result":"Corrected"}' : 'Corrected';
             exit;
         }
@@ -720,6 +720,21 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         $result = $agents->delegate($ticket("@$editor fix $task then @$reviewer review the changes"), 'edit');
         expect($result['review'])->toHaveKey('reason')->not->toHaveKey('ticket');
     }
+    $other = $agents->delegate($ticket($prompt), 'edit');
+    $retry = $agents->delegate($other['review']['ticket'], 'review')['correction']['ticket'];
+    $profilePath = Piece::path('integration/'.$editor);
+    $original = file_get_contents($profilePath);
+    $changed = [...$pieces['integration/'.$editor], 'focus' => 'tests'];
+    file_put_contents($profilePath, Piece::encode($changed));
+    unlink($this->root.'/'.$editor.'.request');
+    expect(fn () => $agents->delegate($retry, 'edit'))->toThrow(RuntimeException::class, 'agent or preview changed')
+        ->and(is_file($this->root.'/'.$editor.'.request'))->toBeFalse();
+    file_put_contents($profilePath, $original);
+    touch($this->root.'/unchanged');
+    $same = $agents->delegate($retry, 'edit');
+    expect($same['review']['reason'])->toContain('unchanged')
+        ->and($same['review'])->not->toHaveKey('ticket');
+    unlink($this->root.'/unchanged');
     touch($this->root.'/empty-report');
     $empty = $agents->delegate($ticket($prompt), 'edit');
     $missing = $agents->delegate($empty['review']['ticket'], 'review');
