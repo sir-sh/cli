@@ -107,7 +107,10 @@ class AssignmentDelivery extends Publisher
 
     private function draft(array $row, array $input): array
     {
-        $repo = $this->repo();
+        $repo = in_array('origin', explode("\n", trim($this->git(['remote']))), true) ? $this->repo() : null;
+        if ($repo === null && $input['action'] === 'publish') {
+            throw new RuntimeException('Local preview only. Connect a GitHub origin and request a new preview.');
+        }
         $target = $input['base'] ?? 'main';
         $title = trim($input['title'] ?? 'Review proposed changes');
         $body = trim($input['body'] ?? 'Please review the proposed changes.');
@@ -121,7 +124,7 @@ class AssignmentDelivery extends Publisher
     }
 
     /** Push only the checked tree and its approved parent, with a create-only ref. */
-    protected function publish(array $draft, array $row, string $cwd, string $tree): string
+    protected function publish(array $draft, array $row, string $cwd, string $tree, callable $claim): string
     {
         $repo = $draft['repo'];
         unset($draft['repo']);
@@ -135,6 +138,7 @@ class AssignmentDelivery extends Publisher
         if (trim($this->git(['ls-remote', '--get-url', $url], $cwd)) !== $url) {
             throw new RuntimeException('Unexpected Git URL mapping.');
         }
+        $claim();
         $this->git(['push', '--no-follow-tags', '--force-with-lease='.$branch.':', $url, $commit.':'.$branch], $cwd);
         $pr = $this->api('POST', "repos/$repo/pulls", $draft);
         if (! is_int($pr['number'] ?? null)) {
@@ -180,11 +184,16 @@ class AssignmentDelivery extends Publisher
                 $row['passes'] = ($row['passes'] ?? 0) + 1;
             }
         } else {
-            $row['delivery'] = ['state' => 'unknown', 'branch' => $draft['head'], 'repo' => $draft['repo']];
-            $store->save($row);
+            $claim = function () use (&$row, $store, $draft): void {
+                $row['delivery'] = ['state' => 'unknown', 'branch' => $draft['head'], 'repo' => $draft['repo']];
+                $store->save($row);
+            };
             try {
-                $url = $this->isolated($row, $patch, fn ($cwd, $tree) => $this->publish($draft, $row, $cwd, $tree));
-            } catch (\Throwable) {
+                $url = $this->isolated($row, $patch, fn ($cwd, $tree) => $this->publish($draft, $row, $cwd, $tree, $claim));
+            } catch (\Throwable $error) {
+                if (! isset($row['delivery'])) {
+                    throw $error;
+                }
                 throw new RuntimeException('Publication uncertain. Inspect the branch on GitHub. Sir will not retry.');
             }
             $row['delivery']['state'] = 'draft';

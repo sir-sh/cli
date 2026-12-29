@@ -72,6 +72,9 @@ final class AssignmentRun
         $i = array_key_last($row['steps']);
         $kind = $row['steps'][$i]['kind'];
         $row['steps'][$i]['ended'] = time();
+        if (isset($result['usage'])) {
+            $row['steps'][$i]['usage'] = $result['usage'];
+        }
         $row['state'] = $stopped ? 'stopped' : ($result['text'] === null ? 'failed' : 'completed');
         $row['steps'][$i]['state'] = $row['state'];
         $key = null;
@@ -101,8 +104,8 @@ final class AssignmentRun
                         $safe = AssignmentStore::safe($line) && strlen($line) < 1024;
                         $line = $safe ? $line : 'Inspect this finding locally.';
                         preg_match('~([\w./-]+):(\d+)~', $line, $match);
-                        $key = substr(hash('sha256', $row['digest'].$line), 0, 20);
-                        $row['findings'][$key] = ['file' => $match[1] ?? null, 'line' => $match[2] ?? null,
+                        $findingId = substr(hash('sha256', $row['digest'].$line), 0, 20);
+                        $row['findings'][$findingId] = ['file' => $match[1] ?? null, 'line' => $match[2] ?? null,
                             'revision' => $row['digest'], 'step' => $ticket['nonce'], 'text' => $line, 'status' => 'open'];
                     }
                 }

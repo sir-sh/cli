@@ -46,7 +46,7 @@ beforeEach(function () {
             if (str_contains($task,'fix checkout')) exit(4);
             $result=str_contains($task,'+corrected')?'APPROVE':"REQUEST_CHANGES\ncart.txt:1 Guard negative quantities";
         }
-        echo $me === 'claude' ? json_encode(['result'=>$result]) : $result;
+        echo $me === 'claude' ? json_encode(['result'=>$result,'total_cost_usd'=>0.01,'usage'=>['input_tokens'=>25,'output_tokens'=>7]]) : $result;
         STUB);
         chmod($bin, 0700);
         putenv('SIR_'.strtoupper($name).'_BIN='.$bin);
@@ -197,6 +197,7 @@ it('carries findings across revisions, isolates deterministic checks, invalidate
     $edit = ($this->start)();
     $review = $this->agents->delegate($edit['review']['ticket'], 'review');
     $first = $review['assignment'];
+    expect($first['steps'][1]['usage'])->toBe(['usd' => 0.01, 'input_tokens' => 25, 'output_tokens' => 7]);
     $finding = reset($first['findings']);
     expect($finding)->toMatchArray(['file' => 'cart.txt', 'line' => '1', 'status' => 'open', 'revision' => $first['digest']]);
     $send = fn ($row, $action, $extra = []) => $this->agents->assignment(['id' => $row['id'], 'version' => (string) $row['version'], 'action' => $action] + $extra);
@@ -216,6 +217,10 @@ it('carries findings across revisions, isolates deterministic checks, invalidate
     $done = $send($done, 'resolve', ['finding' => array_key_first($done['findings'])])['assignment'];
     $calls = file_get_contents($this->root.'/events');
     $ready = $verify($done);
+    ($this->git)('remote', 'remove', 'origin');
+    $local = $send($ready, 'draft');
+    expect($local['draft']['repo'])->toBeNull()->and(fn () => $send($ready, 'publish', ['approval' => $local['approval']]))->toThrow(RuntimeException::class, 'Local preview only');
+    ($this->git)('remote', 'add', 'origin', 'https://github.com/demo/shop.git');
     $draft = $send($ready, 'draft');
     expect($draft['draft'])->toMatchArray(['repo' => 'demo/shop', 'draft' => true, 'base' => 'main'])
         ->and($draft['patch'])->toContain('+corrected')->and(file_get_contents('cart.txt'))->toBe('original')
@@ -223,9 +228,11 @@ it('carries findings across revisions, isolates deterministic checks, invalidate
     expect(fn () => $send($ready, 'publish', ['approval' => $draft['approval'], 'title' => 'Changed']))->toThrow(RuntimeException::class);
     $delivery = new class([]) extends \App\Services\Pieces\AssignmentDelivery
     {
-        protected function publish(array $draft, array $row, string $cwd, string $tree): string
+        protected function publish(array $draft, array $row, string $cwd, string $tree, callable $claim): string
         {
             expect(file_get_contents($cwd.'/cart.txt'))->toBe('corrected')->and($tree)->toBe($row['check']['tree']);
+
+            $claim();
 
             return 'https://github.com/demo/shop/pull/42';
         }
@@ -259,4 +266,93 @@ it('previews a project-free registry export and checks the live tree before crea
     expect($preview['content'])->toContain('shellQuote(base)')->not->toContain('private', getcwd());
     $workflow->duplicate = true;
     expect(fn () => $workflow->handle(new AssignmentStore, $row, ['action' => 'submit', 'approval' => $preview['approval']]))->toThrow(RuntimeException::class, 'Already registered');
+});
+
+it('retains a completed review with no further correction budget and no actionable ticket', function () {
+    $edit = ($this->start)();
+    $done = $this->agents->delegate($edit['review']['ticket'], 'review', null, '0');
+    expect($done['assignment'])->toMatchArray(['state' => 'completed', 'limit' => 0, 'next' => null])
+        ->and($done['assignment']['findings'])->toHaveCount(1)
+        ->and($done['correction'])->not->toHaveKey('ticket');
+});
+
+it('refuses secret assignments and changed binaries even if their path is identical', function () {
+    foreach (['DB_PASSWORD=sample', 'API_TOKEN=sample', 'client_secret=sample', '{"password":"sample"}'] as $sensitive) {
+        expect(AssignmentStore::safe($sensitive))->toBeFalse();
+    }
+    $edit = ($this->start)();
+    file_put_contents($this->root.'/claude', "\n// changed", FILE_APPEND);
+    expect(fn () => ($this->action)($edit['assignment']))->toThrow(RuntimeException::class, 'executable changed');
+});
+
+it('offers only a summary, invalidates local previews, and consumes each phone decision once', function () {
+    $client = new class extends \App\Services\Relay\RelayClient
+    {
+        public array $sent = [];
+
+        public string $result = 'pending';
+
+        public function post(string $url, string $endpoint, array $body, ?string $token = null): array
+        {
+            $this->sent[] = $body;
+            if ($this->result === 'offline') {
+                throw new RuntimeException('offline');
+            }
+
+            return ['id' => $body['id'], 'result' => $this->result];
+        }
+    };
+    $state = new class extends \App\Services\Relay\RelayState
+    {
+        public function __construct() {}
+
+        public function load(): ?array
+        {
+            return ['project' => getcwd(), 'url' => 'https://example.test', 'token' => 'dummy'];
+        }
+    };
+    app()->instance(\App\Services\Pieces\AssignmentPhone::class, new \App\Services\Pieces\AssignmentPhone($client, $state));
+    $edit = ($this->start)();
+    $share = function ($row) {
+        $preview = ($this->action)($row, 'inspect');
+
+        return $this->agents->assignment(['action' => 'phone-offer', 'id' => $row['id'], 'version' => (string) $row['version'], 'approval' => $preview['approval']])['assignment'];
+    };
+    $row = $share($edit['assignment']);
+    expect(json_encode($client->sent))->not->toContain('cart.txt', 'private', 'checkout', 'ticket', getcwd())
+        ->and($client->sent[0]['summary']['kind'])->toBe('review')
+        ->and(fn () => $this->agents->delegate($edit['review']['ticket'], 'review'))->toThrow(RuntimeException::class);
+    expect(($this->action)($row, 'phone-poll'))->toBe(['pending' => true]);
+    $client->result = 'approve';
+    $review = ($this->action)($row, 'phone-poll')['assignment'];
+    expect($review['next'])->toBe('fix')->and(fn () => ($this->action)($row, 'phone-poll'))->toThrow(RuntimeException::class);
+    $client->result = 'pending';
+    $fix = $share($review);
+    $client->result = 'decline';
+    $paused = ($this->action)($fix, 'phone-poll')['assignment'];
+    expect($paused['state'])->toBe('paused');
+    $client->result = 'pending';
+    $fix = $share($paused);
+    $client->result = 'offline';
+    expect(($this->action)($fix, 'phone-cancel')['assignment'])->not->toHaveKey('phone');
+    expect(file_get_contents($this->root.'/events'))->toBe("codex edit\nclaude review\n");
+});
+
+it('runs the parameterized workflow repeatedly with zero provider calls and refuses broken syntax', function () {
+    mkdir('.sir/workflows', 0700, true);
+    $routine = new \App\Services\Pieces\CheckRoutine;
+    $row = ['id' => str_repeat('a', 24), 'passes' => 2];
+    $metadata = $routine->handle(new AssignmentStore, $row, ['action' => 'routine', 'quota' => 'yes']);
+    expect($metadata['content'])->toContain('task: vault.github-quota')->not->toContain(getcwd());
+    $content = $routine->handle(new AssignmentStore, $row, ['action' => 'routine'])['content'];
+    file_put_contents('.sir/workflows/verify-staged-revision.yml', $content);
+    file_put_contents('index.php', "<?php echo 1;\n");
+    ($this->git)('add', 'index.php');
+    $run = fn () => new Process([PHP_BINARY, dirname(__DIR__, 2).'/application', 'run', 'verify-staged-revision', '--input=base=HEAD', '--non-interactive'], getcwd(), ['HOME' => $this->root]);
+    foreach (range(1, 2) as $i) {
+        $run()->mustRun();
+    }
+    file_put_contents('index.php', "<?php echo ;\n");
+    ($this->git)('add', 'index.php');
+    expect($run()->run())->not->toBe(0)->and(is_file($this->root.'/events'))->toBeFalse();
 });

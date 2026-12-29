@@ -172,12 +172,29 @@
     if(checks) tools.append(node('small',(checks.failed.length?'Failed · '+checks.failed.join(', '):checks.count+' checks passed')+
       ' · '+checks.digest.slice(0,12)+' · 0 model calls · Revalidated before publishing'));
     if(row.submission) box.append(node('p',row.submission));
-    else if(row.passes>=2) tools.append(node('p','You regularly verify revisions. Reuse these checks with a base commit input.'),
-      button('Review reusable workflow',()=>run('export',{},({approval,content:yaml,...meta})=>{
-        content.append(node('small','Public contribution · compare git-check-whitespace and syntax workflows in the registry first. No project data or credentials required.'),
-          node('pre',JSON.stringify(meta,null,2)),node('pre',yaml),
-          button('Publish workflow draft to sir-sh/workflows',()=>run('submit',{approval})));
-      })));
+    else if(row.passes>=2) {
+      tools.append(node('p','Reuse these checks with a base commit input.'),
+        button('View local workflow',()=>run('routine',{},data=>{
+          const vault=node('input');
+          vault.type='checkbox';
+          const option=node('label','Include a local Vault reference for GitHub quota (optional, interactive macOS only) ');
+          option.append(vault);
+          const code=node('pre',data.content);
+          vault.onchange=async()=>{
+            try { code.textContent=(await request('routine',row,{quota:vault.checked?'yes':'no'})).content; }
+            catch(e){status.textContent=e.message;}
+          };
+          content.append(node('small','Save as .sir/workflows/verify-staged-revision.yml. Pass the base revision with --input=base=HEAD. No model calls.'),option,code,
+            button('Compare with live registry',()=>{
+              const quota=vault.checked?'yes':'no';
+              void run('export',{quota},({approval,content:yaml,...meta})=>{
+                content.append(node('small','Public contribution · compare git-check-whitespace and syntax workflows first. Only the displayed template is submitted.'),
+                  node('pre',JSON.stringify(meta,null,2)),node('pre',yaml),
+                  button('Publish workflow draft to sir-sh/workflows',()=>run('submit',{approval,quota})));
+              });
+            }));
+        })));
+    }
     if(row.delivery) {
       if(row.delivery.url) link(row.delivery.url);
       else box.append(node('p','Publication uncertain · Check '+row.delivery.repo+' branch '+row.delivery.branch+'. No automatic retry.'));
@@ -190,6 +207,10 @@
     tools.append(button('Inspect revision',()=>run('inspect',{},data=>{
       content.append(node('small',data.commands+' · isolated checkout'),node('pre',data.patch),
         button('Run checks',()=>run('check',{approval:data.approval})));
+      if (['waiting','paused'].includes(row.state) && ['review','fix'].includes(row.next)) {
+        content.append(node('small','Paid gateway · Offer one '+row.next+' by @'+row.nextOwner+' to phones with coding approval access for up to five minutes. Share the revision fingerprint, change counts, provider and budget only. Approval starts one paid CLI call and may send code to its provider. Correction limit '+(row.limit??2)+'.'),
+          button('Request phone approval',()=>run('phone-offer',{approval:data.approval})));
+      }
     })));
     if (row.state==='completed' && row.steps.at(-1)?.verdict==='approved' && checks && !checks.failed.length) {
       tools.append(button('Prepare draft PR',()=>{
@@ -200,11 +221,13 @@
         content.append(button('Preview draft',()=>{
           const values={base:base.value,title:title.value,body:body.value};
           void run('draft',values,data=>{
-            content.append(node('strong','Push a new branch and open a draft?'),
-              node('pre',JSON.stringify(data.draft,null,2)),node('p','Base · '+data.baseCommit),
+            content.append(node('strong',data.draft.repo?'Push a new branch and open a draft?':'Local draft preview'),
+              node('p',data.draft.title),node('p',data.draft.body),
+              node('small',(data.draft.repo || 'This checkout')+' · '+data.draft.head+' → '+data.draft.base),
+              node('small','Base commit · '+data.baseCommit),
               node('small',data.commands+' · '+data.check.count+' passed'),
               node('p','Open findings · '+(Object.values(data.findings).filter(f=>f.status==='open').map(f=>f.text).join('\n')||'None')),
-              node('pre',data.patch),button('Push branch and publish draft PR',()=>run('publish',{...values,approval:data.approval})));
+              node('pre',data.patch),data.draft.repo?button('Push branch and publish draft PR',()=>run('publish',{...values,approval:data.approval})):node('small','Local only · No GitHub origin connected.'));
           });
         }));
       }));
@@ -224,10 +247,14 @@
       note.textContent = 'Open Sir in that project to inspect or continue.';
       return box;
     }
-    const meta = node('small',row.steps.length+' / '+row.calls+' calls · '+row.seconds+'s each · Cost unknown · Expires '+new Date(row.expires*1000).toLocaleDateString());
+    const known=row.steps.filter(step=>typeof step.usage?.usd==='number');
+    const cost=known.length?'$'+known.reduce((sum,s)=>sum+s.usage.usd,0).toFixed(4)+' reported'+(known.length<row.steps.length?' + unknown':''):'Cost unknown';
+    const meta = node('small',row.steps.length+' / '+row.calls+' calls · '+row.seconds+'s each · '+cost+' · Expires '+new Date(row.expires*1000).toLocaleDateString());
     const steps = node('details');
     steps.append(node('summary','Activity · '+row.head.slice(0,10)));
     for (const step of row.steps) {
+      const usage=step.usage;
+      if(usage) steps.append(node('small',(usage.input_tokens??'?')+' in / '+(usage.output_tokens??'?')+' out · '+(usage.usd!=null?'$'+usage.usd:'Cost unknown')));
       steps.append(node('p','@'+step.id+' · '+step.kind+' · '+(step.verdict || step.state)+' · '+new Date(step.started*1000).toLocaleString()),
         node('small','~/.sir/agent-runs/'+step.step+'/project (if retained)'));
     }
@@ -277,6 +304,29 @@
         note.textContent = e.message;
         actions.querySelectorAll('button').forEach(b=>b.disabled=false);
       }
+    }
+    if (row.phone) {
+      const offer=row.phone;
+      const title='Waiting for phone · '+offer.summary.kind+' by '+offer.summary.provider+' · '+offer.id.slice(0,8);
+      note.textContent=title+' · Keep this inbox open';
+      let polling=false;
+      const poll=async cancel=>{
+        if(polling||!box.isConnected) return;
+        polling=true;
+        try {
+          const answer=await request(cancel?'phone-cancel':'phone-poll',row);
+          if(answer.pending) {setTimeout(()=>poll(false),4000);return;}
+          const updated=entry(answer.assignment,controls);
+          if(answer.text) updated.append(node('pre',answer.text));
+          box.replaceWith(updated);
+          notify(answer.assignment);
+          controls.reveal(updated);
+        } catch(e) {note.textContent='Cannot confirm the decision. Refresh or cancel locally. '+e.message;}
+        finally {polling=false;}
+      };
+      actions.append(button('Cancel phone decision',()=>poll(true)),button('Refresh',openInbox));
+      setTimeout(()=>poll(false),700);
+      return box;
     }
     if (row.next && ['waiting','failed','stopped','paused'].includes(row.state)) {
       actions.append(button('Resume · '+row.next,()=>act('preview')));

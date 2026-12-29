@@ -42,6 +42,7 @@ final class Home
             .'<button data-prompt="Check GitHub pull requests">Pull requests</button>'
             .'<button data-prompt="Check GitHub Actions and releases">Builds and releases</button>'
             .'<button data-prompt="Check my calendar today">Calendar</button>'
+            .'<button data-prompt="What needs me?">Assignments</button>'
             .'<button data-prompt="Check my inbox">Unread mail</button>'
             .'<button data-prompt="Check my reminders">Reminders</button>'
             .'<button data-prompt="Draft an email" data-compose>Draft email</button>'

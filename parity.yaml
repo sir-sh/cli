@@ -46,6 +46,7 @@ structure:
       Pieces/ImagePreview.php: Feature/PiecesTest.php
       Pieces/ReviewPatch.php: Feature/PiecesTest.php
       Pieces/CheckRoutine.php: Feature/AssignmentTest.php
+      Pieces/AssignmentPhone.php: Feature/AssignmentTest.php
       Pieces/AssignmentDelivery.php: Feature/AssignmentTest.php
       Pieces/AssignmentRun.php: Feature/AssignmentTest.php
       Pieces/AssignmentStore.php: Feature/AssignmentTest.php

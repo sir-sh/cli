@@ -38,7 +38,7 @@ final class AssignmentStore
     public static function safe(string $value): bool
     {
         return mb_check_encoding($value, 'UTF-8')
-            && ! preg_match('~(?:[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|-----BEGIN .*PRIVATE KEY|://[^/\s]+:[^/\s]+@|\b(?:bearer\s+\S+|(?:password|passwd|secret|token|api[_ -]?key|authorization)\s*[:=]\s*\S+|(?:gh[pousr]_|github_pat_|sk-|xox[baprs]-|AKIA)[a-z0-9_-]{10,}))~i', $value);
+            && ! preg_match('~(?:[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|-----BEGIN .*PRIVATE KEY|://[^/\s]+:[^/\s]+@|\b(?:bearer\s+\S+|(?:[\w.-]*?(?:password|passwd|secret|token|api[_ -]?key|authorization)[\w.-]*)["\x27]?\s*[:=]\s*\S+|(?:gh[pousr]_|github_pat_|sk-|xox[baprs]-|AKIA)[a-z0-9_-]{10,}))~i', $value);
     }
 
     private function path(string $id): string
@@ -154,7 +154,9 @@ final class AssignmentStore
         $summary = array_intersect_key($record, array_flip(['id', 'version', 'name', 'updated', 'expires', 'state']));
         $summary['local'] = $same;
         if ($same) {
-            $summary += array_intersect_key($record, array_flip(['brief', 'steps', 'calls', 'seconds', 'round', 'limit', 'head', 'reason', 'findings', 'digest', 'check', 'delivery', 'passes', 'submission']));
+            $summary += array_intersect_key($record, array_flip(['brief', 'steps', 'calls', 'seconds', 'round', 'limit', 'head', 'reason', 'findings', 'digest', 'check', 'delivery', 'passes', 'submission', 'phone']));
+            unset($summary['phone']['device']);
+            $summary['nextOwner'] = $record['next']['id'] ?? null;
             $summary['next'] = $record['next']['kind'] ?? null;
         }
 

@@ -39,14 +39,14 @@ steps:
         ' check
 YAML;
 
-    private function registry(): string
+    private function registry(string $content): string
     {
         $sha = $this->api('GET', self::SOURCE.'/git/ref/heads/main')['object']['sha'] ?? '';
         if (! preg_match('/\A[0-9a-f]{40}\z/', $sha)) {
             throw new RuntimeException('Cannot confirm registry revision.');
         }
         $tree = $this->api('GET', self::SOURCE.'/git/trees/'.$sha.'?recursive=1');
-        $content = self::YAML."\n";
+
         $blob = sha1('blob '.strlen($content)."\0".$content);
         if (($tree['truncated'] ?? true) || ! is_array($tree['tree'] ?? null)) {
             throw new RuntimeException('Cannot verify registry duplicates.');
@@ -70,11 +70,18 @@ YAML;
         if (! $key || ($row['passes'] ?? 0) < 2 || isset($row['submission'])) {
             throw new RuntimeException('Require two successful checks and no prior submission.');
         }
-        $sha = $this->registry();
+        $content = self::YAML."\n";
+        if (($input['quota'] ?? null) === 'yes') {
+            $content .= "  - name: Check GitHub quota with local consent on macOS\n    task: vault.github-quota\n";
+        }
+        if ($input['action'] === 'routine') {
+            return ['content' => $content];
+        }
+        $sha = $this->registry($content);
         $branch = 'workflow/'.self::NAME;
         $title = 'Add staged revision checks';
         $pr = ['title' => $title, 'body' => 'Review the parameterized Git, PHP and JavaScript checks.', 'head' => $branch, 'base' => 'main', 'draft' => true];
-        $data = ['repository' => 'sir-sh/workflows', 'revision' => $sha, 'path' => self::FILE, 'content' => self::YAML."\n", 'pr' => $pr];
+        $data = ['repository' => 'sir-sh/workflows', 'revision' => $sha, 'path' => self::FILE, 'content' => $content, 'pr' => $pr];
         $signature = hash_hmac('sha256', 'workflow:'.$row['id'].':'.$row['version'].json_encode($data, JSON_THROW_ON_ERROR), $key);
         if ($input['action'] === 'export') {
             return $data + ['approval' => $signature];

@@ -277,7 +277,28 @@
       message.focus();
     });
   });
-  async function delegate(body, progress, signal) {
+  let activeTurn;
+  async function delegate(body,progress,signal) {
+    const turn={progress,pause:false};
+    activeTurn=turn;
+    submit.disabled=false;
+    try {
+      const result=await sendHandoff(body,progress,signal);
+      if (turn.pause && result.assignment?.state==='waiting') {
+        try {
+          result.assignment=(await window.sirAssignments.request('pause',result.assignment)).assignment;
+          delete result.review;
+          delete result.correction;
+          result.text+='\nPaused. Say “What needs me?” to open the inbox.';
+        } catch { result.text+='\nCould not save pause. Check the inbox before continuing.'; }
+      } else if (turn.pause && result.text) {
+        result.text+='\nStopped at this step. No more calls will run without your approval.';
+      }
+      return result;
+    } finally {activeTurn=null;submit.disabled=busy;}
+  }
+
+  async function sendHandoff(body, progress, signal) {
     const stream = typeof TextDecoderStream !== 'undefined';
     const response = await fetch('delegate',{method:'POST', body, redirect:'error', signal,
       headers:{Accept:'application/x-ndjson'}});
@@ -443,6 +464,15 @@
     event.preventDefault();
     const uploads = window.sirAttachments;
     const attached = !!uploads?.count;
+    if (busy && activeTurn && !attached) {
+      if (/^(?:sir[, ]+)?(?:please )?pause after this step[.!?]*$/i.test(message.value.trim())) {
+        activeTurn.pause=true;
+        activeTurn.progress.textContent='Pausing after this step…';
+        message.value='';
+        refreshSend();
+      } else activeTurn.progress.textContent='Say “pause after this step” or wait until the current step finishes.';
+      return;
+    }
     if (busy || (!attached && !message.value.trim())) return;
     if (attached && form.dataset.spoken === 'true') {
       uploads.confirm();
