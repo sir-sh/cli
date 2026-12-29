@@ -410,7 +410,15 @@
     const pause = /^pause after this step$/i.test(input);
     if (!issue && !pause && !resume && !/^(?:what needs me|(?:show |open )?(?:my )?(?:assignment inbox|assignments))$/i.test(input)) return false;
     if (resume && !resume[1] && /^(?:checks?|routine|workflow|checklist)\b/i.test(resume[2])) return false;
-    const items = issue ? [] : (await request('list')).items;
+    let items=[];
+    let unavailable;
+    if (!issue) {
+      try { items=(await request('list')).items; }
+      catch (error) {
+        if (resume && !resume[1]) return false;
+        unavailable=error.message || 'Check local assignment storage.';
+      }
+    }
     const matches = resume || pause ? items.filter(row=>row.local && row.next &&
       (pause ? row.state==='waiting'||row.phone : row.brief.toLowerCase().includes(resume[2].toLowerCase()))) : items;
     // Leave unrelated conversational follow-ups for the existing assistant.
@@ -421,6 +429,10 @@
     card.dataset.private = 'true';
     card.className = 'assignment-inbox';
     reply.replaceChildren(card);
+    if(unavailable) {
+      card.append(node('p',unavailable),button('Refresh',openInbox));
+      return true;
+    }
     if(issue) {startIssue(card,bind,issue[1]);return true;}
     for(const [id,watcher] of watchers) {
       if(!items.some(row=>row.id===id && row.phone?.id===watcher.id && row.version===watcher.version)) watcher.retire();

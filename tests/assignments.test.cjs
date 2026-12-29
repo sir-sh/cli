@@ -16,13 +16,14 @@ class Element {
   querySelectorAll(){return [];}
   all(){return [this,...this.children.flatMap(n=>n.all())];}
 }
-function fixture(items,respond) {
+function fixture(items,respond,offline=false) {
   const calls=[];
   let timer;
   const window=new EventTarget();
   const document={querySelectorAll:()=>[],createElement:()=>new Element(),querySelector:()=>({form:{elements:{_csrf:{value:'local'}}}})};
   const fetch=async(path,{body})=>{
     calls.push(Object.fromEntries(body));
+    if (offline) return {ok:false,json:async()=>({error:'Private assignment storage unavailable'})};
     return {ok:true,json:async()=>respond && body.get('action')!=='list'?respond(body.get('action')):({items,offer:{}})};
   };
   const parallel=require('node:fs').readFileSync(__dirname+'/../dashboard/parallel.js','utf8');
@@ -137,4 +138,12 @@ test('conversation follow-ups fall through while explicitly named workflow assig
   assert.deepEqual(calls.map(x=>x.action),['list','list','preview']);
   assert.ok(await api.handle('Resume assignment missing',reply,{}));
   assert.ok(reply.all().some(n=>n.textContent.startsWith('No matching checkpoints')));
+});
+
+test('unavailable storage leaves ordinary chat usable and explicit assignment requests local',async()=>{
+  const {api,reply}=fixture([],null,true);
+  assert.equal(await api.handle('continue explaining the design',reply,{}),false);
+  assert.equal(reply.children.length,0);
+  assert.ok(await api.handle('Resume assignment checkout',reply,{}));
+  assert.ok(reply.all().some(n=>n.textContent==='Private assignment storage unavailable'));
 });

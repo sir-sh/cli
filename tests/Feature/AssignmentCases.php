@@ -256,6 +256,9 @@ it('retains a completed review with no further correction budget and no actionab
 });
 
 it('refuses secret assignments and changed binaries even if their path is identical', function () {
+    foreach (['if (account.key === expectedKey)', 'export const ERROR_CODE = 12;', '+let CART_TOTAL=0;', 'if (MAX_ITEMS == 3)', 'map(key => key)'] as $ordinary) {
+        expect(AssignmentStore::safe($ordinary))->toBeTrue();
+    }
     foreach (['Set the password to synthetic-fixture', 'Use synthetic-fixture as the password', '--password sample-fixture', 'password is sample-fixture', 'Cookie: session=sample-fixture', 'DB_PASSWORD=sample', 'API_TOKEN=sample', 'client_secret=sample', '{"password":"sample"}'] as $sensitive) {
         expect(AssignmentStore::safe($sensitive))->toBeFalse();
     }
