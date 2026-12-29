@@ -79,3 +79,28 @@ test('reopening a shared offer reuses its watcher, and spoken pause cancels with
   const rows=reply.all().filter(n=>n.className==='assignment-row');
   assert.equal(new Set(rows).size,1);
 });
+
+test('late dictation lets an edited or unrecognized command through on its first submission',async()=>{
+  for(const edited of [true,false]){
+    const {api,calls,reply}=fixture([local]);
+    const input={value:edited?'Pause after this step':'Resume checkout',addEventListener(_,fn){this.edit=fn;}};
+    api.bindTranscript(input, text=>text.startsWith('Pause'));
+    if(edited){input.value='Resume checkout';input.edit();}
+    if(!api.consumeCommand(input,null)) await api.handle(input.value,reply,{reveal(){}});
+    assert.deepEqual(calls.map(x=>x.action),['list','preview']);
+  }
+});
+test('retyping the same pause addresses the current handoff, untouched dictation addresses the original',()=>{
+  const {api}=fixture([]);
+  const input={value:'Pause after this step',addEventListener(_,fn){this.edit=fn;}};
+  const calls=[];
+  const old=()=>calls.push('old'),current=()=>calls.push('current');
+  api.bindTranscript(input,old);
+  assert.ok(api.consumeCommand(input,current));
+  api.bindTranscript(input,old);
+  input.value='';
+  input.edit();
+  input.value='Pause after this step';
+  assert.ok(api.consumeCommand(input,current));
+  assert.deepEqual(calls,['old','current']);
+});

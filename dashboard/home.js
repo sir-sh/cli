@@ -486,13 +486,13 @@
     event.preventDefault();
     const uploads = window.sirAttachments;
     const attached = !!uploads?.count;
-    const bound=message.sirHandoffCommand;
-    delete message.sirHandoffCommand;
-    if ((bound || (busy && activeTurn)) && !attached) {
-      if ((bound || window.sirHandoffCommand)(message.value)) {
-        message.value='';
-        refreshSend();
-      } else if(activeTurn) activeTurn.progress.textContent='Say “pause after this step” or wait until the current step finishes.';
+    if (attached) window.sirAssignments?.bindTranscript(message,null);
+    else if (window.sirAssignments?.consumeCommand(message,activeTurn && window.sirHandoffCommand)) {
+      message.value='';
+      refreshSend();
+      return;
+    } else if (activeTurn) {
+      activeTurn.progress.textContent='Say “pause after this step” or wait until the current step finishes.';
       return;
     }
     if (busy || (!attached && !message.value.trim())) return;

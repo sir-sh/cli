@@ -536,6 +536,11 @@ class LocalAgents
 
     public function delegate(mixed $token, mixed $mode, ?callable $progress = null, mixed $correctionLimit = null, mixed $checkpoint = null): array
     {
+        return $this->dispatch($token, $mode, $progress, $correctionLimit, $checkpoint, null);
+    }
+
+    private function dispatch(mixed $token, mixed $mode, ?callable $progress, mixed $correctionLimit, mixed $checkpoint, ?array $phone): array
+    {
         $job = $this->validate($token, $mode);
         // Only the first single-use review approval can set the budget.
         if (isset($job[0]['snapshot']) && ($job[0]['chain']['round'] ?? null) === 0) {
@@ -548,7 +553,7 @@ class LocalAgents
             throw new RuntimeException('This approval cannot set a correction limit. Request a new assignment.');
         }
 
-        return $this->run($job, $progress, false, AssignmentRun::settings($checkpoint));
+        return $this->run($job, $progress, false, AssignmentRun::settings($checkpoint), $phone);
     }
 
     /** Validate both signed slots and stage both worktrees before either CLI receives a prompt. */
@@ -629,7 +634,7 @@ class LocalAgents
         }
     }
 
-    private function run(array $job, ?callable $progress, bool $paired, ?array $settings): array
+    private function run(array $job, ?callable $progress, bool $paired, ?array $settings, ?array $phone = null): array
     {
         $ticket = $job[0];
         if (! $settings && ! isset($ticket['checkpoint'])) {
@@ -639,13 +644,20 @@ class LocalAgents
         $id = $ticket['checkpoint']['id'] ?? $ticket['nonce'];
         $version = $ticket['checkpoint']['version'] ?? 0;
 
-        return $store->locked($id, $version, function (?array $row) use ($store, $job, $progress, $paired, $settings, $ticket) {
+        return $store->locked($id, $version, function (?array $row) use ($store, $job, $progress, $paired, $settings, $ticket, $phone) {
             if ($row) {
                 $this->reconcile($row);
             } else {
                 $row = AssignmentRun::create($ticket, $job[3], $settings);
             }
-            AssignmentRun::begin($store, $row, $ticket, $job[3]);
+            $begin = static function () use ($store, &$row, $ticket, $job) {
+                AssignmentRun::begin($store, $row, $ticket, $job[3]);
+            };
+            if ($phone) {
+                app(AssignmentPhone::class)->claim($phone, $begin);
+            } else {
+                $begin();
+            }
             $stopped = false;
             try {
                 $response = $this->execute($job, $progress, $paired, $row['seconds'], $stopped);
@@ -862,7 +874,7 @@ class LocalAgents
         $current = $result['assignment'];
         $preview = $this->assignment(['action' => 'preview', 'id' => $id, 'version' => (string) $current['version']]);
         $review = $current['next'] === 'review';
-        $call = $this->delegate($preview['offer']['ticket'], $review ? 'review' : 'edit', null, $review && $current['round'] === 0 ? $result['limit'] : null);
+        $call = $this->dispatch($preview['offer']['ticket'], $review ? 'review' : 'edit', null, $review && $current['round'] === 0 ? $result['limit'] : null, null, $result['authorized']);
 
         return ['assignment' => $call['assignment'], 'text' => $call['text']];
     }

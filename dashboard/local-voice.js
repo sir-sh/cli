@@ -52,7 +52,7 @@
         const text = result[0].transcript.trim().replace(/[.!?]+$/, '');
         if (!text || new TextEncoder().encode(text).length > 240) return stop('Please dictate a shorter message.');
         input.value = text;
-        if(command) input.sirHandoffCommand=command;
+        window.sirAssignments?.bindTranscript(input,command);
         stop('Review the transcript before sending.');
         input.focus();
       };

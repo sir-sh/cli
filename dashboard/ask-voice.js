@@ -100,8 +100,8 @@ async function start() {
       const event = JSON.parse(data);
       if (event.type === 'conversation.item.input_audio_transcription.completed'
           && typeof event.transcript === 'string') {
-        if(active.command) input.sirHandoffCommand=active.command;
         input.value = event.transcript.trim().replace(/[.!?]+$/, '').slice(0, input.maxLength);
+        window.sirAssignments?.bindTranscript(input,active.command);
         stop('Review or edit the transcript, then choose Ask Sir.');
         input.focus();
       } else if (event.type === 'error' || event.type === 'conversation.item.input_audio_transcription.failed') {

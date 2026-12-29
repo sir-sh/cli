@@ -439,5 +439,22 @@
     }
     return true;
   }
-  window.sirAssignments = {settings,handle,widget,request,notify,openInbox};
+  // Dictation is editable. Only the exact transcript may still address the handoff that heard it.
+  const transcripts=new WeakMap();
+  const tracked=new WeakSet();
+  function bindTranscript(input,command) {
+    transcripts.delete(input);
+    if (!command) return;
+    transcripts.set(input,{text:input.value,command});
+    if (tracked.has(input)) return;
+    tracked.add(input);
+    input.addEventListener('input',()=>transcripts.delete(input));
+  }
+  function consumeCommand(input,current) {
+    const heard=transcripts.get(input);
+    transcripts.delete(input);
+    const command=heard?.text===input.value ? heard.command : current;
+    return !!command?.(input.value);
+  }
+  window.sirAssignments = {bindTranscript,consumeCommand,settings,handle,widget,request,notify,openInbox};
 })();

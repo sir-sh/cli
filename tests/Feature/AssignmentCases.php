@@ -86,6 +86,10 @@ it('enforces call caps and rejects sensitive checkpoints before a provider start
     $this->settings['calls'] = '1';
     expect(fn () => $this->agents->delegate(($this->token)('@codex fix password=example'), 'edit', checkpoint: $this->settings))
         ->toThrow(RuntimeException::class)->and(is_file($this->root.'/events'))->toBeFalse();
+    foreach (['--auth', '--pass', '--key'] as $flag) {
+        expect(fn () => $this->agents->delegate(($this->token)('@codex fix checkout '.$flag.'=synthetic-fixture'), 'edit', checkpoint: $this->settings))
+            ->toThrow(RuntimeException::class)->and(is_file($this->root.'/events'))->toBeFalse();
+    }
     $done = ($this->start)();
     expect($done['review'])->not->toHaveKey('ticket')->and($done['assignment']['next'])->toBeNull();
 });
@@ -234,9 +238,14 @@ it('offers only a summary, invalidates local previews, and consumes each phone d
 
         public string $result = 'pending';
 
+        public ?Closure $duringPoll = null;
+
         public function post(string $url, string $endpoint, array $body, ?string $token = null): array
         {
             $this->sent[] = $body;
+            if ($body['operation'] === 'poll' && $this->duringPoll) {
+                ($this->duringPoll)();
+            }
             if ($this->result === 'offline') {
                 throw new RuntimeException('offline');
             }
@@ -246,11 +255,18 @@ it('offers only a summary, invalidates local previews, and consumes each phone d
     };
     $state = new class extends RelayState
     {
+        public ?string $pair = 'dummy';
+
         public function __construct() {}
+
+        public function locked(callable $operation): mixed
+        {
+            return $operation();
+        }
 
         public function load(): ?array
         {
-            return ['project' => getcwd(), 'url' => 'https://example.test', 'token' => 'dummy'];
+            return $this->pair === null ? null : ['project' => getcwd(), 'url' => 'https://example.test', 'token' => $this->pair];
         }
     };
     app()->instance(AssignmentPhone::class, new AssignmentPhone($client, $state));
@@ -280,7 +296,17 @@ it('offers only a summary, invalidates local previews, and consumes each phone d
     $client->result = 'pending';
     $fix = $share($paused);
     $client->result = 'offline';
-    expect(($this->action)($fix, 'phone-cancel')['assignment'])->not->toHaveKey('phone');
+    $row = ($this->action)($fix, 'phone-cancel')['assignment'];
+    expect($row)->not->toHaveKey('phone');
+    foreach (['replacement', null] as $replacement) {
+        $client->result = 'pending';
+        $row = $share($row);
+        $client->duringPoll = static fn () => $state->pair = $replacement;
+        $client->result = 'approve';
+        expect(fn () => ($this->action)($row, 'phone-poll'))->toThrow(RuntimeException::class, $replacement ? 'pairing changed' : 'Pair this project');
+        $row = $this->agents->assignment(['action' => 'list'])['items'][0];
+        expect($row['state'])->toBe('paused')->and($row)->not->toHaveKey('phone');
+    }
     expect(file_get_contents($this->root.'/events'))->toBe("codex edit\nclaude review\n");
 });
 
@@ -310,7 +336,7 @@ it('omits sensitive multi-line reports from persisted findings at every correcti
     $row = $result['assignment'];
     expect($row['next'])->toBeNull()->and(json_encode($row))->not->toContain('synthetic-private-value', 'DB_PASSWORD')
         ->and(file_get_contents($this->root.'/.sir/assignments/'.$row['id'].'.json'))->not->toContain('synthetic-private-value', 'DB_PASSWORD');
-})->with([['0', 'sensitive'], ['2', 'sensitive'], ['0', 'oversized']]);
+})->with([['0', 'sensitive'], ['2', 'sensitive'], ['0', 'oversized'], ['2', 'flag']]);
 
 it('round trips the inbox tile with no assignment data', function () {
     $manifest = ['schema' => 2, 'kind' => 'widget', 'id' => 'decisions', 'version' => 1, 'title' => 'Decisions',

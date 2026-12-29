@@ -71,6 +71,18 @@ final class AssignmentPhone
         return ['assignment' => AssignmentStore::summary($row)];
     }
 
+    // Keep an unpair from racing the durable claim. Never hold the relay lock across I/O to a provider.
+    public function claim(array $approval, callable $begin): void
+    {
+        $this->state->locked(function () use ($approval, $begin) {
+            $device = $this->paired();
+            if ($approval['expires'] <= time() || ! hash_equals($approval['device'], hash('sha256', $device['url'].$device['token']))) {
+                throw new RuntimeException('Phone approval expired or pairing changed. Review locally.');
+            }
+            $begin();
+        });
+    }
+
     public function collect(AssignmentStore $store, array $row, bool $cancel): array
     {
         $phone = $row['phone'] ?? null;
@@ -102,6 +114,6 @@ final class AssignmentPhone
         };
         $store->save($row);
 
-        return ['assignment' => AssignmentStore::summary($row), 'authorized' => $result === 'approve', 'limit' => (string) $phone['summary']['limit']];
+        return ['assignment' => AssignmentStore::summary($row), 'authorized' => $result === 'approve' ? ['device' => $phone['device'], 'expires' => $phone['expires']] : null, 'limit' => (string) $phone['summary']['limit']];
     }
 }
