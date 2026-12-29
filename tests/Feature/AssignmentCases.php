@@ -358,6 +358,10 @@ it('offers only a summary, invalidates local previews, and consumes each phone d
         expect($row['state'])->toBe('paused')->and($row)->not->toHaveKey('phone');
     }
     expect(file_get_contents($this->root.'/events'))->toBe("codex edit\nclaude review\n");
+    touch($this->root.'/fail-codex');
+    $offer = ($this->action)($row)['offer'];
+    $failed = $this->agents->delegate($offer['ticket'], 'edit')['assignment'];
+    expect($failed['state'])->toBe('failed')->and($failed['reason'] ?? '')->not->toContain('No call started');
 });
 
 it('runs the parameterized workflow repeatedly with zero provider calls and refuses broken syntax', function () {
@@ -374,6 +378,10 @@ it('runs the parameterized workflow repeatedly with zero provider calls and refu
     foreach (range(1, 2) as $i) {
         $run()->mustRun();
     }
+    $broken = str_replace('--name-only', '--invalid-enumeration-flag', $content);
+    file_put_contents('.sir/workflows/verify-staged-revision.yml', $broken);
+    expect($run()->run())->not->toBe(0);
+    file_put_contents('.sir/workflows/verify-staged-revision.yml', $content);
     file_put_contents('index.PHP', "<?php echo ;\n");
     ($this->git)('add', 'index.PHP');
     expect($run()->run())->not->toBe(0)->and(is_file($this->root.'/events'))->toBeFalse();

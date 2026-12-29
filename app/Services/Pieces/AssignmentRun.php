@@ -63,6 +63,7 @@ final class AssignmentRun
             }
             $row['limit'] = $limit;
         }
+        unset($row['reason']);
         $row['state'] = 'running';
         $row['steps'][] = ['step' => $ticket['nonce'], 'id' => $ticket['id'], 'kind' => $kind, 'started' => time(), 'state' => 'running'];
         $store->save($row);

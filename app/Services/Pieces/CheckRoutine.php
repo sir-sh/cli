@@ -28,16 +28,18 @@ steps:
       base=$(git rev-parse --verify --end-of-options {{shellQuote(base)}}'^{commit}')
       git diff --quiet --no-ext-diff
       git diff --cached --no-ext-diff --check "$base" --
-      git diff --cached --no-renames --name-only --diff-filter=AMT -z "$base" -- |
-        xargs -0 sh -ec '
-          for file do
-            test ! -L "./$file" || exit 1
-            case "$file" in
-              *.[pP][hH][pP]) php -n -l "./$file" ;;
-              *.[jJ][sS]|*.[mMcC][jJ][sS]) node --check "./$file" ;;
-            esac
-          done
-        ' check
+      files=$(mktemp)
+      trap 'rm -f -- "$files"' EXIT
+      git diff --cached --no-renames --name-only --diff-filter=AMT -z "$base" -- > "$files"
+      xargs -0 sh -ec '
+        for file do
+          test ! -L "./$file" || exit 1
+          case "$file" in
+            *.[pP][hH][pP]) php -n -l "./$file" ;;
+            *.[jJ][sS]|*.[mMcC][jJ][sS]) node --check "./$file" ;;
+          esac
+        done
+      ' check < "$files"
 YAML;
 
     private function registry(string $content): string
