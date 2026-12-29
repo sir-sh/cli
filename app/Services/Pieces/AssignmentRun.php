@@ -32,6 +32,7 @@ final class AssignmentRun
     public static function create(array $ticket, string $mode, array $settings): array
     {
         if (! AssignmentStore::safe($ticket['task']) || strlen($ticket['task']) > 1000
+            || ! AssignmentStore::safe($ticket['id']) || ! AssignmentStore::safe($ticket['next'] ?? '')
             || ImagePreview::requested($ticket['task']) || isset($ticket['chain'])) {
             throw new RuntimeException('Use a short coding brief without sensitive data to enable recovery.');
         }

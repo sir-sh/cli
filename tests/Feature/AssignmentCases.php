@@ -152,6 +152,15 @@ it('imports an issue without dispatch and binds the plan to distinct installed a
     expect(fn () => $agents->assignment(['editor' => 'codex'] + $plan))->toThrow(RuntimeException::class);
 });
 
+it('records failing syntax checks without storing private paths or diagnostics', function () {
+    touch($this->root.'/lint');
+    $row = ($this->start)()['assignment'];
+    $preview = ($this->action)($row, 'inspect');
+    $result = $this->agents->assignment(['action' => 'check', 'id' => $row['id'], 'version' => (string) $row['version'], 'approval' => $preview['approval']]);
+    expect($result['assignment']['check']['failed'])->toBe(['JavaScript syntax #1', 'PHP syntax #2'])
+        ->and(file_get_contents($this->root.'/.sir/assignments/'.$row['id'].'.json'))->not->toContain('synthetic-private-value');
+});
+
 it('carries findings across revisions, isolates deterministic checks, invalidates drift and requires exact approval for a draft', function () {
     ($this->git)('remote', 'add', 'origin', 'https://github.com/demo/shop.git');
     $edit = ($this->start)();

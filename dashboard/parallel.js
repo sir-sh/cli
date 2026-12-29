@@ -103,7 +103,7 @@
       if (started) return;
       started = true;
       chain?.state('skipped');
-      if (checkpoint) window.sirAssignments.request('skip',checkpoint).catch(()=>{
+      if (checkpoint) window.sirAssignments.request('skip',checkpoint).then(result=>controls.refreshAssignment?.(result.assignment)).catch(()=>{
         panel.append(create('small','Could not update checkpoint. Refresh the inbox.'));
       });
       panel.replaceChildren(create('small',correction ? 'Skipped. No findings were sent.' : 'Skipped. No diff was sent.'));
@@ -114,7 +114,8 @@
         if (started || !controls.ready()) return;
         started = true;
         try {
-          await window.sirAssignments.request('pause',checkpoint);
+          const result=await window.sirAssignments.request('pause',checkpoint);
+          controls.refreshAssignment?.(result.assignment);
           panel.replaceChildren(create('small','Paused. Continue from the assignment inbox.'),button('Open inbox',window.sirAssignments.openInbox));
         } catch { status.textContent='Refresh the inbox to see current state.'; }
       }));
@@ -148,9 +149,9 @@
         if (response.worktree) panel.append(create('small','Worktree · ' + response.worktree));
         chain?.state(response.error || !response.text ? 'failed' : verdict?.[1] === 'APPROVE' ? 'approved' : verdict ? 'changes' : 'done');
         chain?.move(parent);
-        if (!response.error && response.text) {
-          offer(parent,correction ? response.review : response.correction,controls,!correction,chain,response.assignment);
-        }
+        const next=!response.error && response.text && (correction ? response.review : response.correction);
+        if (next) offer(parent,next,controls,!correction,chain,response.assignment);
+        controls.refreshAssignment?.(response.assignment,!!next?.ticket);
       } catch {
         chain?.state(abort.signal.aborted ? 'stopped' : 'failed');
         panel.replaceChildren(header,status);

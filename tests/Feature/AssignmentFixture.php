@@ -30,6 +30,10 @@ return function () {
             $fix = str_contains($task,'Reviewer findings');
             if ($fix && (!str_contains($task,'fix checkout') || file_get_contents('cart.txt') !== 'private change')) exit(3);
             file_put_contents('cart.txt',$fix && !is_file(getenv('HOME').'/unchanged')?'corrected':'private change');
+            if (is_file(getenv('HOME').'/lint')) {
+                file_put_contents('whsec_synthetic-private-value.php', '<?php echo ;');
+                file_put_contents('whsec_synthetic-private-value.js', 'const x = ;');
+            }
             $result='private output';
         } else {
             if (str_contains($task,'fix checkout')) exit(4);

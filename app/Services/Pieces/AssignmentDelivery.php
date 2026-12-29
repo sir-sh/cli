@@ -28,7 +28,7 @@ class AssignmentDelivery extends Publisher
     private function repo(): string
     {
         $origin = trim($this->git(['remote', 'get-url', 'origin']));
-        if (! preg_match('~\A(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([a-zA-Z0-9-]+/[\w.-]+?)(?:\.git)?/?\z~', $origin, $matches)
+        if (! AssignmentStore::safe($origin) || ! preg_match('~\A(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([a-zA-Z0-9-]+/[\w.-]+?)(?:\.git)?/?\z~', $origin, $matches)
             || in_array(basename($matches[1]), ['.', '..'], true)) {
             throw new RuntimeException('Use a GitHub origin for this assignment.');
         }
@@ -96,9 +96,14 @@ class AssignmentDelivery extends Publisher
             }
         }
         $failed = [];
-        foreach ($checks as $cmd) {
+        foreach ($checks as $index => $cmd) {
             if ((new Process($cmd, $cwd, $this->env, null, 10))->run() !== 0) {
-                $failed[] = $cmd[0] === 'git' ? 'git diff --check' : end($cmd);
+                // Persist a check label only. Local paths and diagnostic output can contain private text.
+                $failed[] = match ($cmd[0]) {
+                    'git' => 'git diff --check',
+                    'node' => 'JavaScript syntax #'.$index,
+                    default => 'PHP syntax #'.$index,
+                };
             }
         }
 
@@ -116,7 +121,7 @@ class AssignmentDelivery extends Publisher
         $body = trim($input['body'] ?? 'Please review the proposed changes.');
         if (! preg_match('~\A[A-Za-z0-9][A-Za-z0-9._/-]{0,99}\z~', $target) || str_contains($target, '..')
             || $title === '' || strlen($title) > 150 || strpbrk($title, "\r\n") !== false || strlen($body) > 6000
-            || ! AssignmentStore::safe($title."\n".$body)) {
+            || ! AssignmentStore::safe($target."\n".$title."\n".$body)) {
             throw new RuntimeException('Check your target, title and description. Keep credentials out of the PR.');
         }
 

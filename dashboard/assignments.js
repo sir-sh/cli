@@ -240,7 +240,7 @@
   }
 
 
-  function entry(row,controls,auto=false,pause=false,watch=false) {
+  function entry(row,controls,auto=false,pause=false,watch=false,offered=false) {
     const previous=watchers.get(row.id);
     if(previous && previous.version===row.version && previous.id===row.phone?.id) {
       if(auto && pause) previous.cancel();
@@ -280,6 +280,15 @@
     const actions = node('div');
     const preview = node('div');
     box.append(actions,preview);
+    // Keep the report and any next preview, but rebuild every action with the returned version.
+    let current=box;
+    const resumed={...controls,refreshAssignment(assignment,offered=false) {
+      if (!assignment || assignment.id!==row.id || !current.isConnected) return;
+      const updated=entry(assignment,controls,false,false,false,offered);
+      updated.append(preview);
+      current.replaceWith(updated);
+      current=updated;
+    }};
     async function act(action) {
       if (action==='forget' && !confirm('Delete this checkpoint and invalidate outstanding approvals? Worktrees remain on disk.')) return;
       actions.querySelectorAll('button').forEach(b=>b.disabled=true);
@@ -292,7 +301,7 @@
         preview.replaceChildren();
         const kind = row.next;
         if (kind==='review' || kind==='fix') {
-          window.sirParallel.offer(preview,result.offer,controls,kind==='fix',null,row);
+          window.sirParallel.offer(preview,result.offer,resumed,kind==='fix',null,row);
         } else {
           const offer = result.offer;
           const retry = button('Retry '+kind+' with '+offer.label,async()=>{
@@ -307,7 +316,8 @@
               const answer = await controls.delegate(body,note,abort.signal);
               preview.replaceChildren(node('pre',answer.text || answer.error || 'No report. Inspect the worktree.'));
               if (answer.worktree) preview.append(node('small',answer.worktree));
-              window.sirParallel.offer(preview,answer.review,controls,false,null,answer.assignment);
+              window.sirParallel.offer(preview,answer.review,resumed,false,null,answer.assignment);
+              resumed.refreshAssignment(answer.assignment,!!answer.review?.ticket);
               notify(answer.assignment);
             } catch { note.textContent='Outcome uncertain. Check the inbox.'; }
             finally { stop.remove();controls.activity([]);controls.end(); }
@@ -383,7 +393,7 @@
       else if(watch) start();
       return box;
     }
-    if (row.next && ['waiting','failed','stopped','paused'].includes(row.state)) {
+    if (!offered && row.next && ['waiting','failed','stopped','paused'].includes(row.state)) {
       actions.append(button('Resume · '+row.next,()=>act('preview')));
       if (row.state==='waiting') actions.append(button('Pause',()=>act('pause')));
       if (auto) void act(pause?'pause':'preview');

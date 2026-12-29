@@ -12,19 +12,22 @@ class Element {
   append(...items) {this.children.push(...items);}
   replaceChildren(...items) {this.children=items;}
   setAttribute() {}
+  focus() {}
   querySelectorAll(){return [];}
   all(){return [this,...this.children.flatMap(n=>n.all())];}
 }
 function fixture(items,respond) {
   const calls=[];
   let timer;
-  const window={sirParallel:{offer(){}}};
+  const window=new EventTarget();
   const document={querySelectorAll:()=>[],createElement:()=>new Element(),querySelector:()=>({form:{elements:{_csrf:{value:'local'}}}})};
   const fetch=async(path,{body})=>{
     calls.push(Object.fromEntries(body));
     return {ok:true,json:async()=>respond && body.get('action')!=='list'?respond(body.get('action')):({items,offer:{}})};
   };
-  vm.runInNewContext(source,{window,document,URLSearchParams,fetch,setTimeout:fn=>{timer=fn;},clearTimeout:()=>{timer=null;}});
+  const parallel=require('node:fs').readFileSync(__dirname+'/../dashboard/parallel.js','utf8');
+  vm.runInNewContext(parallel,{window,document,AbortController,URLSearchParams});
+  vm.runInNewContext(source,{window,document,AbortController,URLSearchParams,fetch,setTimeout:fn=>{timer=fn;},clearTimeout:()=>{timer=null;}});
   return {tick:()=>timer(),api:window.sirAssignments,calls,reply:new Element()};
 }
 const local={id:'a',version:4,name:'shop',state:'waiting',brief:'Fix checkout',local:true,steps:[],head:'base',next:'review'};
@@ -103,4 +106,25 @@ test('retyping the same pause addresses the current handoff, untouched dictation
   input.value='Pause after this step';
   assert.ok(api.consumeCommand(input,current));
   assert.deepEqual(calls,['old','current']);
+});
+
+test('resumed review keeps the report and inspects the new version without reopening the inbox',async()=>{
+  const row={...local,digest:'abc'};
+  const {api,calls,reply}=fixture([row],action=>action==='preview'?
+    {offer:{id:'claude',label:'Claude',patch:'+line',base:'base',ticket:'preview'}}:{patch:'+line',commands:'check'});
+  const controls={reveal(){},activity(){},face(){},ready:()=>true,begin:()=>true,end(){},
+    delegate:async()=>({assignment:{...row,state:'completed',version:6,next:null,steps:[{verdict:'approved'}]},text:'APPROVE\nVerified'})};
+  await api.handle('Assignment inbox',reply,controls);
+  const original=reply.all().find(n=>n.dataset.state==='waiting');
+  const button=(box,text)=>box.all().find(n=>n.textContent===text);
+  await button(original,'Resume · review').onclick();
+  button(original,'Preview diff').onclick();
+  await button(original,'Send to Claude').onclick();
+  const updated=original.replacement;
+  assert.equal(updated.dataset.state,'completed');
+  assert.ok(button(updated,'Verified'));
+  await button(updated,'Inspect revision').onclick();
+  assert.ok(button(updated,'Run checks'));
+  assert.equal(calls.at(-1).version,'6');
+  assert.deepEqual(calls.map(x=>x.action),['list','preview','inspect']);
 });
