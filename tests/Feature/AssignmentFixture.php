@@ -29,7 +29,7 @@ return function () {
         if ($edit) {
             $fix = str_contains($task,'Reviewer findings');
             if ($fix && (!str_contains($task,'fix checkout') || file_get_contents('cart.txt') !== 'private change')) exit(3);
-            file_put_contents('cart.txt',$fix?'corrected':'private change');
+            file_put_contents('cart.txt',$fix && !is_file(getenv('HOME').'/unchanged')?'corrected':'private change');
             $result='private output';
         } else {
             if (str_contains($task,'fix checkout')) exit(4);

@@ -45,7 +45,7 @@
       field.append(select);
       inputs.append(field);
     }
-    inputs.append(node('small','Per assignment. Saves the brief, pending findings and worktree references on this Mac. Excludes approvals. Avoid secrets. Charges are unknown.'));
+    inputs.append(node('small','Per assignment. Saves the brief, pending findings and worktree references on this Mac. Excludes approvals. Never include secrets. Automatic filtering cannot recognize every credential. Charges may be unknown.'));
     on.onchange = () => { inputs.hidden = !on.checked; };
     field.append(title,inputs);
     parent.append(field);

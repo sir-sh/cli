@@ -85,7 +85,9 @@ final class AssignmentRun
                 $row['round'] = $ticket['chain']['round'];
             }
             if ($kind === 'edit' || $kind === 'fix') {
-                unset($row['candidate'], $row['digest'], $row['check']);
+                if (empty($result['review']['unchanged'])) {
+                    unset($row['candidate'], $row['digest'], $row['check']);
+                }
                 if (isset($result['review']['ticket'])) {
                     $row['candidate'] = $ticket['nonce'];
                     $row['digest'] = hash('sha256', $result['review']['patch']);
@@ -126,9 +128,7 @@ final class AssignmentRun
                 $row['reviewer'] = $row['next'];
             }
         }
-        if ($row['next'] && count($row['steps']) >= $row['calls']) {
-            $row['reason'] = 'Provider call limit reached.';
-            $row['next'] = null;
+        if (self::capped($row)) {
             if ($key) {
                 $result[$key] = ['reason' => $row['reason']];
             }
@@ -138,5 +138,16 @@ final class AssignmentRun
         $row['reason'] = $row['reason'] ?? $result['review']['reason'] ?? $result['correction']['reason'] ?? null;
         $store->save($row);
         $result['assignment'] = AssignmentStore::summary($row);
+    }
+
+    public static function capped(array &$row): bool
+    {
+        if (! $row['next'] || count($row['steps']) < $row['calls']) {
+            return false;
+        }
+        $row['reason'] = 'Provider call limit reached.';
+        $row['next'] = null;
+
+        return true;
     }
 }

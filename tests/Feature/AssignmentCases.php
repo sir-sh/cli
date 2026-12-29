@@ -215,7 +215,7 @@ it('retains a completed review with no further correction budget and no actionab
 });
 
 it('refuses secret assignments and changed binaries even if their path is identical', function () {
-    foreach (['--password sample-fixture', 'password is sample-fixture', 'Cookie: session=sample-fixture', 'DB_PASSWORD=sample', 'API_TOKEN=sample', 'client_secret=sample', '{"password":"sample"}'] as $sensitive) {
+    foreach (['Set the password to synthetic-fixture', 'Use synthetic-fixture as the password', '--password sample-fixture', 'password is sample-fixture', 'Cookie: session=sample-fixture', 'DB_PASSWORD=sample', 'API_TOKEN=sample', 'client_secret=sample', '{"password":"sample"}'] as $sensitive) {
         expect(AssignmentStore::safe($sensitive))->toBeFalse();
     }
     $edit = ($this->start)();
@@ -346,6 +346,29 @@ it('refuses incomplete or sensitive issue plans and missing assignment identifie
     $plan = ['action' => 'plan', 'editor' => 'codex', 'reviewer' => 'claude', 'brief' => 'fix checkout', 'scope' => 'cart'];
     expect(fn () => $this->agents->assignment($plan))->toThrow(RuntimeException::class, 'acceptance criteria');
     expect(fn () => $this->agents->assignment($plan + ['criteria' => '--password example']))->toThrow(RuntimeException::class, 'without credentials');
-    expect(fn () => $this->agents->assignment(['action' => 'preview']))->toThrow(RuntimeException::class,'Select a current assignment');
+    expect(fn () => $this->agents->assignment(['action' => 'preview']))->toThrow(RuntimeException::class, 'Select a current assignment');
     expect(is_file($this->root.'/events'))->toBeFalse();
+});
+
+it('retains the checked candidate and open finding when an editor makes no change', function () {
+    $edit = ($this->start)();
+    $review = $this->agents->delegate($edit['review']['ticket'], 'review')['assignment'];
+    $inspect = ($this->action)($review, 'inspect');
+    $checked = $this->agents->assignment(['action' => 'check', 'id' => $review['id'], 'version' => (string) $review['version'], 'approval' => $inspect['approval']])['assignment'];
+    touch($this->root.'/unchanged');
+    $result = $this->agents->delegate(($this->action)($checked)['offer']['ticket'], 'edit');
+    $row = $result['assignment'];
+    expect($result['review']['unchanged'])->toBeTrue()
+        ->and($row['check'])->toBe($checked['check'])
+        ->and($row['findings'])->toBe($review['findings'])
+        ->and(($this->action)($row, 'inspect')['patch'])->toBe($inspect['patch']);
+});
+
+it('does not propose a retry after the last call is stopped', function () {
+    $this->settings['calls'] = '1';
+    $stop = static fn () => throw new RuntimeException('Handoff stopped.');
+    expect(fn () => $this->agents->delegate(($this->token)(), 'edit', $stop, checkpoint: $this->settings))->toThrow(RuntimeException::class, 'Handoff stopped.');
+    $row = $this->agents->assignment([])['items'][0];
+    expect($row)->toMatchArray(['state' => 'stopped', 'next' => null, 'reason' => 'Provider call limit reached.']);
+    expect(fn () => ($this->action)($row))->toThrow(RuntimeException::class, 'No safe next step');
 });

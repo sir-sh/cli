@@ -653,6 +653,7 @@ class LocalAgents
                 $stopped = $error->getMessage() === 'Handoff stopped.' || $error->getMessage() === 'Pair stopped.';
                 $row['state'] = $stopped ? 'stopped' : 'unknown';
                 $row['steps'][array_key_last($row['steps'])]['state'] = $row['state'];
+                AssignmentRun::capped($row);
                 $store->save($row);
                 throw $error;
             }

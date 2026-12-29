@@ -37,9 +37,21 @@ final class AssignmentStore
 
     public static function safe(string $value): bool
     {
-        return mb_check_encoding($value, 'UTF-8')
-            && ! preg_match('~(?:\b(?:set-cookie|cookie|authorization|proxy-authorization)\s*:|(?:^|\s)--?[\w-]*(?:password|passwd|secret|token|key|cookie)\s+\S+|\b(?:password|passwd|secret|token|api[_ -]?key)\s+(?:is|was|equals)\s+\S+)~i', $value)
-            && ! preg_match('~(?:[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|-----BEGIN .*PRIVATE KEY|://[^/\s]+:[^/\s]+@|\b(?:bearer\s+\S+|(?:[\w.-]*?(?:password|passwd|secret|token|api[_ -]?key|authorization)[\w.-]*)["\x27]?\s*[:=]\s*\S+|(?:gh[pousr]_|github_pat_|sk-|xox[baprs]-|AKIA)[a-z0-9_-]{10,}))~i', $value);
+        // Conservative screening only. Never supply credential values in a free-text brief.
+        if (! mb_check_encoding($value, 'UTF-8')) {
+            return false;
+        }
+        foreach ([
+            '~[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|-----BEGIN .*PRIVATE KEY|://[^/\s]+:[^/\s]+@~i',
+            '~password|passwd|passphrase|api[ _-]?key|secret|access[ _-]?token|refresh[ _-]?token|private[ _-]?key|credentials?|bearer|authorization|cookie|session[ _-]?id|client[ _-]?key|(?:^|[\W_])(?:token|pwd|otp|passcode|pin)(?:$|[\W_])~i',
+            '~(?:^|\s)--?[\w-]*(?:key|token|auth|pass)\s+\S+|(?:gh[pousr]_|github_pat_|sk-|xox[baprs]-|AKIA)[a-z0-9_-]{10,}~i',
+        ] as $pattern) {
+            if (preg_match($pattern, $value) !== 0) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function path(string $id): string
