@@ -571,17 +571,30 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         $me = basename(__FILE__);
         $input = stream_get_contents(STDIN);
         file_put_contents(getenv('HOME')."/$me.request", $input);
-        if (file_get_contents('price.txt') !== "old\n" || is_file('notes.txt')) exit(2);
+        if (is_file('notes.txt')) {
+            if (!in_array('workspace-write', $argv, true) && !in_array('acceptEdits', $argv, true)) exit(8);
+            if (file_get_contents('notes.txt') !== "new file\n" || file_get_contents('price.txt') !== "new\n" || is_file('ignored.txt')) exit(9);
+            file_put_contents('price.txt', "corrected\n");
+            echo $me === 'claude' ? '{"result":"Corrected"}' : 'Corrected';
+            exit;
+        }
+        if (file_get_contents('price.txt') !== "old\n") exit(2);
         if (in_array('workspace-write', $argv, true) || in_array('acceptEdits', $argv, true)) {
             if (str_contains($input, 'Noop')) { echo '{"result":"No edits"}'; exit; }
             file_put_contents('price.txt', "new\n");
             file_put_contents('notes.txt', "new file\n");
+            if ($me === 'codex') {
+                exec('git add -- notes.txt', $output, $status);
+                if ($status !== 0) exit(10);
+            }
             file_put_contents('ignored.txt', "ignore this\n");
             if (str_contains($input, 'Fail')) exit(3);
             $result = 'private editor report';
         } else {
             if (!in_array('read-only', $argv, true) && !in_array('dontAsk', $argv, true)) exit(4);
-            $result = 'Reviewed snapshot';
+            $result = str_contains($input, '+corrected') ? 'APPROVE' : "REQUEST_CHANGES\nprice.txt:1 Fix rounding";
+            if (is_file(getenv('HOME').'/empty-report')) $result = 'REQUEST_CHANGES';
+            if (is_file(getenv('HOME').'/long-report')) $result .= str_repeat(' ', 16000).'second finding';
         }
         echo $me === 'claude' ? json_encode(['result'=>$result]) : $result;
         STUB);
@@ -677,7 +690,7 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         ->and(fn () => $agents->delegate($token.'x', 'review'))->toThrow(RuntimeException::class);
     file_put_contents($answer['worktree'].'/price.txt', 'later edits');
     $review = $agents->delegate($token, 'review');
-    expect($review['text'])->toBe('Reviewed snapshot')
+    expect($review['text'])->toContain('price.txt:1 Fix rounding')
         ->and($review['worktree'])->toBeNull()
         ->and($review)->not->toHaveKey('review')
         ->and(file_get_contents($this->root.'/'.$reviewer.'.request'))->toContain($offer['patch'])
@@ -685,10 +698,38 @@ it('offers a separate read-only review of the completed snapshot in a clean chec
         ->and(file_get_contents('price.txt'))->toBe("local draft\n")
         ->and(file_get_contents($answer['worktree'].'/price.txt'))->toBe('later edits')
         ->and(fn () => $agents->delegate($token, 'review'))->toThrow(RuntimeException::class);
+    $fix = $review['correction'];
+    expect($fix['id'])->toBe($editor)
+        ->and($fix['patch'])->toBe($offer['patch'])
+        ->and($fix['feedback'])->toBe('price.txt:1 Fix rounding')
+        ->and(file_get_contents($this->root.'/'.$editor.'.request'))->not->toContain('Fix rounding')
+        ->and(fn () => $agents->delegate($fix['ticket'], 'review'))->toThrow(RuntimeException::class)
+        ->and(fn () => $agents->delegate($fix['ticket'].'x', 'edit'))->toThrow(RuntimeException::class);
+    $corrected = $agents->delegate($fix['ticket'], 'edit');
+    expect($corrected['text'])->toBe('Corrected')
+        ->and(file_get_contents($this->root.'/'.$editor.'.request'))->toContain('price.txt:1 Fix rounding')->not->toContain('private editor report')
+        ->and($corrected['worktree'])->not->toBe($answer['worktree'])
+        ->and(file_get_contents($answer['worktree'].'/price.txt'))->toBe('later edits')
+        ->and(file_get_contents('price.txt'))->toBe("local draft\n")
+        ->and($corrected['review']['patch'])->toContain('+corrected', '+new file')
+        ->and($corrected['review']['id'])->toBe($reviewer)
+        ->and(fn () => $agents->delegate($fix['ticket'], 'edit'))->toThrow(RuntimeException::class);
+    $final = $agents->delegate($corrected['review']['ticket'], 'review');
+    expect($final['text'])->toBe('APPROVE')->and($final)->not->toHaveKey('correction');
     foreach (['Fail', 'Noop'] as $task) {
         $result = $agents->delegate($ticket("@$editor fix $task then @$reviewer review the changes"), 'edit');
         expect($result['review'])->toHaveKey('reason')->not->toHaveKey('ticket');
     }
+    touch($this->root.'/empty-report');
+    $empty = $agents->delegate($ticket($prompt), 'edit');
+    $missing = $agents->delegate($empty['review']['ticket'], 'review');
+    expect($missing['correction'])->toHaveKey('reason')->not->toHaveKey('ticket');
+    unlink($this->root.'/empty-report');
+    touch($this->root.'/long-report');
+    $long = $agents->delegate($ticket($prompt), 'edit');
+    $clipped = $agents->delegate($long['review']['ticket'], 'review');
+    expect($clipped['correction'])->toHaveKey('reason')->not->toHaveKey('ticket')
+        ->and(mb_strlen($clipped['text']))->toBeLessThanOrEqual(16000);
     $pending = $agents->delegate($ticket($prompt), 'edit');
     unlink(Piece::path('integration/'.$reviewer));
     expect(fn () => $agents->delegate($pending['review']['ticket'], 'review'))->toThrow(RuntimeException::class);
@@ -712,7 +753,10 @@ it('rejects unsupported review snapshots instead of sending partial text', funct
     file_put_contents('price.txt', "new\n");
     $git('add', 'price.txt');
     file_put_contents('other.txt', 'other');
-    expect($patch->capture($head))->toContain('+new', '+other');
+    $snapshot = $patch->capture($head);
+    expect($snapshot)->toContain('+new', '+other')
+        ->and(fn () => $patch->restore($head, $snapshot))->toThrow(RuntimeException::class, 'Could not reproduce')
+        ->and(file_get_contents('price.txt'))->toBe("new\n");
     foreach (["\0binary", "\xff", str_repeat('x', 17000)] as $invalid) {
         file_put_contents('other.txt', $invalid);
         expect(fn () => $patch->capture($head))->toThrow(RuntimeException::class);

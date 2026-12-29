@@ -190,3 +190,54 @@ test('stopping a review releases controls without erasing the preceding report',
   assert.ok(row.all().some(el=>el.textContent.startsWith('Stop requested')));
   assert.ok(row.all().some(el=>el.textContent==='Task for codex'));
 });
+
+test('each correction and re-review requires a separate decision and retains earlier reports', async () => {
+  const {window,rows:[row]} = page();
+  const review = {id:'claude',label:'Claude Code',patch:'+first',ticket:'review'};
+  const correction = {id:'codex',label:'Codex',feedback:'Check <price>',patch:'+first',ticket:'fix'};
+  const sent = [];
+  const controls = {
+    face(){},activity(){},reveal(){},ready:()=>true,begin:()=>true,end(){},csrf:'guard',
+    async delegate(body) {
+      sent.push([body.get('mode'),body.get('ticket')]);
+      return sent.length === 1 ? {text:'REQUEST_CHANGES\nFindings',correction} :
+        {text:'Corrected',review:{...review,patch:'+revised',ticket:'again'}};
+    }
+  };
+  window.sirParallel.offer(row,review,controls);
+  row.button('Preview diff').onclick();
+  await row.button('Send to Claude Code').onclick();
+  assert.ok(!row.button('Allow fixes by Codex'));
+  row.button('Preview corrections').onclick();
+  assert.ok(row.all().some(n=>n.textContent === correction.feedback));
+  assert.deepEqual(sent,[['review','review']]);
+  const approve = row.button('Allow fixes by Codex');
+  await Promise.all([approve.onclick(),approve.onclick()]);
+  row.button('Preview diff').onclick();
+  for (const text of ['Findings','Corrected','+revised']) assert.ok(row.all().some(n=>n.textContent===text));
+  row.button('Skip review').onclick();
+  assert.deepEqual(sent,[['review','review'],['edit','fix']]);
+});
+
+test('skipping and stopping corrections leave the reviewed changes alone', async () => {
+  const {window,rows} = page();
+  let active = false;
+  let runs = 0;
+  const controls = {
+    face(){},activity(){},reveal(){},ready:()=>true,begin:()=>active=true,end(){active=false;},
+    delegate:(_,status,signal)=>new Promise((resolve,reject)=>{
+      runs++;
+      signal.addEventListener('abort',()=>reject(Error('stop')));
+    })
+  };
+  for (const row of rows) window.sirParallel.offer(row,{id:'codex',label:'Codex',feedback:'Fix',patch:'+one',ticket:'fix'},controls,true);
+  rows[0].button('Skip corrections').onclick();
+  assert.equal(runs,0);
+  rows[1].button('Preview corrections').onclick();
+  const running = rows[1].button('Allow fixes by Codex').onclick();
+  rows[1].button('Stop correction').onclick();
+  await running;
+  assert.equal(active,false);
+  assert.equal(runs,1);
+  assert.ok(!rows[1].button('Preview diff'));
+});

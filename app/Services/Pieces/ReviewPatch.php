@@ -15,6 +15,20 @@ final class ReviewPatch
 
     public function __construct(private string $tree, private array $env, private bool $paired) {}
 
+    /** Only for a newly created detached worktree at the approved base. */
+    public function restore(string $head, string $patch): void
+    {
+        try {
+            $this->git(['apply', '--whitespace=nowarn', '-'], 0, $patch);
+            if ($this->capture($head) === $patch) {
+                return;
+            }
+        } catch (\Throwable) {
+            // An unsupported or incomplete restoration must never start the editor.
+        }
+        throw new RuntimeException('Could not reproduce the reviewed diff. No correction was sent. Check the local agent worktrees.');
+    }
+
     public function capture(string $head): string
     {
         $diff = ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames',
@@ -47,12 +61,17 @@ final class ReviewPatch
             throw new RuntimeException('No supported text diff.');
         }
 
-        return $patch;
+        // Applying a staged addition leaves it untracked. Keep the order
+        // independent of index state without changing any file's diff.
+        $sections = preg_split('/^(?=diff --git )/m', $patch, -1, PREG_SPLIT_NO_EMPTY);
+        sort($sections, SORT_STRING);
+
+        return implode('', $sections);
     }
 
-    private function git(array $args, int $expected = 0): string
+    private function git(array $args, int $expected = 0, ?string $input = null): string
     {
-        $process = new Process(['git', '-c', 'core.hooksPath=/dev/null', ...$args], $this->tree, $this->env, null, 5);
+        $process = new Process(['git', '-c', 'core.hooksPath=/dev/null', ...$args], $this->tree, $this->env, $input, 5);
         $process->start();
         try {
             while ($process->isRunning()) {

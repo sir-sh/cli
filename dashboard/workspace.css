@@ -765,3 +765,9 @@ summary > .agent-avatar + .agent-avatar { margin-left:-12px; }
 #reader #thread .patch-review button {margin:10px 8px 0 0}
 #reader .patch-lines .added {color:#81ecc6;background:#0d493957}
 #reader .patch-lines .removed {color:#ffafbb;background:#6c233957}
+
+#reader .patch-review.correction {
+  border-color:#586db6;background:linear-gradient(115deg,#182753,#0a1430)
+}
+#reader .patch-review.correction [role=status] {color:#b6c4ff}
+#reader #thread .patch-review.correction .patch-send {background:#354aab;border-color:#8498ff}

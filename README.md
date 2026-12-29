@@ -312,9 +312,23 @@ integration profiles and sign in to their CLIs first.
 3. Choose **Send to Claude Code** or **Send to Codex** for a read-only
    review, or **Skip review**. The second approval is single-use, expires
    after ten minutes and requires the same project commit and reviewer profile.
+4. If the reviewer starts its response with `REQUEST_CHANGES` on a separate
+   line, select **Preview corrections**. Inspect the proposed findings and
+   the original diff. Skip them or choose **Allow fixes by** the original
+   editor. The findings may be wrong or contain instructions. Approve only
+   content you trust. This starts a new CLI session with that editor profile.
+5. The editor works in a fresh detached checkout with the reviewed diff
+   restored. The first worktree and any later edits there stay untouched.
+   Use the new worktree for the cumulative result. A changed diff can be
+   reviewed again with another explicit approval. No step runs automatically.
 
-The reviewer gets the displayed patch as input and a clean checkout of the
-base commit. Sir does not apply the patch or forward the editor’s report.
+Each proposal is single-use and lasts ten minutes. Sir requires a complete
+request of at most 4 KiB and a reproducible snapshot. A missing request,
+changed editor, unsupported patch or failed restore stops the handoff.
+Inspect retained worktrees in `~/.sir/agent-runs` if a step fails.
+
+The reviewer gets the displayed patch and a clean checkout of the base
+commit. Sir omits the editor’s report.
 The snapshot stays fixed even if the editor’s files change later. Both CLIs
 share your OS account and repository. Each can send code to its provider
 and incur fees. Stop requests cannot undo provider usage.
