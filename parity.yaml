@@ -45,6 +45,10 @@ structure:
       Dashboard/LocalAssistant.php: Feature/DialogueTest.php
       Pieces/ImagePreview.php: Feature/PiecesTest.php
       Pieces/ReviewPatch.php: Feature/PiecesTest.php
+      Pieces/CheckRoutine.php: Feature/AssignmentTest.php
+      Pieces/AssignmentDelivery.php: Feature/AssignmentTest.php
+      Pieces/AssignmentRun.php: Feature/AssignmentTest.php
+      Pieces/AssignmentStore.php: Feature/AssignmentTest.php
       Pieces/LocalAgents.php: Feature/PiecesTest.php
       Pieces/Piece.php: Feature/PiecesTest.php
       Pieces/Publisher.php: Feature/PiecesTest.php

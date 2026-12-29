@@ -38,7 +38,7 @@
     return el;
   }
 
-  function offer(parent, review, controls, correction = false, chain) {
+  function offer(parent, review, controls, correction = false, chain, checkpoint) {
     if (!review) return;
     const panel = create('section');
     panel.className = 'patch-review';
@@ -79,7 +79,7 @@
       approve.className = 'patch-send';
       const findings = correction ? [create('small','Original assignment for @' + id),create('pre',review.brief),
         create('small','Findings to send'),create('pre',review.feedback)] : [];
-      if (review.assignment?.round === 0) {
+      if (review.assignment?.round === 0 && !review.assignment.locked) {
         const field = create('label','Correction limit');
         field.className = 'chain-limit';
         limit = create('select');
@@ -103,9 +103,22 @@
       if (started) return;
       started = true;
       chain?.state('skipped');
+      if (checkpoint) window.sirAssignments.request('skip',checkpoint).catch(()=>{
+        panel.append(create('small','Could not update checkpoint. Refresh the inbox.'));
+      });
       panel.replaceChildren(create('small',correction ? 'Skipped. No findings were sent.' : 'Skipped. No diff was sent.'));
     });
     panel.append(header,status,inspect,skip);
+    if (checkpoint) {
+      panel.append(button('Pause assignment',async()=>{
+        if (started || !controls.ready()) return;
+        started = true;
+        try {
+          await window.sirAssignments.request('pause',checkpoint);
+          panel.replaceChildren(create('small','Paused. Continue from the assignment inbox.'),button('Open inbox',window.sirAssignments.openInbox));
+        } catch { status.textContent='Refresh the inbox to see current state.'; }
+      }));
+    }
 
     async function run() {
       if (started || !controls.begin()) return;
@@ -124,6 +137,7 @@
         if (limit) body.set('correctionLimit',limit.value);
         const response = await controls.delegate(body,status,abort.signal);
         if (abort.signal.aborted) throw Error('Stopped');
+        window.sirAssignments?.notify(response.assignment);
         panel.replaceChildren(header,status);
         const verdict = !correction && response.text?.match(/^(REQUEST_CHANGES|APPROVE)[ \t]*(?:\r?\n|$)/);
         const done = correction ? 'Correction report' : verdict?.[1] === 'APPROVE' ? 'No changes requested' :
@@ -135,7 +149,7 @@
         chain?.state(response.error || !response.text ? 'failed' : verdict?.[1] === 'APPROVE' ? 'approved' : verdict ? 'changes' : 'done');
         chain?.move(parent);
         if (!response.error && response.text) {
-          offer(parent,correction ? response.review : response.correction,controls,!correction,chain);
+          offer(parent,correction ? response.review : response.correction,controls,!correction,chain,response.assignment);
         }
       } catch {
         chain?.state(abort.signal.aborted ? 'stopped' : 'failed');
@@ -216,6 +230,7 @@
     const notice = create('p','Only delegate trusted projects. Each CLI may send its task and committed code to its provider and run tools. Both providers may charge for usage. Sir won’t merge edits.');
     notice.className = 'note';
     bar.prepend(notice);
+    const checkpoint = window.sirAssignments?.settings(bar,true);
 
     function update() {
       const live = jobs.filter(job => !job.done);
@@ -236,6 +251,7 @@
       window.addEventListener('pagehide',onHide);
       try {
         intro.textContent = 'Each agent receives only its own task. Stopping requests cancellation of all unfinished work.';
+        checkpoint?.(body);
         bar.replaceChildren(stop);
         intro.after(bar);
         for (const job of jobs) {
@@ -259,6 +275,8 @@
             return;
           }
           job.review = result.review;
+          job.checkpoint = result.assignment;
+          window.sirAssignments?.notify(result.assignment);
           job.done = true;
           job.reported = !!result.text;
           job.chain?.state(job.reported ? 'done' : 'failed',job.progress);
@@ -293,7 +311,7 @@
           if (job.follow) job.follow.disabled = false;
           if (!job.done) job.chain?.state(job.row.dataset.state === 'stopped' ? 'stopped' : 'failed',job.progress);
           job.chain?.move(job.row);
-          offer(job.row,job.review,controls,false,job.chain);
+          offer(job.row,job.review,controls,false,job.chain,job.checkpoint);
         }
       }
     }

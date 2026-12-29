@@ -1,0 +1,98 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Pieces;
+
+use RuntimeException;
+
+/** Export a closed template, never the assignment, local commands, parameters or configuration. */
+class CheckRoutine extends Publisher
+{
+    private const NAME = 'verify-staged-revision';
+
+    private const SOURCE = 'repos/sir-sh/workflows';
+
+    private const FILE = 'workflows/verify-staged-revision/verify-staged-revision.yml';
+
+    public const YAML = <<<'YAML'
+description: Check staged whitespace and PHP and JavaScript syntax in a clean candidate checkout
+inputs:
+  base:
+    type: string
+    required: true
+steps:
+  - name: Verify the staged revision
+    shell: |
+      set -eu
+      base=$(git rev-parse --verify --end-of-options {{shellQuote(base)}}'^{commit}')
+      git diff --quiet --no-ext-diff
+      git diff --cached --no-ext-diff --check "$base" --
+      git diff --cached --no-renames --name-only --diff-filter=AM -z "$base" -- |
+        xargs -0 sh -ec '
+          for file do
+            case "$file" in
+              *.php) php -n -l "./$file" ;;
+              *.js|*.mjs|*.cjs) node --check "./$file" ;;
+            esac
+          done
+        ' check
+YAML;
+
+    private function registry(): string
+    {
+        $sha = $this->api('GET', self::SOURCE.'/git/ref/heads/main')['object']['sha'] ?? '';
+        if (! preg_match('/\A[0-9a-f]{40}\z/', $sha)) {
+            throw new RuntimeException('Cannot confirm registry revision.');
+        }
+        $tree = $this->api('GET', self::SOURCE.'/git/trees/'.$sha.'?recursive=1');
+        $content = self::YAML."\n";
+        $blob = sha1('blob '.strlen($content)."\0".$content);
+        if (($tree['truncated'] ?? true) || ! is_array($tree['tree'] ?? null)) {
+            throw new RuntimeException('Cannot verify registry duplicates.');
+        }
+        foreach ($tree['tree'] as $entry) {
+            if ($entry['path'] === self::FILE || $entry['sha'] === $blob) {
+                throw new RuntimeException('Already registered. Compare with '.$entry['path'].' before proposing an improvement.');
+            }
+        }
+        $open = $this->api('GET', self::SOURCE.'/pulls?state=open&head=sir-sh:workflow/'.self::NAME);
+        if ($open) {
+            throw new RuntimeException('An open contribution already exists.');
+        }
+
+        return $sha;
+    }
+
+    public function handle(AssignmentStore $store, array $row, array $input): array
+    {
+        $key = getenv('SIR_DASHBOARD_KEY');
+        if (! $key || ($row['passes'] ?? 0) < 2 || isset($row['submission'])) {
+            throw new RuntimeException('Require two successful checks and no prior submission.');
+        }
+        $sha = $this->registry();
+        $branch = 'workflow/'.self::NAME;
+        $title = 'Add staged revision checks';
+        $pr = ['title' => $title, 'body' => 'Review the parameterized Git, PHP and JavaScript checks.', 'head' => $branch, 'base' => 'main', 'draft' => true];
+        $data = ['repository' => 'sir-sh/workflows', 'revision' => $sha, 'path' => self::FILE, 'content' => self::YAML."\n", 'pr' => $pr];
+        $signature = hash_hmac('sha256', 'workflow:'.$row['id'].':'.$row['version'].json_encode($data, JSON_THROW_ON_ERROR), $key);
+        if ($input['action'] === 'export') {
+            return $data + ['approval' => $signature];
+        }
+        if (! hash_equals($signature, $input['approval'] ?? '')) {
+            throw new RuntimeException('Review the current workflow before publishing.');
+        }
+        $row['submission'] = 'Check GitHub for the proposed workflow. No automatic retry.';
+        $store->save($row);
+        $this->api('POST', self::SOURCE.'/git/refs', ['ref' => 'refs/heads/'.$branch, 'sha' => $sha]);
+        $this->api('PUT', self::SOURCE.'/contents/'.self::FILE, ['branch' => $branch, 'content' => base64_encode($data['content']), 'message' => $title]);
+        $number = $this->api('POST', self::SOURCE.'/pulls', $pr)['number'] ?? null;
+        if (! is_int($number)) {
+            throw new RuntimeException('Check GitHub before continuing.');
+        }
+        $row['submission'] = 'https://github.com/sir-sh/workflows/pull/'.$number;
+        $store->save($row);
+
+        return ['assignment' => AssignmentStore::summary($row)];
+    }
+}

@@ -311,6 +311,7 @@
     const card = reply.querySelector('[data-handoff]');
     if (!card) return;
     const ticket = card.dataset.handoff;
+    const checkpoint = !card.hasAttribute('data-image') && window.sirAssignments?.settings(card);
     const plan = reply.closest?.('.team-plan');
     function decision(state) {
       if (!plan) return;
@@ -367,7 +368,9 @@
       }
       try {
         const body = new URLSearchParams({_csrf:form.elements._csrf.value, ticket, mode});
+        if (checkpoint) checkpoint(body);
         const data = await delegate(body, progress, run.signal);
+        window.sirAssignments?.notify(data.assignment);
         if (data.error) {
           preview?.dispose();
           reply.textContent = data.error || 'Could not confirm the handoff.';
@@ -414,7 +417,7 @@
         };
         result.append(more);
         chain?.move(result);
-        if (!run.signal.aborted) window.sirParallel?.offer(result,data.review,reviewControls(),false,chain);
+        if (!run.signal.aborted) window.sirParallel?.offer(result,data.review,reviewControls(),false,chain,data.assignment);
         reply.append(result);
       } catch {
         preview?.dispose();
@@ -481,6 +484,7 @@
         }
         return;
       }
+      if (window.sirAssignments && await window.sirAssignments.handle(question.textContent,reply,reviewControls(),r=>bindHandoff(r,false))) return;
       if (window.sirWorkspace?.handle(question.textContent, reply)) return;
       if (window.sirPlans?.handle(question.textContent,reply,planner)) {
         end();

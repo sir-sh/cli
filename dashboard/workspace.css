@@ -810,3 +810,25 @@ summary > .agent-avatar + .agent-avatar { margin-left:-12px; }
   #reader .chain li[data-state=running] {animation:chain-light 1.4s ease-in-out infinite alternate}
   @keyframes chain-light {to {filter:drop-shadow(0 0 5px #397bfd90)}}
 }
+
+#reader .recovery-options,#reader .assignment-row {
+  margin:12px 0;padding:14px 16px;border:1px solid #335483;border-radius:16px;
+  background:linear-gradient(112deg,#11284ae6,#07132ae6);overflow-wrap:anywhere;font-size:16px
+}
+#reader .recovery-options label {display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap;margin-right:12px;cursor:pointer}
+#reader .recovery-options div {padding-top:10px}
+#reader .recovery-options input {width:18px;height:18px;accent-color:#589aff}
+#reader .recovery-options select {background:#132849;color:#eef6ff;padding:6px;border-radius:7px;border:1px solid #416392;font:inherit}
+#reader :is(.recovery-options,.assignment-row) small {display:block;font:14px/1.5 system-ui;color:#b5cbe7;margin:6px 0}
+#reader .assignment-inbox>div:first-child {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#reader .assignment-inbox>div:first-child strong {margin-right:auto}
+#reader .assignment-row>strong {color:#81c7ff}
+#reader .assignment-row[data-state=completed]>strong {color:#8ce5c5}
+#reader .assignment-row:is([data-state=failed],[data-state=unknown])>strong {color:#ffd29b}
+#reader .assignment-row details {color:#bbd7fd;font-size:15px;margin-top:8px}
+#reader .assignment-row summary {cursor:pointer}
+#reader #thread .assignment-row button {margin:10px 8px 0 0}
+#reader .assignment-row :is(label,textarea,select){display:block;font:15px/1.45 system-ui;color:#d9ecff;margin:8px 0}
+#reader .assignment-row :is(textarea,select){box-sizing:border-box;width:100%;padding:8px 12px;border:1px solid #4774a9;border-radius:12px;background:#09172c}
+#reader .assignment-row pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:42vh;overflow:auto;background:#030a19;padding:12px;border-radius:12px}
+#reader .assignment-row{overflow-wrap:anywhere}
