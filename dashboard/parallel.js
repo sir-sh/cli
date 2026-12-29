@@ -38,23 +38,27 @@
     return el;
   }
 
-  function offer(parent, review, controls, correction = false) {
+  function offer(parent, review, controls, correction = false, chain) {
     if (!review) return;
     const panel = create('section');
     panel.className = 'patch-review';
     panel.dataset.private = 'true';
     parent.append(panel);
     if (review.reason) {
+      if (review.limited) chain?.state('limited');
+      if (review.unchanged) chain?.state('unchanged');
       panel.append(create('small',review.reason));
       return;
     }
     const {id,label,focus,base,patch,ticket} = review;
+    chain?.next(correction ? 'fix' : 'review',id,panel,review.assignment);
     const header = create('strong',label + ' · ' + focus);
     controls.face(header,id);
     const action = correction ? 'correction' : 'review';
     const status = create('p',correction ? 'Return to @' + id + ' · Edit access' : 'Review available · Read only');
     if (correction) panel.className += ' correction';
     status.setAttribute('role','status');
+    let limit;
     const inspect = button(correction ? 'Preview corrections' : 'Preview diff',() => {
       if (!controls.ready()) return;
       const diff = create('pre');
@@ -73,7 +77,23 @@
       const note = create('small',details + '. Later edits are excluded. Both worktrees share your account and repository. Provider fees may apply. Approval expires 10 minutes after the proposal is created.');
       const approve = button((correction ? 'Allow fixes by ' : 'Send to ') + label,run);
       approve.className = 'patch-send';
-      const findings = correction ? [create('small','Findings to send'),create('pre',review.feedback)] : [];
+      const findings = correction ? [create('small','Original assignment for @' + id),create('pre',review.brief),
+        create('small','Findings to send'),create('pre',review.feedback)] : [];
+      if (review.assignment?.round === 0) {
+        const field = create('label','Correction limit');
+        field.className = 'chain-limit';
+        limit = create('select');
+        limit.setAttribute('aria-label','Correction limit');
+        for (let i=0;i<=review.assignment.max;i++) {
+          const option = create('option',i ? i + (i===1 ? ' round' : ' rounds') : '0 · Review only');
+          option.value = String(i);
+          limit.append(option);
+        }
+        limit.value = String(review.assignment.limit);
+        limit.onchange = () => chain?.setLimit(Number(limit.value));
+        field.append(limit,create('small','Locked after sending. Each run needs approval.'));
+        findings.push(field);
+      }
       panel.replaceChildren(header,status,...findings,diff,note,approve,skip);
       controls.reveal(panel);
       diff.focus();
@@ -82,6 +102,7 @@
     const skip = button(correction ? 'Skip corrections' : 'Skip review',() => {
       if (started) return;
       started = true;
+      chain?.state('skipped');
       panel.replaceChildren(create('small',correction ? 'Skipped. No findings were sent.' : 'Skipped. No diff was sent.'));
     });
     panel.append(header,status,inspect,skip);
@@ -93,13 +114,16 @@
       const onHide = () => abort.abort();
       window.addEventListener('pagehide',onHide);
       try {
+        chain?.state('running');
         controls.activity([id]);
         status.textContent = correction ? 'Preparing corrections…' : 'Preparing read-only review…';
         const stop = button('Stop ' + action,onHide);
         panel.replaceChildren(header,status,stop);
         controls.reveal(panel);
         const body = new URLSearchParams({_csrf:controls.csrf,ticket,mode:correction ? 'edit' : 'review'});
+        if (limit) body.set('correctionLimit',limit.value);
         const response = await controls.delegate(body,status,abort.signal);
+        if (abort.signal.aborted) throw Error('Stopped');
         panel.replaceChildren(header,status);
         const verdict = !correction && response.text?.match(/^(REQUEST_CHANGES|APPROVE)[ \t]*(?:\r?\n|$)/);
         const done = correction ? 'Correction report' : verdict?.[1] === 'APPROVE' ? 'No changes requested' :
@@ -108,10 +132,13 @@
         const report = verdict ? response.text.slice(verdict[0].length) : response.text;
         if (report) panel.append(create('pre',report));
         if (response.worktree) panel.append(create('small','Worktree · ' + response.worktree));
-        if (!response.error && response.text && !abort.signal.aborted) {
-          offer(parent,correction ? response.review : response.correction,controls,!correction);
+        chain?.state(response.error || !response.text ? 'failed' : verdict?.[1] === 'APPROVE' ? 'approved' : verdict ? 'changes' : 'done');
+        chain?.move(parent);
+        if (!response.error && response.text) {
+          offer(parent,correction ? response.review : response.correction,controls,!correction,chain);
         }
       } catch {
+        chain?.state(abort.signal.aborted ? 'stopped' : 'failed');
         panel.replaceChildren(header,status);
         status.textContent = abort.signal.aborted ? 'Stop requested. Provider usage may continue.' :
           'No confirmed ' + action + '. Check your local worktrees before retrying.';
@@ -219,6 +246,7 @@
           job.progress.setAttribute('role','status');
           job.row.replaceChildren(job.row.firstChild,create('blockquote',job.task),
             create('small',job.mode === 'edit' ? 'Edits allowed' : 'Review only'),job.progress);
+          if (job.mode === 'edit') job.chain = window.sirTimeline?.(job.row,job.specialist,job.task);
         }
         update();
         controls.reveal(plan);
@@ -233,6 +261,7 @@
           job.review = result.review;
           job.done = true;
           job.reported = !!result.text;
+          job.chain?.state(job.reported ? 'done' : 'failed',job.progress);
           job.row.dataset.state = result.text ? 'reported' : 'failed';
           job.progress.textContent = result.text ? 'Reported back' : 'No report. Check CLI login and permissions before retrying.';
           if (result.text) job.row.append(create('pre',result.text));
@@ -262,7 +291,9 @@
         intro.textContent = 'Inspect retained changes in ~/.sir/agent-runs before starting fresh work. Nothing was merged by Sir.';
         for (const job of jobs) {
           if (job.follow) job.follow.disabled = false;
-          offer(job.row,job.review,controls);
+          if (!job.done) job.chain?.state(job.row.dataset.state === 'stopped' ? 'stopped' : 'failed',job.progress);
+          job.chain?.move(job.row);
+          offer(job.row,job.review,controls,false,job.chain);
         }
       }
     }

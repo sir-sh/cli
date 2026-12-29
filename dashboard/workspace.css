@@ -771,3 +771,42 @@ summary > .agent-avatar + .agent-avatar { margin-left:-12px; }
 }
 #reader .patch-review.correction [role=status] {color:#b6c4ff}
 #reader #thread .patch-review.correction .patch-send {background:#354aab;border-color:#8498ff}
+
+/* Assignment history stays local to the individual editor's result. */
+#reader .chain {
+  margin:16px 0 12px;padding:15px 17px;border-radius:17px;border:1px solid #305184;
+  background:linear-gradient(115deg,#102648e6,#08152deb);color:#e6f4ff;
+  container-type:inline-size;overflow-wrap:anywhere;min-width:0
+}
+#reader .chain-bar,#reader .chain-limit {display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
+#reader .chain-bar b {font-size:17px}
+#reader .chain-bar span {font:600 13px/1.5 system-ui;color:#8debd9}
+#reader #thread .chain-bar button {font-size:13px;border-radius:9px;margin-left:auto;color:#bcdbff;padding:6px 10px}
+#reader .chain-brief {margin:8px 0 14px;font-size:16px;line-height:1.45;white-space:pre-wrap;max-height:8em;overflow:auto}
+#reader .chain ol {padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:10px;list-style:none}
+#reader .chain li {margin:0;position:relative;min-width:0;--tone:#7ae4cc}
+#reader .chain li:is([data-state=pending],[data-state=running]) {--tone:#77baff}
+#reader .chain li:is([data-state=failed],[data-state=changes],[data-state=limited]) {--tone:#ffca88}
+#reader .chain li:is([data-state=skipped],[data-state=stopped]) {--tone:#b7c1de}
+#reader #thread .chain li > :is(button,div) {
+  display:block;box-sizing:border-box;width:100%;height:100%;margin:0;padding:10px 9px;
+  border:1px solid #30466b;border-top:2px solid var(--tone);border-radius:11px;
+  background:#06142cd6;color:#eef6ff;text-align:left;white-space:normal;
+  font:500 14px/1.4 system-ui;overflow-wrap:anywhere
+}
+#reader #thread .chain li button:is(:hover,:focus-visible) {background:#193864;border-color:var(--tone)}
+#reader .chain li b {display:flex;align-items:center;gap:5px;font-size:14px}
+#reader .chain li .agent-avatar {width:23px;height:23px;flex-shrink:0}
+#reader .chain li span:not(.agent-avatar) {display:block;color:#a8c6f2;margin:5px 0}
+#reader .chain li small {display:block;color:var(--tone);font:500 13px/1.4 system-ui;margin:0}
+#reader .chain > small:not(:empty) {display:block;color:#b1c9e6;font-size:14px;margin-top:8px}
+#reader .chain-limit {font-size:15px;margin:12px 0}
+#reader .chain-limit select {color:#eef6ff;background:#152f59;border:1px solid #5981bf;border-radius:9px;font:inherit;padding:8px;max-width:100%}
+@container (max-width: 380px) {
+  #reader .chain ol {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #reader #thread .chain-bar button {margin-left:0}
+}
+@media (prefers-reduced-motion:no-preference) {
+  #reader .chain li[data-state=running] {animation:chain-light 1.4s ease-in-out infinite alternate}
+  @keyframes chain-light {to {filter:drop-shadow(0 0 5px #397bfd90)}}
+}

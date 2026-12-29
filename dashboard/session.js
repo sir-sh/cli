@@ -22,6 +22,7 @@
     turns = [];
     counts = {};
     scripts.clear();
+    timelines = [];
     window.sirWorkspace?.forget();
     update();
     hint.textContent = 'History changed elsewhere. Reload to reconnect.';
@@ -32,6 +33,22 @@
     detach();
     return false;
   }
+  // Read-only snapshots never enter conversational context. Rebuild the
+  // allowlist on both write and restore so no ticket, output or path survives.
+  let timelines = [];
+  function snapshot(value) {
+    if (typeof value?.brief !== 'string' || !value.brief || value.brief.length > 1000 ||
+        !Number.isInteger(value.limit) || value.limit < 0 || value.limit > 5 ||
+        !Array.isArray(value.steps) || !value.steps.length || value.steps.length > 12) return;
+    const steps = [];
+    for (const step of value.steps) {
+      if (typeof step?.id !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(step.id) ||
+          !['edit','review','fix'].includes(step.type) ||
+          !['pending','running','done','changes','approved','limited','failed','skipped','stopped','unchanged'].includes(step.state)) return;
+      steps.push({id:step.id,type:step.type,state:step.state});
+    }
+    return {brief:value.brief,limit:value.limit,steps};
+  }
   let turns = [];
   let counts = {};
   let scripts = new Map();
@@ -40,6 +57,7 @@
     const saved = JSON.parse(revision);
     if (Array.isArray(saved?.turns)) {
       on = true;
+      if (Array.isArray(saved.timelines)) timelines = saved.timelines.slice(-8).map(snapshot).filter(Boolean);
       for (const [code,count] of Object.entries(saved.scripts || {}).slice(-12)) {
         if (window.sirPlans?.valid(code) && [1,2].includes(count)) scripts.set(code,count);
       }
@@ -69,9 +87,10 @@
     if (!on) return;
     try {
       if (!unchanged()) return;
-      const next = JSON.stringify({turns, counts, scripts:Object.fromEntries(scripts)});
+      const next = JSON.stringify({turns, counts, timelines, scripts:Object.fromEntries(scripts)});
       localStorage.setItem(key, next);
       revision = next;
+      return true;
     } catch {
       on = !!revision;
       update();
@@ -88,6 +107,7 @@
       on = true;
       counts = {};
       scripts.clear();
+      timelines = [];
       update();
       return save();
     } else {
@@ -96,6 +116,7 @@
       turns = [];
       counts = {};
       scripts.clear();
+      timelines = [];
       on = false;
     }
     update();
@@ -104,6 +125,7 @@
     turns = [];
     counts = {};
     scripts.clear();
+    timelines = [];
     history.length = 0;
     window.dispatchEvent(new Event('sir-clear-chat'));
     window.sirTeam?.forget();
@@ -112,7 +134,7 @@
   }
   clear.onclick = () => {
     if (thread.getAttribute('aria-busy') === 'true') return;
-    if (!confirm('Clear chat, checklists, context and widget suggestions for this project? Saved layouts will stay.')) return;
+    if (!confirm('Clear chat, saved timelines, checklists, context and widget suggestions for this project? Saved layouts will stay.')) return;
     if (on) {
       try {
         if (!unchanged()) return;
@@ -137,6 +159,18 @@
   update();
   window.sirSession = {
     history,
+    timelines:() => timelines.map(snapshot),
+    saveTimeline(value) {
+      if (!on) return 'Enable Remember chats first to save this snapshot.';
+      const item = snapshot(value);
+      if (!item) return 'Cannot save this assignment.';
+      if (!confirm('Save the original brief, correction limit and current step labels in this browser? Anyone using this profile can read them. Check for sensitive information first.')) return '';
+      const previous = timelines;
+      timelines = [...timelines,item].slice(-8);
+      if (save()) return 'Snapshot saved. Future steps require a new snapshot.';
+      if (on) timelines = previous;
+      return 'Snapshot unavailable. Check your chat memory settings.';
+    },
     scripts:() => [...scripts].filter(([,n]) => n === 2).map(([code]) => code).reverse(),
     removeScript(code) { scripts.delete(code); save(); },
     learn(code, keep = false) {

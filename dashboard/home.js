@@ -353,6 +353,8 @@
       cancel.type = 'button';
       cancel.textContent = 'Stop agent';
       cancel.onclick = () => run.abort();
+      const chain = mode === 'edit' && !card.hasAttribute('data-image') ? window.sirTimeline?.(
+        reply,specialist,card.querySelector('blockquote').textContent) : null;
       reply.append(progress, ' ', cancel);
       window.sirWorkspace?.reveal(reply);
       let preview;
@@ -390,6 +392,7 @@
           outcome = 'reported';
           const report = document.createElement('pre');
           report.textContent = data.text;
+          chain?.state('done',report);
           result.append(report);
         }
         const changes = document.createElement('p');
@@ -410,7 +413,8 @@
           message.focus();
         };
         result.append(more);
-        window.sirParallel?.offer(result,data.review,reviewControls());
+        chain?.move(result);
+        if (!run.signal.aborted) window.sirParallel?.offer(result,data.review,reviewControls(),false,chain);
         reply.append(result);
       } catch {
         preview?.dispose();
@@ -421,6 +425,10 @@
         showWork();
         busy = submit.disabled = false;
         thread.setAttribute('aria-busy','false');
+        if (chain && (run.signal.aborted || outcome === 'failed')) {
+          chain.move(reply);
+          chain.state(run.signal.aborted ? 'stopped' : 'failed');
+        }
         decision(run.signal.aborted ? 'stopped' : outcome);
         if (!plan) addSpeaker(reply, spoken);
         window.sirWorkspace?.reveal(reply);

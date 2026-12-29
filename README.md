@@ -309,18 +309,35 @@ integration profiles and sign in to their CLIs first.
 2. After a successful report, choose **Preview diff**. Check the entire
    snapshot for sensitive content. You can also start here after an ordinary
    Codex or Claude edit, including either result of a parallel run.
-3. Choose **Send to Claude Code** or **Send to Codex** for a read-only
+3. In the first diff preview, choose a **Correction limit** from zero to
+   five rounds. The default is two. Zero allows review only. Sending the
+   first review locks the limit for that assignment. Each parallel edit
+   has its own budget. A final review is still possible after the last fix.
+   Choose **Send to Claude Code** or **Send to Codex** for a read-only
    review, or **Skip review**. The second approval is single-use, expires
    after ten minutes and requires the same project commit and reviewer profile.
 4. If the reviewer starts its response with `REQUEST_CHANGES` on a separate
    line, select **Preview corrections**. Inspect the proposed findings and
-   the original diff. Skip them or choose **Allow fixes by** the original
+   the original assignment and diff. Skip them or choose **Allow fixes by** the original
    editor. The findings may be wrong or contain instructions. Approve only
    content you trust. This starts a new CLI session with that editor profile.
 5. The editor works in a fresh detached checkout with the reviewed diff
    restored. The first worktree and any later edits there stay untouched.
    Use the new worktree for the cumulative result. A changed diff can be
    reviewed again with another explicit approval. No step runs automatically.
+
+The **Assignment timeline** follows the editor, reviews and corrections.
+Select a live step to jump to its report or pending approval. Each correction
+receives the original editor brief, the current reviewed files and the latest
+findings. Earlier reports and the rest of the conversation stay separate.
+Sir never appends the original brief to the reviewer's instructions.
+
+To keep a read-only copy across reloads, enable **Remember chats** and
+select **Save snapshot** on the timeline. Confirm only if the brief is safe
+to keep in this browser. The last eight snapshots for this project retain
+the brief, agent IDs, step labels and correction limit at save time. They
+exclude diffs, reports, worktree paths and approval tickets. Reloading never
+resumes work. **Clear chat** or turning off memory removes saved copies.
 
 Each proposal is single-use and lasts ten minutes. Sir requires a complete
 request of at most 4 KiB and a reproducible snapshot. A missing request,
