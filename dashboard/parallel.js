@@ -38,7 +38,7 @@
     return el;
   }
 
-  function offer(parent, review, controls) {
+  function offer(parent, review, controls, correction = false) {
     if (!review) return;
     const panel = create('section');
     panel.className = 'patch-review';
@@ -51,9 +51,11 @@
     const {id,label,focus,base,patch,ticket} = review;
     const header = create('strong',label + ' · ' + focus);
     controls.face(header,id);
-    const status = create('p','Review available · Read only');
+    const action = correction ? 'correction' : 'review';
+    const status = create('p',correction ? 'Return to @' + id + ' · Edit access' : 'Review available · Read only');
+    if (correction) panel.className += ' correction';
     status.setAttribute('role','status');
-    const inspect = button('Preview diff',() => {
+    const inspect = button(correction ? 'Preview corrections' : 'Preview diff',() => {
       if (!controls.ready()) return;
       const diff = create('pre');
       // Keep every byte of the displayed text, including line endings, out of HTML parsing.
@@ -65,19 +67,22 @@
       }
       diff.className = 'patch-lines';
       diff.tabIndex = 0;
-      const note = create('small','Check for sensitive data. This sends the captured diff and allows access to committed code at ' + base +
-        '. Later edits are excluded. Both worktrees share your account and repository. Provider fees may apply. Approval expires 10 minutes after the snapshot is created.');
-      const approve = button('Send to ' + label,run);
+      const details = correction
+        ? 'Check these findings before sending. ' + label + ' can edit a new copy of this diff at ' + base
+        : 'Check for sensitive data. This sends the captured diff and allows access to committed code at ' + base;
+      const note = create('small',details + '. Later edits are excluded. Both worktrees share your account and repository. Provider fees may apply. Approval expires 10 minutes after the proposal is created.');
+      const approve = button((correction ? 'Allow fixes by ' : 'Send to ') + label,run);
       approve.className = 'patch-send';
-      panel.replaceChildren(header,status,diff,note,approve,skip);
+      const findings = correction ? [create('small','Findings to send'),create('pre',review.feedback)] : [];
+      panel.replaceChildren(header,status,...findings,diff,note,approve,skip);
       controls.reveal(panel);
       diff.focus();
     });
     let started = false;
-    const skip = button('Skip review',() => {
+    const skip = button(correction ? 'Skip corrections' : 'Skip review',() => {
       if (started) return;
       started = true;
-      panel.replaceChildren(create('small','Skipped. No diff was sent.'));
+      panel.replaceChildren(create('small',correction ? 'Skipped. No findings were sent.' : 'Skipped. No diff was sent.'));
     });
     panel.append(header,status,inspect,skip);
 
@@ -89,25 +94,32 @@
       window.addEventListener('pagehide',onHide);
       try {
         controls.activity([id]);
-        status.textContent = 'Preparing read-only review…';
-        const stop = button('Stop review',onHide);
+        status.textContent = correction ? 'Preparing corrections…' : 'Preparing read-only review…';
+        const stop = button('Stop ' + action,onHide);
         panel.replaceChildren(header,status,stop);
         controls.reveal(panel);
-        const body = new URLSearchParams({_csrf:controls.csrf,ticket,mode:'review'});
+        const body = new URLSearchParams({_csrf:controls.csrf,ticket,mode:correction ? 'edit' : 'review'});
         const response = await controls.delegate(body,status,abort.signal);
         panel.replaceChildren(header,status);
-        status.textContent = response.error || (response.text ? 'Review complete · ' + base : 'No review report. Check CLI login and permissions.');
-        if (response.text) panel.append(create('pre',response.text));
-        if (response.worktree) panel.append(create('small','Inspect the reviewer’s worktree at ' + response.worktree));
+        const verdict = !correction && response.text?.match(/^(REQUEST_CHANGES|APPROVE)[ \t]*(?:\r?\n|$)/);
+        const done = correction ? 'Correction report' : verdict?.[1] === 'APPROVE' ? 'No changes requested' :
+          verdict ? 'Changes requested' : 'Review complete';
+        status.textContent = response.error || (response.text ? done + ' · ' + base : 'No ' + action + ' report. Check CLI login and permissions.');
+        const report = verdict ? response.text.slice(verdict[0].length) : response.text;
+        if (report) panel.append(create('pre',report));
+        if (response.worktree) panel.append(create('small','Worktree · ' + response.worktree));
+        if (!response.error && response.text && !abort.signal.aborted) {
+          offer(parent,correction ? response.review : response.correction,controls,!correction);
+        }
       } catch {
         panel.replaceChildren(header,status);
         status.textContent = abort.signal.aborted ? 'Stop requested. Provider usage may continue.' :
-          'No confirmed review. Check your local worktrees before retrying.';
+          'No confirmed ' + action + '. Check your local worktrees before retrying.';
       } finally {
         window.removeEventListener('pagehide',onHide);
         controls.end();
         controls.activity([]);
-        controls.reveal(panel);
+        controls.reveal(parent.lastElementChild || panel);
       }
     }
   }
