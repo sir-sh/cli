@@ -38,6 +38,14 @@
     return el;
   }
 
+  // The handoff and its offer share this exact response object, even across a late transcript.
+  const pending=new WeakMap();
+  function paused(checkpoint,assignment) {
+    const retire=pending.get(checkpoint);
+    pending.delete(checkpoint);
+    retire?.(assignment);
+  }
+
   function offer(parent, review, controls, correction = false, chain, checkpoint) {
     if (!review) return;
     const panel = create('section');
@@ -111,13 +119,17 @@
     });
     panel.append(header,status,inspect,skip);
     if (checkpoint) {
+      pending.set(checkpoint,assignment=>{
+        started=true;
+        panel.replaceChildren(create('small','Paused. Continue from the assignment inbox.'),button('Open inbox',window.sirAssignments.openInbox));
+        controls.refreshAssignment?.(assignment);
+      });
       pause=button('Pause assignment',async()=>{
         if (started || !controls.ready()) return;
         started = true;
         try {
           const result=await window.sirAssignments.request('pause',checkpoint);
-          controls.refreshAssignment?.(result.assignment);
-          panel.replaceChildren(create('small','Paused. Continue from the assignment inbox.'),button('Open inbox',window.sirAssignments.openInbox));
+          paused(checkpoint,result.assignment);
         } catch { status.textContent='Refresh the inbox to see current state.'; }
       });
       panel.append(pause);
@@ -378,5 +390,5 @@
       }
     }
   }
-  window.sirParallel = {bind,consume,offer};
+  window.sirParallel = {bind,consume,offer,paused};
 })();

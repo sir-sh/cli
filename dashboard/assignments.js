@@ -68,6 +68,7 @@
       notice.textContent='Checking the previous step…';
       request('pause',row).then(({assignment})=>{
         notice.textContent='Previous assignment paused. Resume it in the inbox.';
+        window.sirParallel.paused(row,assignment);
         notify(assignment);
       }).catch(()=>{notice.textContent='Could not pause the previous assignment. Check the inbox.';});
     } else if (row?.state==='paused') {

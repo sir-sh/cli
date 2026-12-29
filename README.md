@@ -354,6 +354,41 @@ Reviews support UTF-8 text diffs up to 16 KiB, including up to 12 new
 non-ignored files. For binary files, symlinks, larger edits or an incomplete
 snapshot, inspect the retained worktree locally. Sir never merges these edits.
 
+#### Recover an assignment
+
+Before the first call, select **Enable restart recovery** or **Keep both
+assignments locally**. Choose a call limit, seconds per call and retention
+period (1, 7 or 30 days). Local recovery is free. Providers can charge for
+calls. Missing usage is shown as unknown.
+
+Sir saves the brief, project and agent identities, base commit, revision
+fingerprint, worktree references, findings and limits under
+`~/.sir/assignments`. Keep credentials out of briefs and code. Screening
+can miss secrets and can reject ordinary text. No reusable approval ticket
+is saved. Expired checkpoints are removed on access. **Forget** deletes
+the checkpoint. Worktrees, browser snapshots and provider history have
+separate lifetimes.
+
+- Ask **What needs me?** by voice or text. Open the original project to
+  resume a specific assignment. **Resume checkout** offers a fresh preview.
+  Changed commits, provider profiles or retained patches require inspection.
+  A disconnected worker has an unknown outcome. Sir never replays it.
+- Say **Pause after this step**. For a pair, select a branch or say
+  **Pause both after this step**. Retry a failed branch separately.
+- **Inspect revision** shows the local diff. With a paid gateway and the
+  coding decision grant, **Request phone approval** offers one review or
+  correction to a paired device. Only the revision fingerprint, counts,
+  provider and limits travel with the offer. Keep the inbox watching.
+  A phone approval can start a paid provider call on your computer.
+- **Run checks** verifies whitespace and PHP and JavaScript syntax in a
+  separate checkout. Check results apply only to that revision. Review the
+  findings, target and draft text before authorizing a new branch and draft
+  pull request. With no GitHub origin, only the local preview is available.
+- After two successful checks, inspect the reusable staged-check workflow.
+  Comparing it with the registry reads GitHub. Submitting the template
+  requires a separate approval and upstream write access. If a publication
+  outcome is uncertain, check GitHub before taking further action.
+
 #### Paired coding tasks
 
 Try **Write tests for checkout and update the README for checkout**.

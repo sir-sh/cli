@@ -163,3 +163,28 @@ test('late single-agent dictation keeps verdicts and visibly reports a rejected 
     assert.equal(calls.length,state==='waiting'?1:0);
   }
 });
+
+test('a late successful pause retires only its correction and refreshes the version with report intact',async()=>{
+  const row={...local,digest:'abc'};
+  const waiting={...row,version:6,next:'fix'};
+  const paused={...waiting,version:7,state:'paused'};
+  const {api,calls,reply}=fixture([row],action=>action==='preview'?
+    {offer:{id:'claude',label:'Claude',patch:'+line',base:'base',ticket:'preview'}}:{assignment:paused});
+  const controls={reveal(){},activity(){},face(){},ready:()=>true,begin:()=>true,end(){},
+    delegate:async()=>({assignment:waiting,text:'REQUEST_CHANGES\nFix totals',correction:{id:'codex',label:'Codex',ticket:'fix',patch:'+line'}})};
+  await api.handle('Assignment inbox',reply,controls);
+  const original=reply.all().find(n=>n.dataset.state==='waiting');
+  const button=(box,text)=>box.all().find(n=>n.textContent===text);
+  await button(original,'Resume · review').onclick();
+  button(original,'Preview diff').onclick();
+  await button(original,'Send to Claude').onclick();
+  button(original.replacement,'Preview corrections').onclick();
+  api.latePause({assignment:waiting},reply);
+  await new Promise(resolve=>setImmediate(resolve));
+  const updated=original.replacement.replacement;
+  assert.equal(updated.dataset.state,'paused');
+  assert.ok(button(updated,'Fix totals'));
+  assert.ok(button(updated,'Resume · fix'));
+  for(const name of ['Allow fixes by Codex','Skip corrections','Pause assignment']) assert.equal(button(updated,name),undefined);
+  assert.equal(calls.at(-1).version,'6');
+});
