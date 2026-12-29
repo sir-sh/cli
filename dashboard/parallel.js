@@ -261,6 +261,7 @@
           job.review = result.review;
           job.done = true;
           job.reported = !!result.text;
+          job.chain?.state(job.reported ? 'done' : 'failed',job.progress);
           job.row.dataset.state = result.text ? 'reported' : 'failed';
           job.progress.textContent = result.text ? 'Reported back' : 'No report. Check CLI login and permissions before retrying.';
           if (result.text) job.row.append(create('pre',result.text));
@@ -290,7 +291,7 @@
         intro.textContent = 'Inspect retained changes in ~/.sir/agent-runs before starting fresh work. Nothing was merged by Sir.';
         for (const job of jobs) {
           if (job.follow) job.follow.disabled = false;
-          job.chain?.state(job.reported ? 'done' : job.row.dataset.state === 'stopped' ? 'stopped' : 'failed',job.progress);
+          if (!job.done) job.chain?.state(job.row.dataset.state === 'stopped' ? 'stopped' : 'failed',job.progress);
           job.chain?.move(job.row);
           offer(job.row,job.review,controls,false,job.chain);
         }

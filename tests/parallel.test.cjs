@@ -282,3 +282,25 @@ test('the first review sends the selected limit and the timeline follows every a
   assert.deepEqual(states(),['done','changes','done','limited']);
   assert.ok(!row.button('Preview corrections'));
 });
+
+test('parallel snapshots capture each editor as soon as its report arrives', async () => {
+  const {window,rows,plan,approve} = page(async (_, {signal}) =>
+    new Response(new ReadableStream({start(controller) {
+      controller.enqueue(new TextEncoder().encode('{"slot":0,"result":{"text":"Done"}}\n'));
+      signal.addEventListener('abort',()=>controller.error(Error('Stopped')));
+    }}),{headers:{'Content-Type':'application/x-ndjson'}}));
+  const saved = [];
+  window.sirSession = {timelines:()=>[],saveTimeline:model=>saved.push(model.steps[0].state)};
+  const document = {createElement:tag=>new Element(tag)};
+  vm.runInNewContext(require('node:fs').readFileSync(__dirname+'/../dashboard/timeline.js','utf8'),{window,document});
+  approve();
+  rows[1].button('Allow edits').onclick();
+  const task = plan.button('Run in parallel').onclick();
+  await new Promise(resolve=>setImmediate(resolve));
+  rows[0].button('Save snapshot').onclick();
+  rows[1].button('Save snapshot').onclick();
+  plan.button('Stop remaining agent').onclick();
+  await task;
+  rows[1].button('Save snapshot').onclick();
+  assert.deepEqual(saved,['done','running','stopped']);
+});
