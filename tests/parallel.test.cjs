@@ -345,3 +345,17 @@ test('pause remains available while inspecting a correction or review',async()=>
   }
   assert.equal(called,2);
 });
+
+test('late pair commands clarify or report rejected pauses on the original rows',async()=>{
+  const data=[0,1].map(slot=>JSON.stringify({slot,result:{text:'Done',assignment:{id:'job-'+slot,version:4,state:slot?'completed':'waiting'}}})+'\n').join('');
+  const {plan,rows,state,approve}=page(async()=>new Response(data,{headers:{'Content-Type':'application/x-ndjson'}}),{
+    settings:()=>body=>body.set('checkpoint[calls]',6),notify(){},request:async()=>{throw Error('expired');}
+  });
+  approve();
+  await plan.button('Run in parallel').onclick();
+  assert.match(state.command('Pause after this step'),/open the inbox/);
+  state.command('Pause both after this step');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(rows[0].all().some(el=>el.textContent==='Check current status in the inbox'));
+  assert.ok(rows[1].all().some(el=>el.textContent==='No pending step'));
+});

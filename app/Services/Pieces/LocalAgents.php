@@ -656,7 +656,18 @@ class LocalAgents
                 AssignmentRun::begin($store, $row, $ticket, $job[3]);
             };
             if ($phone) {
-                app(AssignmentPhone::class)->claim($phone, $begin);
+                try {
+                    app(AssignmentPhone::class)->claim($phone, $begin);
+                } catch (RuntimeException $error) {
+                    if ($row['state'] !== 'paused') {
+                        throw $error;
+                    }
+                    // The gateway answer was consumed, but no provider step was claimed.
+                    $row['reason'] = 'Phone approval could not be claimed. Check pairing or relay activity and approve again. No call started.';
+                    $store->save($row);
+
+                    return ['assignment' => AssignmentStore::summary($row), 'text' => null];
+                }
             } else {
                 $begin();
             }

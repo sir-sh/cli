@@ -244,12 +244,22 @@
     }
     // The pair shares a response stream. Queue the intent locally and only pause the
     // returned version of each selected branch. A late transcript stays bound to this pair.
+    let finished=false;
     function pauseJob(job) {
       if (job.pausing) return;
+      if (finished && !job.pause) {
+        job.pauseButton=create('small');
+        job.pauseButton.setAttribute('role','status');
+        job.row.append(job.pauseButton);
+        controls.reveal(job.row);
+      }
       job.pause=true;
       job.pauseButton.disabled=true;
       job.pauseButton.textContent='Pausing after this step…';
-      if (!job.done) return;
+      if (!job.done) {
+        if (finished) job.pauseButton.textContent='Outcome uncertain · Check the inbox';
+        return;
+      }
       job.pausing=true;
       if (job.checkpoint?.state!=='waiting') {
         job.pauseButton.textContent='No pending step';
@@ -270,7 +280,8 @@
       if (name==='both') jobs.forEach(pauseJob);
       else if (selected.length===1) pauseJob(selected[0]);
       else {
-        intro.textContent='Which branch? Choose Pause for an individual agent or say “Pause both after this step” while running.';
+        intro.textContent=finished ? 'Which branch? Choose Pause assignment on a pending review or open the inbox.' :
+          'Which branch? Choose a Pause button or say “Pause both after this step”.';
         controls.reveal(plan);
         return intro.textContent;
       }
@@ -350,6 +361,7 @@
         status.textContent = stopped ? 'Stop requested' : 'Pair incomplete';
       } finally {
         window.removeEventListener('pagehide',onHide);
+        finished=true;
         close?.();
         controls.end();
         controls.activity([]);
@@ -357,7 +369,7 @@
         intro.textContent = 'Inspect retained changes in ~/.sir/agent-runs before starting fresh work. Nothing was merged by Sir.';
         for (const job of jobs) {
           if (job.follow) job.follow.disabled = false;
-          if (job.pause && job.done) pauseJob(job);
+          if (job.pause) pauseJob(job);
           else job.pauseButton?.remove();
           if (!job.done) job.chain?.state(job.row.dataset.state === 'stopped' ? 'stopped' : 'failed',job.progress);
           job.chain?.move(job.row);

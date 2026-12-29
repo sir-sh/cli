@@ -293,10 +293,16 @@ it('offers only a summary, invalidates local previews, and consumes each phone d
     {
         public ?string $pair = 'dummy';
 
+        public bool $busy = false;
+
         public function __construct() {}
 
         public function locked(callable $operation): mixed
         {
+            if ($this->busy) {
+                throw new RuntimeException('Another Sir relay operation is running.');
+            }
+
             return $operation();
         }
 
@@ -334,13 +340,21 @@ it('offers only a summary, invalidates local previews, and consumes each phone d
     $client->result = 'offline';
     $row = ($this->action)($fix, 'phone-cancel')['assignment'];
     expect($row)->not->toHaveKey('phone');
-    foreach (['replacement', null] as $replacement) {
+    foreach (['busy', 'replacement', null] as $replacement) {
         $client->result = 'pending';
         $row = $share($row);
-        $client->duringPoll = static fn () => $state->pair = $replacement;
+        $client->duringPoll = static function () use ($state, $replacement) {
+            $state->busy = $replacement === 'busy';
+            if (! $state->busy) {
+                $state->pair = $replacement;
+            }
+        };
         $client->result = 'approve';
-        expect(fn () => ($this->action)($row, 'phone-poll'))->toThrow(RuntimeException::class, $replacement ? 'pairing changed' : 'Pair this project');
-        $row = $this->agents->assignment(['action' => 'list'])['items'][0];
+        $updated = ($this->action)($row, 'phone-poll')['assignment'];
+        expect($updated['reason'])->toContain('No call started')
+            ->and($updated['version'])->toBeGreaterThan($row['version'])
+            ->and(fn () => ($this->action)($row, 'phone-poll'))->toThrow(RuntimeException::class);
+        $row = $updated;
         expect($row['state'])->toBe('paused')->and($row)->not->toHaveKey('phone');
     }
     expect(file_get_contents($this->root.'/events'))->toBe("codex edit\nclaude review\n");
