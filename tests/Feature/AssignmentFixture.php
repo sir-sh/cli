@@ -36,6 +36,7 @@ return function () {
             $result=str_contains($task,'+corrected')?'APPROVE':"REQUEST_CHANGES\ncart.txt:1 Guard negative quantities";
         }
         if (!$edit && is_file(getenv('HOME').'/sensitive')) $result="REQUEST_CHANGES\nDB_PASSWORD:\nsynthetic-private-value";
+        if (!$edit && is_file(getenv('HOME').'/provider-key')) $result="REQUEST_CHANGES\ncart.txt:1 See whsec_synthetic-private-value";
         if (!$edit && is_file(getenv('HOME').'/flag')) $result="REQUEST_CHANGES\nUse --auth=synthetic-private-value";
         if (!$edit && is_file(getenv('HOME').'/oversized')) $result="REQUEST_CHANGES\nsynthetic-private-value\n".str_repeat('x',16001).' password';
         echo $me === 'claude' ? json_encode(['result'=>$result,'total_cost_usd'=>0.01,'usage'=>['input_tokens'=>25,'output_tokens'=>7]]) : $result;

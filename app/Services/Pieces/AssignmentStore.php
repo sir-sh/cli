@@ -44,7 +44,7 @@ final class AssignmentStore
         foreach ([
             '~[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|-----BEGIN .*PRIVATE KEY|://[^/\s]+:[^/\s]+@~i',
             '~password|passwd|passphrase|api[ _-]?key|secret|access[ _-]?token|refresh[ _-]?token|private[ _-]?key|credentials?|bearer|authorization|cookie|session[ _-]?id|client[ _-]?key|(?:^|[\W_])(?:token|pwd|otp|passcode|pin)(?:$|[\W_])~i',
-            '~(?:^|\s)--?[\w-]*(?:key|token|auth|pass)(?:\s+|=)\S+|(?:gh[pousr]_|github_pat_|sk-|xox[baprs]-|AKIA)[a-z0-9_-]{10,}~i',
+            '~(?:^|\s)--?[\w-]*(?:key|token|auth|pass)(?:\s+|=)\S+|(?:gh[pousr]_|github_pat_|glpat-|npm_|pypi-|(?:sk|rk)_(?:live|test)_|whsec_|sk-|xox[baprs]-|(?:AKIA|ASIA)|AIza|ya29\.|SG\.|hf_|eyJ[\w-]+\.)[a-z0-9_-]{10,}~i',
         ] as $pattern) {
             if (preg_match($pattern, $value) !== 0) {
                 return false;

@@ -49,6 +49,16 @@ it('recovers the exact next step after restart with fresh approvals and no dupli
     expect($this->agents->assignment([])['items'])->toBe([])->and(is_file($path))->toBeFalse();
 });
 
+it('does not recreate a forgotten checkpoint from an old first-run tab', function () {
+    $ticket = ($this->token)();
+    $edit = $this->agents->delegate($ticket, 'edit', checkpoint: $this->settings);
+    ($this->action)($edit['assignment'], 'forget');
+    expect(fn () => $this->agents->delegate($ticket, 'edit', checkpoint: $this->settings))
+        ->toThrow(RuntimeException::class, 'already used')
+        ->and($this->agents->assignment([])['items'])->toBe([])
+        ->and(file_get_contents($this->root.'/events'))->toBe("codex edit\n");
+});
+
 it('rejects drift between a recovered preview and approval and scopes data by project', function () {
     $edited = ($this->start)();
     $row = $edited['assignment'];
@@ -89,6 +99,11 @@ it('enforces call caps and rejects sensitive checkpoints before a provider start
     foreach (['--auth', '--pass', '--key'] as $flag) {
         expect(fn () => $this->agents->delegate(($this->token)('@codex fix checkout '.$flag.'=synthetic-fixture'), 'edit', checkpoint: $this->settings))
             ->toThrow(RuntimeException::class)->and(is_file($this->root.'/events'))->toBeFalse();
+    }
+    foreach (['sk_live_', 'sk_test_', 'rk_live_', 'whsec_', 'npm_', 'glpat-', 'AIza', 'eyJabc.'] as $prefix) {
+        $text = '@codex fix checkout '.$prefix.str_repeat('a', 36);
+        expect(fn () => $this->agents->delegate(($this->token)($text), 'edit', checkpoint: $this->settings))
+            ->toThrow(RuntimeException::class, 'without sensitive data')->and(is_file($this->root.'/events'))->toBeFalse();
     }
     $done = ($this->start)();
     expect($done['review'])->not->toHaveKey('ticket')->and($done['assignment']['next'])->toBeNull();
@@ -183,6 +198,9 @@ it('carries findings across revisions, isolates deterministic checks, invalidate
         }
     };
     $store = new AssignmentStore;
+    $unsafe = $draft['patch']."\n+const config = 'AIza".str_repeat('a', 36)."';";
+    expect(fn () => $store->locked($ready['id'], $ready['version'], fn ($row) => $delivery->handle($store, $row, $unsafe, ['action' => 'draft'])))
+        ->toThrow(RuntimeException::class, 'sensitive data');
     $push = fn () => $store->locked($ready['id'], $ready['version'], fn ($row) => $delivery->handle($store, $row, $draft['patch'], ['action' => 'publish', 'approval' => $draft['approval']]));
     expect($push()['assignment']['delivery']['url'])->toBe('https://github.com/demo/shop/pull/42');
     expect(fn () => $push())->toThrow(RuntimeException::class);
@@ -336,7 +354,7 @@ it('omits sensitive multi-line reports from persisted findings at every correcti
     $row = $result['assignment'];
     expect($row['next'])->toBeNull()->and(json_encode($row))->not->toContain('synthetic-private-value', 'DB_PASSWORD')
         ->and(file_get_contents($this->root.'/.sir/assignments/'.$row['id'].'.json'))->not->toContain('synthetic-private-value', 'DB_PASSWORD');
-})->with([['0', 'sensitive'], ['2', 'sensitive'], ['0', 'oversized'], ['2', 'flag']]);
+})->with([['0', 'sensitive'], ['2', 'sensitive'], ['0', 'oversized'], ['2', 'flag'], ['2', 'provider-key']]);
 
 it('round trips the inbox tile with no assignment data', function () {
     $manifest = ['schema' => 2, 'kind' => 'widget', 'id' => 'decisions', 'version' => 1, 'title' => 'Decisions',

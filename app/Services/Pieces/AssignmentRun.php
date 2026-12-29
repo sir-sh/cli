@@ -39,7 +39,7 @@ final class AssignmentRun
 
         return [
             'schema' => 1, 'id' => $ticket['nonce'], 'version' => 0, 'project' => AssignmentStore::project(),
-            'name' => basename(getcwd()), 'expires' => time() + $settings['days'] * 86400,
+            'name' => AssignmentStore::safe(basename(getcwd())) ? basename(getcwd()) : 'Local project', 'expires' => time() + $settings['days'] * 86400,
             'calls' => $settings['calls'], 'seconds' => $settings['seconds'], 'brief' => $ticket['task'],
             'head' => $ticket['head'], 'editor' => $owner, 'requested' => $ticket['next'] ?? null,
             'round' => 0, 'limit' => null, 'steps' => [], 'state' => 'waiting',

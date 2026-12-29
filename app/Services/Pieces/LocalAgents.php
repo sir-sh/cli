@@ -638,7 +638,7 @@ class LocalAgents
     {
         $ticket = $job[0];
         if (! $settings && ! isset($ticket['checkpoint'])) {
-            return $this->execute($job, $progress, $paired, 120);
+            return $this->execute($this->reserve($ticket['nonce']), $job, $progress, $paired, 120);
         }
         $store = new AssignmentStore;
         $id = $ticket['checkpoint']['id'] ?? $ticket['nonce'];
@@ -650,6 +650,8 @@ class LocalAgents
             } else {
                 $row = AssignmentRun::create($ticket, $job[3], $settings);
             }
+            // Consume the same single-use nonce as non-recoverable runs before saving a private brief.
+            $run = $this->reserve($ticket['nonce']);
             $begin = static function () use ($store, &$row, $ticket, $job) {
                 AssignmentRun::begin($store, $row, $ticket, $job[3]);
             };
@@ -660,7 +662,7 @@ class LocalAgents
             }
             $stopped = false;
             try {
-                $response = $this->execute($job, $progress, $paired, $row['seconds'], $stopped);
+                $response = $this->execute($run, $job, $progress, $paired, $row['seconds'], $stopped);
             } catch (\Throwable $error) {
                 $stopped = $error->getMessage() === 'Handoff stopped.' || $error->getMessage() === 'Pair stopped.';
                 $row['state'] = $stopped ? 'stopped' : 'unknown';
@@ -879,9 +881,8 @@ class LocalAgents
         return ['assignment' => $call['assignment'], 'text' => $call['text']];
     }
 
-    private function execute(array $job, ?callable $progress, bool $paired, int $timeout, bool &$stopped = false): array
+    private function reserve(string $nonce): string
     {
-        [$ticket, $piece, $bin, $mode] = $job;
         $dir = getenv('HOME');
         if (! $dir || ! str_starts_with($dir, '/') || ! is_dir($dir)) {
             throw new RuntimeException('A local home directory is required.');
@@ -892,10 +893,17 @@ class LocalAgents
                 throw new RuntimeException('Could not open the local agent directory.');
             }
         }
-        $run = $dir.'/'.$ticket['nonce'];
+        $run = $dir.'/'.$nonce;
         if (! @mkdir($run, 0700)) {
             throw new RuntimeException('This handoff is already used or unavailable. Ask again for a new one.');
         }
+
+        return $run;
+    }
+
+    private function execute(string $run, array $job, ?callable $progress, bool $paired, int $timeout, bool &$stopped = false): array
+    {
+        [$ticket, $piece, $bin, $mode] = $job;
         $progress?->__invoke('Preparing workspace');
         $tree = $run.'/project';
         if ($this->git(['worktree', 'add', '--detach', $tree, $ticket['head']]) === null) {
