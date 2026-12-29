@@ -280,6 +280,7 @@
   let activeTurn;
   async function delegate(body,progress,signal) {
     const turn={progress,pause:false};
+    await window.sirMic?.prepare?.();
     activeTurn=turn;
     // A transcript can arrive after this worker releases the single loopback server.
     // Bind it to this handoff only, never the next item in the inbox.
@@ -312,6 +313,7 @@
       return result;
     } finally {
       activeTurn=null;
+      window.sirMic?.releasePrepared?.();
       delete window.sirHandoffCommand;
       thread.removeAttribute('data-handoff-active');
       submit.disabled=busy;

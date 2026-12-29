@@ -2,9 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Services\Pieces\AssignmentDelivery;
+use App\Services\Pieces\AssignmentPhone;
 use App\Services\Pieces\AssignmentStore;
+use App\Services\Pieces\CheckRoutine;
 use App\Services\Pieces\LocalAgents;
 use App\Services\Pieces\Piece;
+use App\Services\Relay\RelayClient;
+use App\Services\Relay\RelayState;
 use Illuminate\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
 
@@ -172,9 +177,9 @@ it('imports an issue without dispatch and binds the plan to distinct installed a
     ($this->git)('remote', 'add', 'origin', 'git@github.com:demo/shop.git');
     $agents = new class extends LocalAgents
     {
-        protected function delivery(): \App\Services\Pieces\AssignmentDelivery
+        protected function delivery(): AssignmentDelivery
         {
-            return new class([]) extends \App\Services\Pieces\AssignmentDelivery
+            return new class([]) extends AssignmentDelivery
             {
                 protected function api(string $method, string $endpoint, ?array $payload = null): array
                 {
@@ -227,7 +232,7 @@ it('carries findings across revisions, isolates deterministic checks, invalidate
         ->and($draft['patch'])->toContain('+corrected')->and(file_get_contents('cart.txt'))->toBe('original')
         ->and(file_get_contents($this->root.'/events'))->toBe($calls);
     expect(fn () => $send($ready, 'publish', ['approval' => $draft['approval'], 'title' => 'Changed']))->toThrow(RuntimeException::class);
-    $delivery = new class([]) extends \App\Services\Pieces\AssignmentDelivery
+    $delivery = new class([]) extends AssignmentDelivery
     {
         protected function publish(array $draft, array $row, string $cwd, string $tree, callable $claim): string
         {
@@ -245,7 +250,7 @@ it('carries findings across revisions, isolates deterministic checks, invalidate
 });
 
 it('previews a project-free registry export and checks the live tree before creating a contribution', function () {
-    $workflow = new class extends \App\Services\Pieces\CheckRoutine
+    $workflow = new class extends CheckRoutine
     {
         public bool $duplicate = false;
 
@@ -265,6 +270,7 @@ it('previews a project-free registry export and checks the live tree before crea
     $row = ['id' => str_repeat('a', 24), 'version' => 2, 'brief' => 'private', 'passes' => 2];
     $preview = $workflow->handle(new AssignmentStore, $row, ['action' => 'export']);
     expect($preview['content'])->toContain('shellQuote(base)')->not->toContain('private', getcwd());
+    expect(fn () => $workflow->handle(new AssignmentStore, $row, ['action' => 'submit', 'approval' => $preview['approval']]))->toThrow(RuntimeException::class, 'No upstream write access');
     $workflow->duplicate = true;
     expect(fn () => $workflow->handle(new AssignmentStore, $row, ['action' => 'submit', 'approval' => $preview['approval']]))->toThrow(RuntimeException::class, 'Already registered');
 });
@@ -287,7 +293,7 @@ it('refuses secret assignments and changed binaries even if their path is identi
 });
 
 it('offers only a summary, invalidates local previews, and consumes each phone decision once', function () {
-    $client = new class extends \App\Services\Relay\RelayClient
+    $client = new class extends RelayClient
     {
         public array $sent = [];
 
@@ -303,7 +309,7 @@ it('offers only a summary, invalidates local previews, and consumes each phone d
             return ['id' => $body['id'], 'result' => $this->result];
         }
     };
-    $state = new class extends \App\Services\Relay\RelayState
+    $state = new class extends RelayState
     {
         public function __construct() {}
 
@@ -312,7 +318,7 @@ it('offers only a summary, invalidates local previews, and consumes each phone d
             return ['project' => getcwd(), 'url' => 'https://example.test', 'token' => 'dummy'];
         }
     };
-    app()->instance(\App\Services\Pieces\AssignmentPhone::class, new \App\Services\Pieces\AssignmentPhone($client, $state));
+    app()->instance(AssignmentPhone::class, new AssignmentPhone($client, $state));
     $edit = ($this->start)();
     $share = function ($row) {
         $preview = ($this->action)($row, 'inspect');
@@ -344,7 +350,7 @@ it('offers only a summary, invalidates local previews, and consumes each phone d
 
 it('runs the parameterized workflow repeatedly with zero provider calls and refuses broken syntax', function () {
     mkdir('.sir/workflows', 0700, true);
-    $routine = new \App\Services\Pieces\CheckRoutine;
+    $routine = new CheckRoutine;
     $row = ['id' => str_repeat('a', 24), 'passes' => 2];
     $metadata = $routine->handle(new AssignmentStore, $row, ['action' => 'routine', 'quota' => 'yes']);
     expect($metadata['content'])->toContain('task: vault.github-quota')->not->toContain(getcwd());

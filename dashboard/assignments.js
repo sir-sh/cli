@@ -262,6 +262,11 @@
       steps.append(node('p','@'+step.id+' · '+step.kind+' · '+(step.verdict || step.state)+' · '+new Date(step.started*1000).toLocaleString()),
         node('small','~/.sir/agent-runs/'+step.step+'/project (if retained)'));
     }
+    if (row.delivery || !row.digest) {
+      for (const f of Object.values(row.findings||{})) {
+        steps.append(node('small',f.status+' · '+f.revision.slice(0,10)+' · '+f.text));
+      }
+    }
     box.append(node('p',row.brief),meta,steps);
     if (row.reason) box.append(node('small',row.reason));
     if (row.state === 'unknown') note.textContent = 'The prior worker disconnected. Check provider activity and the worktree. No automatic retry.';

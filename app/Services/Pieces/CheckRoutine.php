@@ -90,6 +90,9 @@ YAML;
         if (! hash_equals($signature, $input['approval'] ?? '')) {
             throw new RuntimeException('Review the current workflow before publishing.');
         }
+        if (($this->api('GET', self::SOURCE)['permissions']['push'] ?? false) !== true) {
+            throw new RuntimeException('No upstream write access. Save the preview as '.self::FILE.' in your fork and propose a pull request from there. No files were uploaded.');
+        }
         $row['submission'] = 'Check GitHub for the proposed workflow. No automatic retry.';
         $store->save($row);
         $this->api('POST', self::SOURCE.'/git/refs', ['ref' => 'refs/heads/'.$branch, 'sha' => $sha]);
